@@ -1,6 +1,6 @@
 //! What a tab is.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use gpui_kit::*;
 use rusty_app::chats::ChatId;
@@ -25,6 +25,21 @@ impl What {
     /// Whether it is gone when another project is opened.
     pub fn is_of_project(&self) -> bool {
         matches!(self, Self::Chat(_) | Self::Changes(_) | Self::File(_))
+    }
+
+    /// The same file, after it or a folder around it was moved.
+    pub fn moved(&self, from: &Path, to: &Path) -> Option<Self> {
+        let Self::File(path) = self else {
+            return None;
+        };
+        let inside = path.strip_prefix(from).ok()?;
+        let is_itself = inside.as_os_str().is_empty();
+        let new = if is_itself {
+            to.into()
+        } else {
+            to.join(inside)
+        };
+        Some(Self::File(new))
     }
 }
 

@@ -20,8 +20,8 @@ impl Process for MadeUp {
         self.0
     }
 
-    fn patience(&self) -> Duration {
-        Duration::from_millis(200)
+    fn patience(&self) -> Option<Duration> {
+        Some(Duration::from_millis(200))
     }
 
     async fn run(&self, signs: SignsOfLife) -> Result<(), String> {
@@ -101,8 +101,8 @@ impl Process for Endless {
         "endless"
     }
 
-    fn patience(&self) -> Duration {
-        Duration::from_secs(60)
+    fn patience(&self) -> Option<Duration> {
+        Some(Duration::from_secs(60))
     }
 
     async fn run(&self, _: SignsOfLife) -> Result<(), String> {
@@ -149,8 +149,8 @@ impl Process for Holds {
         "holds"
     }
 
-    fn patience(&self) -> Duration {
-        Duration::from_secs(60)
+    fn patience(&self) -> Option<Duration> {
+        Some(Duration::from_secs(60))
     }
 
     async fn run(&self, signs: SignsOfLife) -> Result<(), String> {

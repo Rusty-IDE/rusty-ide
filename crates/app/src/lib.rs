@@ -40,6 +40,7 @@ use std::{
 use rusty_core::models::Http;
 
 use self::{
+    files::{Documents, FilesOnDisk},
     memory::Memory,
     models::{Accounts, ConnectedModels, Models},
     platform::Platform,
@@ -66,6 +67,8 @@ pub struct RustyApp {
     pub accounts: Accounts,
     /// The folder that is open.
     pub projects: Arc<dyn Projects>,
+    /// The files that are open for editing.
+    pub documents: Documents,
     /// The work in the background.
     pub processes: Processes,
     /// Is started once the window is there, with [`RustyApp::begin`].
@@ -90,20 +93,17 @@ impl RustyApp {
         let models = Arc::new(connect(platform.as_ref(), &data, threads, &mut saved)?);
         let processes = Processes::new(threads.clone());
         let state = SharedState::default();
-        let accounts = Accounts::new(
-            models.clone(),
-            processes.clone(),
-            state.clone(),
-            threads.clone(),
-        );
-        let projects = OpenedProjects::new(
-            models.clone(),
-            platform.clone(),
-            saved.memory.clone(),
-            processes.clone(),
-            state.clone(),
-        );
-        let projects: Arc<dyn Projects> = Arc::new(projects);
+        let (now, works) = (state.clone(), processes.clone());
+        let accounts = Accounts::new(models.clone(), works, now, threads.clone());
+        let documents = documents(platform.clone(), threads);
+        let projects: Arc<dyn Projects> = Arc::new(OpenedProjects::new(projects::Needs {
+            models: models.clone(),
+            platform: platform.clone(),
+            memory: saved.memory.clone(),
+            processes: processes.clone(),
+            state: state.clone(),
+            documents: documents.clone(),
+        }));
         let startup = startup::all(&startup::Needs {
             settings: saved.settings.clone(),
             memory: saved.memory.clone(),
@@ -113,6 +113,7 @@ impl RustyApp {
             folder,
         });
         Ok(Self {
+            documents,
             settings: saved.settings,
             memory: saved.memory,
             state,
@@ -131,6 +132,14 @@ impl RustyApp {
             self.processes.start(process.clone());
         }
     }
+}
+
+fn documents(platform: Arc<dyn Platform>, threads: &Threads) -> Documents {
+    let files = FilesOnDisk {
+        threads: threads.clone(),
+        platform,
+    };
+    Documents::new(Arc::new(files), threads.clone())
 }
 
 /// The files of the app itself.

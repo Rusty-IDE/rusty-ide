@@ -1,9 +1,7 @@
 //! A provider that only exists here, and a project for it.
 
 use std::{
-    collections::{HashMap, VecDeque},
-    ffi::OsString,
-    path::PathBuf,
+    collections::VecDeque,
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -23,18 +21,18 @@ use uuid::Uuid;
 
 use crate::{
     chats::{ChatId, Heard, Message, News, Request},
+    files::{Documents, FilesOnDisk},
     memory::Memory,
     models::{Accounts, CodexProgram, CodexSignIn, ConnectedModels, Keys, Models, Provider},
-    platform::{KeyStore, Platform},
+    platform::Platform,
     processes::Processes,
-    programs::Program,
-    projects::{OpenedProjects, Place, Project, Projects},
+    projects::{Needs, OpenedProjects, Place, Project, Projects},
     saved::{JsonFile, Saved},
     state::SharedState,
     Threads,
 };
 
-use super::codex_program::{MadeUpProgram, CODEX};
+use super::{codex_program::MadeUpProgram, drawer::Drawer};
 
 /// What the model does when it is asked.
 pub enum Turn {
@@ -133,52 +131,6 @@ impl WireFrames for Frames {
     }
 }
 
-/// Keeps keys only in memory, so that no test touches the real ones.
-#[derive(Clone, Default)]
-pub struct Drawer(pub Arc<Mutex<HashMap<String, String>>>);
-
-impl KeyStore for Drawer {
-    fn label(&self) -> &'static str {
-        "a drawer"
-    }
-
-    fn check(&self) -> Result<(), String> {
-        Ok(())
-    }
-
-    fn read(&self, name: &str) -> Result<Option<String>, String> {
-        Ok(self.0.lock().unwrap().get(name).cloned())
-    }
-
-    fn write(&self, name: &str, key: &str) -> Result<(), String> {
-        self.0.lock().unwrap().insert(name.into(), key.into());
-        Ok(())
-    }
-
-    fn remove(&self, name: &str) -> Result<(), String> {
-        self.0.lock().unwrap().remove(name);
-        Ok(())
-    }
-}
-
-impl Platform for Drawer {
-    fn codex(&self) -> &'static Program {
-        &CODEX
-    }
-
-    fn data_folder(&self) -> Option<PathBuf> {
-        None
-    }
-
-    fn search_path(&self) -> Option<OsString> {
-        None
-    }
-
-    fn key_store(&self) -> Arc<dyn KeyStore> {
-        Arc::new(self.clone())
-    }
-}
-
 /// An open project in an empty folder, with one chat.
 pub struct Bench {
     pub provider: Arc<MadeUp>,
@@ -188,6 +140,7 @@ pub struct Bench {
     pub projects: Arc<OpenedProjects>,
     pub memory: Arc<dyn Saved<Memory>>,
     pub project: Arc<Project>,
+    pub documents: Documents,
     pub chat: ChatId,
     pub heard: Receiver<Heard>,
     tell: Sender<Heard>,
@@ -211,6 +164,15 @@ fn accounts(models: &Arc<ConnectedModels>) -> Accounts {
     Accounts::new(models.clone(), processes, SharedState::default(), threads)
 }
 
+fn documents(platform: Arc<dyn Platform>) -> Documents {
+    let threads = Threads::current();
+    let files = FilesOnDisk {
+        threads: threads.clone(),
+        platform,
+    };
+    Documents::new(Arc::new(files), threads)
+}
+
 /// With a saved key, and a model that does this.
 pub async fn bench(turns: Vec<Turn>) -> Bench {
     let provider = Arc::new(MadeUp::new(turns));
@@ -218,23 +180,24 @@ pub async fn bench(turns: Vec<Turn>) -> Bench {
     let drawer = Drawer::default();
     let models = connected(&provider, &drawer, &folder);
     let accounts = accounts(&models);
-    let memory: Arc<dyn Saved<Memory>> =
-        Arc::new(JsonFile::open(folder.path().join("memory.json")).0);
-    let platform = Arc::new(drawer.clone());
-    let projects = Arc::new(OpenedProjects::new(
-        models.clone(),
+    let memory = JsonFile::<Memory>::open(folder.path().join("memory.json"));
+    let memory: Arc<dyn Saved<Memory>> = Arc::new(memory.0);
+    let platform: Arc<dyn Platform> = Arc::new(drawer.clone());
+    let documents = documents(platform.clone());
+    let projects = Arc::new(OpenedProjects::new(Needs {
+        models: models.clone(),
         platform,
-        memory.clone(),
-        accounts.processes.clone(),
-        accounts.state.clone(),
-    ));
+        memory: memory.clone(),
+        processes: accounts.processes.clone(),
+        state: accounts.state.clone(),
+        documents: documents.clone(),
+    }));
     projects.open(folder.path().into()).await.unwrap();
     let Place::Project(project) = projects.place().borrow().clone() else {
         panic!("it is open")
     };
     let openrouter = models.provider("openrouter").unwrap();
-    let saved = accounts.save_key(openrouter, "a-key".into());
-    saved.await.unwrap();
+    accounts.save_key(openrouter, "a-key".into()).await.unwrap();
     let (tell, heard) = channel(8);
     Bench {
         provider,
@@ -244,6 +207,7 @@ pub async fn bench(turns: Vec<Turn>) -> Bench {
         projects,
         memory,
         project,
+        documents,
         chat: ChatId(Uuid::from_u128(7)),
         heard,
         tell,

@@ -1,8 +1,10 @@
 //! The files of the project, as a tree.
 //!
-//! A folder is read when it is opened, so a big project costs no more than a small one. The tree is read again after a run of
-//! the agent, and when the user wants it. It does not notice what other programs change.
+//! A folder is read when it is opened, so a big project costs no more than a small one. It is read again when something in it
+//! changes, whoever does that. `change.rs` makes, renames and deletes files.
 
+mod change;
+mod name;
 mod panel;
 mod view;
 
@@ -16,9 +18,15 @@ use gpui_kit::{
     component::tree::{TreeEvent, TreeItem, TreeState},
     *,
 };
-use rusty_app::{files::Entry, projects::Project};
+use rusty_app::{
+    files::{Changed, Entry},
+    projects::Project,
+};
+use tokio::sync::broadcast::error::RecvError;
 
 use crate::shared::Shared;
+
+pub use self::change::Moved;
 
 /// See the module.
 pub struct FileTree {
@@ -53,6 +61,31 @@ impl FileTree {
             open: HashSet::new(),
             tree,
             _follows: follows,
+        }
+    }
+
+    /// Reads the folders again in which something changes, as long as there is a tree.
+    fn watch(&self, cx: &mut Context<Self>) {
+        let mut disk = self.project.disk();
+        cx.spawn(async move |tree, cx| loop {
+            let changed = match disk.recv().await {
+                Ok(changed) => changed,
+                Err(RecvError::Lagged(_)) => Changed::Anything,
+                Err(RecvError::Closed) => return,
+            };
+            let told = tree.update(cx, |tree, cx| tree.read_changed(&changed, cx));
+            if told.is_err() {
+                return;
+            }
+        })
+        .detach();
+    }
+
+    fn read_changed(&self, changed: &Changed, cx: &mut Context<Self>) {
+        let root = self.project.folder();
+        let shown = self.open.iter().map(PathBuf::as_path).chain([root]);
+        for folder in shown.filter(|folder| changed.is_in(folder)) {
+            self.read(folder.into(), cx);
         }
     }
 

@@ -10,14 +10,17 @@ use rusty_app::projects::Place;
 
 use crate::shared::{follow, Shared};
 
-/// See the module. It dismisses itself once a folder is open.
+/// The user wants to open this folder. The page opens nothing itself.
+pub struct OpenFolder(pub PathBuf);
+
+/// See the module.
 pub struct ProjectsPage {
     shared: Shared,
     place: Entity<Place>,
     _follows: Subscription,
 }
 
-impl EventEmitter<DismissEvent> for ProjectsPage {}
+impl EventEmitter<OpenFolder> for ProjectsPage {}
 
 impl ProjectsPage {
     pub fn new(shared: Shared, cx: &mut Context<Self>) -> Self {
@@ -49,14 +52,6 @@ impl ProjectsPage {
     }
 
     fn open(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
-        let projects = self.shared.app.projects.clone();
-        cx.spawn(async move |page, cx| {
-            let opened = projects.open(folder).await;
-            page.update(cx, |page, cx| match opened {
-                Ok(()) => cx.emit(DismissEvent),
-                Err(why) => page.shared.tell(why, cx),
-            })
-        })
-        .detach();
+        cx.emit(OpenFolder(folder));
     }
 }

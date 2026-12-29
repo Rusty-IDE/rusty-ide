@@ -4,6 +4,7 @@ use gpui_kit::{
     component::{Icon, IconName},
     *,
 };
+use rusty_app::files::Kind;
 
 use crate::{
     mountable::{Action, Mountable},
@@ -26,15 +27,28 @@ impl Mountable for FileTree {
     }
 
     fn actions(&self) -> Vec<Action<Self>> {
-        vec![Action {
-            label: "Read again",
-            icon: Icon::new(IconName::RefreshCw),
-            run: |files, _, cx| files.read_all(cx),
-        }]
+        vec![
+            Action {
+                label: "New file",
+                icon: theme::new_file_icon(),
+                run: |files, window, cx| files.new_at_top(Kind::File, window, cx),
+            },
+            Action {
+                label: "New folder",
+                icon: theme::new_folder_icon(),
+                run: |files, window, cx| files.new_at_top(Kind::Folder, window, cx),
+            },
+            Action {
+                label: "Read again",
+                icon: Icon::new(IconName::RefreshCw),
+                run: |files, _, cx| files.read_all(cx),
+            },
+        ]
     }
 
     fn mount(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.read_all(cx);
+        self.watch(cx);
     }
 }
 

@@ -1,31 +1,40 @@
-//! A file, to read it.
+//! A file, to read and to edit it.
 //!
-//! The file is read again whenever the tab comes to the front, because the agent may have changed it. Nothing can be written
-//! here yet.
+//! What the user types is saved by itself. That is done by the [document](Editing) behind the tab, which also notices when someone
+//! else changes the file. Two tabs with the same file share it.
 
 mod tab;
 mod view;
 
-use std::{path::PathBuf, sync::Arc};
+use std::{mem::replace, path::PathBuf};
 
-use gpui_kit::{component::input::EditorState, *};
-use rusty_app::files::Files;
+use gpui_kit::{
+    component::input::{EditorState, InputEvent},
+    *,
+};
+use rusty_app::files::{edits, moved, Documents, Editing, Shown};
+
+use crate::shared::follow;
+
+/// What is lost when a file that is not saved is closed.
+pub const LOST: &str = "Some changes in a file are not saved. They will be lost.";
 
 /// See the module.
 pub struct FileTab {
     path: PathBuf,
-    files: Arc<dyn Files>,
+    editing: Editing,
+    /// How the file is.
+    shown: Entity<Shown>,
     text: Entity<EditorState>,
-    /// Why there is no text.
-    problem: Option<String>,
-    /// Reads the file. A new one ends the old one.
-    reads: Task<()>,
+    /// The editor has the text of the file. Before that nothing can be undone.
+    has_text: bool,
+    _subscriptions: [Subscription; 2],
 }
 
 impl FileTab {
     pub fn new(
         path: PathBuf,
-        files: Arc<dyn Files>,
+        documents: &Documents,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -35,39 +44,54 @@ impl FileTab {
             EditorState::new(window, cx)
                 .language(language)
                 .line_number(true)
+                .folding(true)
         });
-        Self {
+        let editing = documents.open(path.clone());
+        let shown = follow(editing.shown(), cx);
+        let subscriptions = [
+            cx.observe_in(&shown, window, |tab, _, window, cx| {
+                tab.take_news(window, cx);
+                cx.notify();
+            }),
+            cx.subscribe(&text, |tab, text, event, cx| match event {
+                InputEvent::Change => tab.editing.edit(&text.read(cx).value()),
+                InputEvent::Blur => tab.editing.save(),
+                InputEvent::Focus | InputEvent::PressEnter { .. } => {}
+            }),
+        ];
+        let mut tab = Self {
             path,
-            files,
+            editing,
+            shown,
             text,
-            problem: None,
-            reads: Task::ready(()),
-        }
+            has_text: false,
+            _subscriptions: subscriptions,
+        };
+        // Another tab may have the file open already.
+        tab.take_news(window, cx);
+        tab
     }
 
-    fn read_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (files, path) = (self.files.clone(), self.path.clone());
-        self.reads = cx.spawn_in(window, async move |tab, cx| {
-            let read = files.read(path).await;
-            let told = tab.update_in(cx, |tab, window, cx| tab.show(read, window, cx));
-            // Without the tab nobody wants to know.
-            drop(told);
-        });
-    }
-
-    fn show(&mut self, read: Result<String, String>, window: &mut Window, cx: &mut Context<Self>) {
-        cx.notify();
-        match read {
-            Ok(text) => {
-                self.problem = None;
-                // Setting the same text again would scroll to the beginning.
-                if self.text.read(cx).value() != text {
-                    self.text
-                        .update(cx, |field, cx| field.set_value(text, window, cx));
-                }
+    /// Shows what was changed elsewhere.
+    fn take_news(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(news) = self.editing.news() else {
+            return;
+        };
+        let has_text = replace(&mut self.has_text, true);
+        self.text.update(cx, |text, cx| {
+            if has_text {
+                let before = text.value();
+                let (edits, selected) = (edits(&before, &news), text.selected_range());
+                let scrolled = text.scroll_offset();
+                text.replace_ranges(edits.clone(), window, cx);
+                // The user goes on in the same place.
+                let selected = moved(selected.start, &edits)..moved(selected.end, &edits);
+                text.set_selected_range(selected, cx);
+                text.set_scroll_offset(scrolled, cx);
+            } else {
+                text.set_value(news.to_string(), window, cx);
             }
-            Err(why) => self.problem = Some(why),
-        }
+        });
     }
 
     fn copy_path(&mut self, _: &mut Window, cx: &mut Context<Self>) {

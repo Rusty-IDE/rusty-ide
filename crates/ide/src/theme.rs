@@ -64,6 +64,16 @@ pub fn files_icon() -> Icon {
     Icon::default().data(include_bytes!("../assets/files.svg"))
 }
 
+/// A new file, also of Lucide.
+pub fn new_file_icon() -> Icon {
+    Icon::default().data(include_bytes!("../assets/file-plus.svg"))
+}
+
+/// A new folder, also of Lucide.
+pub fn new_folder_icon() -> Icon {
+    Icon::default().data(include_bytes!("../assets/folder-plus.svg"))
+}
+
 /// A branch of Git, also of Lucide.
 pub fn git_icon() -> Icon {
     Icon::default().data(include_bytes!("../assets/git-branch.svg"))

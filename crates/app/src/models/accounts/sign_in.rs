@@ -32,8 +32,8 @@ impl Process for SignInOnPage {
     }
 
     /// The provider ends it sooner, when the code is no longer valid.
-    fn patience(&self) -> Duration {
-        Duration::from_secs(60 * 60)
+    fn patience(&self) -> Option<Duration> {
+        Some(Duration::from_secs(60 * 60))
     }
 
     async fn run(&self, signs: SignsOfLife) -> Result<(), String> {

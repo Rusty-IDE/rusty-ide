@@ -1,7 +1,7 @@
 //! Opening a folder as a project.
 //!
 //! `open.rs` puts the core together for a folder, `rusty_folder.rs` takes care of its folder `.rusty`, and `repositories.rs`
-//! looks for Git repositories in it.
+//! looks for Git repositories in it. `watch_files.rs` notices when its files change.
 //!
 //! # State it owns
 //! Which project is open. The rest of the app follows it.
@@ -12,6 +12,7 @@
 mod open;
 pub mod repositories;
 mod rusty_folder;
+pub mod watch_files;
 
 use std::{
     path::{Path, PathBuf},
@@ -19,13 +20,24 @@ use std::{
 };
 
 use async_trait::async_trait;
-use tokio::sync::{watch, Mutex};
+use tokio::sync::{broadcast, watch, Mutex};
 
-use self::repositories::FindRepositories;
+use self::{repositories::FindRepositories, watch_files::WatchFiles};
 use crate::{
-    changes::Changes, chats::Chats, files::Files, memory::Memory, models::ConnectedModels,
-    platform::Platform, processes::Processes, saved::Saved, state::SharedState, threads::blocking,
+    changes::Changes,
+    chats::Chats,
+    files::{Changed, Documents, Files, SystemWatcher},
+    memory::Memory,
+    models::ConnectedModels,
+    platform::Platform,
+    processes::Processes,
+    saved::Saved,
+    state::SharedState,
+    threads::blocking,
 };
+
+/// How many changes of the disk may wait for the window.
+const WAITING_CHANGES: usize = 64;
 
 /// Opens projects. One is open at a time.
 #[async_trait]
@@ -57,6 +69,8 @@ pub struct Project {
     changes: Arc<dyn Changes>,
     /// The folders with a Git repository, as far as they are found.
     repositories: watch::Sender<Vec<PathBuf>>,
+    /// Tells what changed on the disk.
+    disk: broadcast::Sender<Changed>,
 }
 
 impl Project {
@@ -73,6 +87,7 @@ impl Project {
             files,
             changes,
             repositories: watch::Sender::default(),
+            disk: broadcast::Sender::new(WAITING_CHANGES),
         }
     }
 
@@ -96,6 +111,11 @@ impl Project {
         &self.changes
     }
 
+    /// Tells which files changed, whoever did it. Whoever missed something has to look at everything again.
+    pub fn disk(&self) -> broadcast::Receiver<Changed> {
+        self.disk.subscribe()
+    }
+
     /// Its Git repositories. More may come while the process that looks for them works.
     pub fn repositories(&self) -> watch::Receiver<Vec<PathBuf>> {
         self.repositories.subscribe()
@@ -104,34 +124,43 @@ impl Project {
 
 /// The real one, with a core for each project.
 pub struct OpenedProjects {
-    models: Arc<ConnectedModels>,
-    platform: Arc<dyn Platform>,
-    memory: Arc<dyn Saved<Memory>>,
-    processes: Processes,
-    state: SharedState,
+    needs: Needs,
     place: watch::Sender<Place>,
     /// One folder after the other. The last one stays.
     opening: Mutex<()>,
 }
 
+/// What an open project works with.
+pub struct Needs {
+    pub models: Arc<ConnectedModels>,
+    pub platform: Arc<dyn Platform>,
+    pub memory: Arc<dyn Saved<Memory>>,
+    pub processes: Processes,
+    pub state: SharedState,
+    pub documents: Documents,
+}
+
 impl OpenedProjects {
     /// Nothing is open yet.
-    pub fn new(
-        models: Arc<ConnectedModels>,
-        platform: Arc<dyn Platform>,
-        memory: Arc<dyn Saved<Memory>>,
-        processes: Processes,
-        state: SharedState,
-    ) -> Self {
+    pub fn new(needs: Needs) -> Self {
         Self {
-            models,
-            platform,
-            memory,
-            processes,
-            state,
+            needs,
             place: watch::Sender::default(),
             opening: Mutex::default(),
         }
+    }
+
+    /// Starts the work in the background for a project, in place of that for the one before.
+    fn begin(&self, project: Arc<Project>) {
+        self.needs.processes.start(Arc::new(WatchFiles {
+            project: project.clone(),
+            documents: self.needs.documents.clone(),
+            watcher: Arc::new(SystemWatcher),
+        }));
+        self.needs.processes.start(Arc::new(FindRepositories {
+            project,
+            state: self.needs.state.clone(),
+        }));
     }
 }
 
@@ -149,28 +178,25 @@ impl Projects for OpenedProjects {
             return Ok(());
         }
         let before = self.place.send_replace(Place::Opening(folder.clone()));
-        let (models, platform) = (self.models.clone(), self.platform.clone());
-        let state = self.state.clone();
+        let (models, platform) = (self.needs.models.clone(), self.needs.platform.clone());
+        let state = self.needs.state.clone();
         let opened = blocking({
             let folder = folder.clone();
-            move || open::project(folder, &models, platform.as_ref(), state)
+            move || open::project(folder, &models, platform, state)
         });
-        match self.models.threads.run(opened).await {
+        match self.needs.models.threads.run(opened).await {
             Ok(project) => {
                 let project = Arc::new(project);
                 // They were of the project before.
-                self.state.change(|state| {
+                self.needs.state.change(|state| {
                     state.repository = None;
                     state.changes.clear();
                     state.undone.clear();
                 });
                 self.place.send_replace(Place::Project(project.clone()));
-                self.processes.start(Arc::new(FindRepositories {
-                    project,
-                    state: self.state.clone(),
-                }));
+                self.begin(project);
                 let edit = Box::new(|memory: &mut Memory| memory.opened(&folder));
-                self.memory.change(edit)
+                self.needs.memory.change(edit)
             }
             Err(why) => {
                 self.place.send_replace(before);

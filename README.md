@@ -6,7 +6,7 @@ A desktop app in which an AI agent works on your code. It is written in Rust, it
 
 This is the beginning of a new version. It can open a folder and chat with the agent, which reads and changes files, runs
 commands and searches the web. Chats, files and settings are in tabs, beside a panel with the files, the chats and the Git
-repositories of the project. It has no editor or terminal yet, and it runs only on macOS so far.
+repositories of the project. Files can be edited. There is no terminal yet, and it runs only on macOS so far.
 
 ## Run it
 
@@ -21,6 +21,10 @@ The first build takes a few minutes. Then pick a model above the chat: from Code
 sign in in the browser, or from OpenRouter, OpenAI, Anthropic, Mistral or OpenCode with an API key.
 
 When the agent is done, the chat says how many files it changed. You can look at the lines, and keep or undo them.
+
+Files save themselves while you type. When the agent or another program changes a file that you are typing in, Rusty asks which
+text to keep. New files and folders are made in the panel, and a right click on a file renames or deletes it. Deleted files go to
+the Trash.
 
 ## What is saved, and where
 
@@ -56,4 +60,4 @@ To look at the window from a script, build it with `--features driver` and set `
 
 MIT or Apache-2.0, as you like.
 
-The icons `files.svg` and `git-branch.svg` are from [Lucide](https://lucide.dev), under its [license](crates/ide/assets/LICENSE-LUCIDE).
+The icons `files.svg`, `file-plus.svg`, `folder-plus.svg` and `git-branch.svg` are from [Lucide](https://lucide.dev), under its [license](crates/ide/assets/LICENSE-LUCIDE).

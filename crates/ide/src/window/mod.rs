@@ -3,12 +3,13 @@
 //! # What it does
 //! Draws the title bar, the rail (`rail.rs`), the [sidebar](crate::sidebar) beside the [tabs](crate::tabs), what went
 //! wrong (`notices.rs`) and the
-//! bar at the bottom with the work in the background (`processes.rs`). `open.rs` makes the tabs and panels, and `place.rs` remembers where
-//! the window was.
+//! bar at the bottom with the work in the background (`processes.rs`). `open.rs` makes the tabs and panels, `leave.rs` asks before
+//! something is lost, and `place.rs` remembers where the window was.
 //!
 //! # State it owns
 //! The open project, and the two places in which everything else is shown.
 
+mod leave;
 mod notices;
 mod open;
 pub mod place;
@@ -99,6 +100,7 @@ impl MainWindow {
             remembers: Task::ready(()),
             _subscriptions: subscriptions,
         };
+        Self::ask_before_quitting(window, cx);
         main.look(window, cx);
         main.open(What::Projects, window, cx);
         main.place_changed(main.place.clone(), window, cx);

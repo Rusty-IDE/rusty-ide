@@ -1,0 +1,58 @@
+//! The computer on which the made-up app runs. Only its files are real.
+
+use std::{
+    ffi::OsString,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+use rusty_app::{
+    files::{Files, FilesOnDisk},
+    platform::{KeyStore, Platform},
+    programs::Program,
+    Threads,
+};
+
+use super::made_up::PROGRAM;
+
+/// A computer without a trash.
+struct Computer;
+
+impl Platform for Computer {
+    fn data_folder(&self) -> Option<PathBuf> {
+        None
+    }
+
+    fn search_path(&self) -> Option<OsString> {
+        None
+    }
+
+    fn key_store(&self) -> Arc<dyn KeyStore> {
+        unreachable!("the made-up provider has no keys")
+    }
+
+    fn trash(&self, path: &Path) -> Result<(), String> {
+        std::fs::remove_file(path).map_err(|why| why.to_string())
+    }
+
+    fn codex(&self) -> &'static Program {
+        &PROGRAM
+    }
+}
+
+pub fn files(threads: &Threads) -> Arc<dyn Files> {
+    Arc::new(FilesOnDisk {
+        threads: threads.clone(),
+        platform: Arc::new(Computer),
+    })
+}
+
+/// Two repositories and a file.
+pub fn folder() -> tempfile::TempDir {
+    let folder = tempfile::tempdir().unwrap();
+    for repository in ["one", "two"] {
+        std::fs::create_dir_all(folder.path().join(repository).join(".git")).unwrap();
+    }
+    std::fs::write(folder.path().join("a.rs"), "fn main() {}").unwrap();
+    folder
+}

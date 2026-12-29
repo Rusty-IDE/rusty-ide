@@ -14,7 +14,7 @@ use gpui_kit::{AnyWindowHandle, AppContext as _, TestAppContext};
 use rusty_app::{
     changes::Changes,
     chats::{ChatId, Chats, Heard, Message, SavedChat, Transcript},
-    files::{Entry, Files},
+    files::{Documents, Files},
     memory::Memory,
     models::{
         Account, Accounts, InBrowser, Models, OfferedModel, OfferedModels, Provider, Step, Way, Who,
@@ -30,6 +30,8 @@ use rusty_app::{
 use tokio::sync::{mpsc::Sender, watch, Notify};
 
 use crate::{theme, window::MainWindow};
+
+use super::computer::{files, folder};
 
 /// Remembers what was said and in which chat, and never answers.
 #[derive(Default)]
@@ -54,7 +56,7 @@ impl Chats for Notebook {
     fn stop(&self, _: ChatId) {}
 }
 
-static PROGRAM: Program = Program {
+pub static PROGRAM: Program = Program {
     name: "tool",
     maker: "Somebody",
     version: "1",
@@ -167,8 +169,8 @@ impl Process for Broken {
         "Broken"
     }
 
-    fn patience(&self) -> Duration {
-        Duration::from_secs(5)
+    fn patience(&self) -> Option<Duration> {
+        Some(Duration::from_secs(5))
     }
 
     async fn run(&self, _: SignsOfLife) -> Result<(), String> {
@@ -206,24 +208,6 @@ impl Changes for Decisions {
     }
 }
 
-/// One file in every folder.
-struct OneFile;
-
-#[async_trait]
-impl Files for OneFile {
-    async fn list(&self, folder: PathBuf) -> Result<Vec<Entry>, String> {
-        Ok(vec![Entry {
-            path: folder.join("a.rs"),
-            name: "a.rs".into(),
-            is_folder: false,
-        }])
-    }
-
-    async fn read(&self, _: PathBuf) -> Result<String, String> {
-        Ok("fn main() {}".into())
-    }
-}
-
 pub struct Bench {
     pub said: Arc<Notebook>,
     pub decisions: Arc<Decisions>,
@@ -234,24 +218,28 @@ pub struct Bench {
     pub folder: tempfile::TempDir,
 }
 
-fn project(folder: &Path, said: &Arc<Notebook>, decisions: &Arc<Decisions>) -> Arc<Project> {
+fn project(
+    folder: &Path,
+    files: Arc<dyn Files>,
+    said: &Arc<Notebook>,
+    decisions: &Arc<Decisions>,
+) -> Arc<Project> {
     Arc::new(Project::new(
         folder.into(),
         said.clone(),
-        Arc::new(OneFile),
+        files,
         decisions.clone(),
     ))
 }
 
 pub fn bench() -> Bench {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = folder();
     let said = Arc::new(Notebook::default());
-    for repository in ["one", "two"] {
-        std::fs::create_dir_all(folder.path().join(repository).join(".git")).unwrap();
-    }
     let state = SharedState::default();
     let decisions = Arc::new(Decisions(Mutex::default(), state.clone()));
-    let project = project(folder.path(), &said, &decisions);
+    let threads = Threads::new().unwrap();
+    let files = files(&threads);
+    let project = project(folder.path(), files.clone(), &said, &decisions);
     let find_repositories = FindRepositories {
         project: project.clone(),
         state: state.clone(),
@@ -260,9 +248,9 @@ pub fn bench() -> Bench {
     let settings = Arc::new(JsonFile::<Settings>::open(folder.path().join("settings.json")).0);
     let provider = OneProvider::default();
     let models = Arc::new(provider.clone());
-    let threads = Threads::new().unwrap();
     let processes = Processes::new(threads.clone());
     let app = RustyApp {
+        documents: Documents::new(files, threads.clone()),
         accounts: Accounts::new(models.clone(), processes.clone(), state.clone(), threads),
         settings: settings.clone(),
         memory: memory.clone(),

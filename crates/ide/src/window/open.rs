@@ -6,12 +6,17 @@ use gpui_kit::*;
 use rusty_app::{chats::ChatId, projects::Project};
 
 use crate::{
-    sidebar::{chats::ChatList, files::FileTree, git::Repositories, AnyPanel},
+    sidebar::{
+        chats::ChatList,
+        files::{FileTree, Moved},
+        git::Repositories,
+        AnyPanel,
+    },
     tabs::{
         changes::ChangesTab,
         chat::{Chat, ChatListChanged, ShowChanges},
         file::FileTab,
-        projects::ProjectsPage,
+        projects::{OpenFolder, ProjectsPage},
         settings::SettingsPage,
         AnyTab, What,
     },
@@ -29,14 +34,42 @@ impl MainWindow {
     ) {
         let (shared, tabs) = (self.shared.clone(), self.tabs.clone());
         let chats = cx.new(|cx| ChatList::new(shared.clone(), project.clone(), tabs, cx));
+        let files = cx.new(|cx| FileTree::new(shared.clone(), project.clone(), cx));
+        let moved = cx.subscribe_in(&files, window, |main, _, moved, window, cx| {
+            main.file_moved(moved, window, cx);
+        });
+        // It lives as long as the tree.
+        moved.detach();
         let panels: Vec<Rc<dyn AnyPanel>> = vec![
-            Rc::new(cx.new(|cx| FileTree::new(shared.clone(), project.clone(), cx))),
+            Rc::new(files),
             Rc::new(chats.clone()),
             Rc::new(cx.new(|cx| Repositories::new(shared, project.clone(), cx))),
         ];
         self.sidebar
             .update(cx, |sidebar, cx| sidebar.mount(panels, window, cx));
         self.open = Some(OpenProject { project, chats });
+    }
+
+    /// The tabs go along with a file or folder that has another place now.
+    fn file_moved(&mut self, moved: &Moved, window: &mut Window, cx: &mut Context<Self>) {
+        let is_old =
+            |what: &What| matches!(what, What::File(path) if path.starts_with(&moved.from));
+        let open: Vec<_> = self
+            .tabs
+            .read(cx)
+            .all()
+            .filter(|what| is_old(what))
+            .cloned()
+            .collect();
+        self.close_all(is_old, window, cx);
+        let Some(to) = &moved.to else {
+            return;
+        };
+        for what in open {
+            if let Some(new) = what.moved(&moved.from, to) {
+                self.open(new, window, cx);
+            }
+        }
     }
 
     /// Goes to the tab with this, or opens one.
@@ -68,17 +101,17 @@ impl MainWindow {
         Some(match what {
             What::Projects => {
                 let page = cx.new(|cx| ProjectsPage::new(shared, cx));
-                let done =
-                    cx.subscribe_in(&page, window, |main, _, _: &DismissEvent, window, cx| {
-                        main.close_all(|what| *what == What::Projects, window, cx);
-                    });
-                done.detach();
+                let open = cx.subscribe_in(&page, window, |main, _, wanted, window, cx| {
+                    let OpenFolder(folder) = wanted;
+                    main.open_folder(folder.clone(), window, cx);
+                });
+                open.detach();
                 Rc::new(page)
             }
             What::Settings => Rc::new(cx.new(|cx| SettingsPage::new(shared, cx))),
             What::File(path) => {
-                let files = self.open.as_ref()?.project.files().clone();
-                Rc::new(cx.new(|cx| FileTab::new(path.clone(), files, window, cx)))
+                let documents = &shared.app.documents;
+                Rc::new(cx.new(|cx| FileTab::new(path.clone(), documents, window, cx)))
             }
             What::Changes(chat) => {
                 let project = &self.open.as_ref()?.project;

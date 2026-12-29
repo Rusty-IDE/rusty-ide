@@ -25,7 +25,7 @@ use super::{rusty_folder, Project};
 pub fn project(
     folder: PathBuf,
     models: &ConnectedModels,
-    platform: &dyn Platform,
+    platform: Arc<dyn Platform>,
     state: SharedState,
 ) -> Result<Project, String> {
     if !folder.is_dir() {
@@ -49,7 +49,10 @@ pub fn project(
     let integrations = models.integrations.iter().cloned();
     let builder = integrations.fold(builder.tools(Arc::new(web)), CoreBuilder::integration);
     let core = builder.build().map_err(|e| e.to_string())?;
-    let files = FilesOnDisk(models.threads.clone());
+    let files = FilesOnDisk {
+        threads: models.threads.clone(),
+        platform,
+    };
     let changes = CoreChanges::new(core.clone(), state, models.threads.clone());
     let chats = CoreChats::new(core, user, changes.clone(), models.threads.clone());
     let project = Project::new(folder, Arc::new(chats), Arc::new(files), Arc::new(changes));

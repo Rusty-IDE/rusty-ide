@@ -1,7 +1,11 @@
 //! What each system has to offer. The crate `rusty-platform` has the behaviours, and nothing outside of it asks which system
 //! this is.
 
-use std::{ffi::OsString, path::PathBuf, sync::Arc};
+use std::{
+    ffi::OsString,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use crate::programs::Program;
 
@@ -17,6 +21,9 @@ pub trait Platform: Send + Sync {
 
     /// Where keys are kept safe.
     fn key_store(&self) -> Arc<dyn KeyStore>;
+
+    /// Puts a file or folder into the trash, where the user can get it back.
+    fn trash(&self, path: &Path) -> Result<(), String>;
 
     /// The Codex program for this system.
     fn codex(&self) -> &'static Program;

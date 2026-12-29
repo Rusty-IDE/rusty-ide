@@ -23,6 +23,7 @@ fn app(bench: &Bench) -> RustyApp {
     let edit = |settings: &mut Settings| settings.model = Some(model);
     settings.change(Box::new(edit)).unwrap();
     RustyApp {
+        documents: bench.documents.clone(),
         settings: Arc::new(settings),
         memory: bench.memory.clone(),
         state: Default::default(),

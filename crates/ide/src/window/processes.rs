@@ -50,13 +50,14 @@ fn draw_line(one: &Shown, processes: &Processes, cx: &App) -> AnyElement {
     let (name, theme) = (one.name, cx.theme());
     let (state, color) = match &one.state {
         State::Working => ("working".into(), theme.primary),
+        State::Waiting => ("waiting".into(), theme.muted_foreground),
         State::Done => ("done".into(), theme.success),
         State::Stopped => ("stopped".into(), theme.muted_foreground),
         State::Failed(why) => (why.clone(), theme.danger),
     };
     let processes = processes.clone();
     let button = Button::new(name).ghost().xsmall();
-    let button = if one.state == State::Working {
+    let button = if one.state.goes_on() {
         button
             .label("Stop")
             .on_click(move |_, _, _| processes.stop(name))

@@ -26,6 +26,8 @@ dirs = "6"
 # hold only one.
 gpui-kit = { version = "=1.2.0", features = ["syntect"] }
 keyring-core = "1"
+# The same version as in GPUI Kit.
+notify = "9"
 rusty-core = { git = "https://github.com/Rusty-IDE/rusty-core" }
 # The same version as in the core. It also trusts the certificates that a company added to the computer.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots"] }

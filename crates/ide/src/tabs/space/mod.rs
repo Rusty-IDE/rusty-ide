@@ -14,7 +14,7 @@
 
 mod strip;
 
-use std::rc::Rc;
+use std::{collections::BTreeSet, rc::Rc};
 
 use gpui_kit::{
     component::{v_flex, ActiveTheme as _, WindowExt as _},
@@ -76,6 +76,11 @@ impl Tabs {
         self.bring_to_front(place, window, cx);
     }
 
+    /// What is open.
+    pub fn all(&self) -> impl Iterator<Item = &What> {
+        self.open.iter().map(|open| &open.what)
+    }
+
     /// What is in front.
     pub fn in_front(&self) -> Option<&What> {
         self.place_shown().map(|shown| &self.open[shown].what)
@@ -85,6 +90,12 @@ impl Tabs {
     pub fn state(&self, what: &What, cx: &App) -> Option<State> {
         let open = self.open.iter().find(|open| open.what == *what)?;
         Some(open.tab.state(cx))
+    }
+
+    /// Everything that would be lost if all tabs were closed, each in a sentence.
+    pub fn loses(&self, cx: &App) -> BTreeSet<&'static str> {
+        let tabs = self.open.iter();
+        tabs.filter_map(|open| open.tab.loses(cx)).collect()
     }
 
     /// Closes these tabs without asking.

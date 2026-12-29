@@ -38,8 +38,9 @@ The window only sees interfaces, so it can be tested with made-up ones, and a be
 | `Account` | Who is signed in to a provider, and signing in and out | `KeyAccount`, `CopilotAccount`, `CodexAccount` |
 | `Saved<Settings>`, `Saved<Memory>` | What the user chose, and what the app remembers | `JsonFile` |
 | `Programs` | Programs of others, downloaded when the user agrees | `ProgramsOnDisk` |
-| `Files` | Looking at the files of a project | `FilesOnDisk` |
-| `Process` | Work in the background | The processes in `startup.rs`, `FindRepositories`, and `SignInOnPage` |
+| `Files` | The files of a project on the disk: looking, saving, making, renaming and deleting | `FilesOnDisk` |
+| `Watcher` | Hearing which files change, whoever does it | `SystemWatcher` |
+| `Process` | Work in the background | The processes in `startup.rs`, `FindRepositories`, `WatchFiles`, and `SignInOnPage` |
 | `Mountable` | What a tab and a panel have in common, in the crate `ide` | See the next two |
 | `Tab` | Something that is shown in a tab, in the crate `ide` | Chat, file, settings and projects |
 | `Panel` | Something that is shown in the sidebar, in the crate `ide` | Files, chats and Git |
@@ -91,6 +92,9 @@ can stop it or run it again there.
 silent for longer is ended. One that fails or breaks shows why above the tabs, with a button to try again. There is one process
 of each name: starting it again replaces the one before.
 
+A process without `patience` only waits for something to happen, as long as the app runs. It is shown as waiting, and not as
+work.
+
 When the app quits, all work is ended first, together with the programs it started.
 
 A run of the agent is no process. It belongs to its chat, which shows and stops it.
@@ -104,8 +108,8 @@ Then the window opens, and the processes in `startup.rs` run while the user can 
 key store is tried, and the provider of the chosen model is asked for its list of models, which costs nothing. They run at the
 same time and do not know each other. A new check is a new `Process` there.
 
-Opening a project starts one more process, which looks for the Git repositories in it. They can be inside each other, and
-ignored by the one around them.
+Opening a project starts two more processes. `FindRepositories` looks for the Git repositories in it. They can be inside each
+other, and ignored by the one around them. `WatchFiles` notices when its files change.
 
 ## The window
 
@@ -176,6 +180,28 @@ A `Program` has a fixed version, size and checksum, so everyone gets the file th
 so it comes from `Platform`. `Programs` puts it in `~/Library/Application Support/Rusty IDE/programs`, and deletes older
 versions. For a newer Codex, change `platform/src/macos/codex.rs`.
 
+## Editing files
+
+There is no button to save. `Documents` has the open files, and saves what the user types: half a second after the last key,
+and at once when the editor loses the focus, the tab is closed, or the app quits. `cmd-S` saves at once, too.
+
+One `Worker` for each file does all of it, one thing after the other. Two tabs with the same file share it. The window only
+shows its `State`, and has no rules of its own.
+
+**Rusty never overwrites what someone else wrote.** A save names the text that the user knows. When the disk holds another one,
+nothing is written:
+
+| Someone else changed the file, and the user | What happens |
+| --- | --- |
+| typed nothing since the last save | The editor shows the new text. The cursor stays where it is, and the change can be undone |
+| typed something | Saving stops, and the user decides: keep mine, or take the other one |
+
+- A file is replaced in one step, and keeps its permissions and line ends. A link stays a link.
+- Text that is not UTF-8, and protected files, are only shown. Files over 4 MB and files that are not text are not opened.
+- `WatchFiles` tells the open files and the tree what changed. The tree then reads only the folders that are shown.
+- Before a file or folder is renamed or deleted, its open files are saved. When that is not possible, nothing is done.
+- Quitting and opening another folder ask first when something would be lost. Both go through `window/leave.rs`.
+
 ## Changes of the agent
 
 After a run, the core still has every file as it was before. `CoreChanges` asks for it when a run ends and when a chat is
@@ -195,6 +221,7 @@ What has to be done, as far as we know today:
 
 | What | Linux | Windows |
 | --- | --- | --- |
+| Trash | Not built | Not built |
 | Key store | `zbus-secret-service-keyring-store` | `windows-native-keyring-store` |
 | Where the user's programs are | `unix/search_path.rs` works as it is | Programs already get the right `PATH` |
 | The core: stopping a command with all it started | Works | Only the command itself is stopped |
@@ -207,6 +234,8 @@ What has to be done, as far as we know today:
 - The address of a company's GitHub is read at the start, so changing it needs a restart.
 - The interfaces return errors as text for the user. That is enough while nothing has to react to a certain error.
 - When the app quits, a run that works breaks off. The core closes it the next time the project is opened.
-- One window, one project. Opening another folder closes the first one, and stops what works in it without asking.
+- One window, one project. Opening another folder closes the first one.
 - There is one strip of tabs. Two tabs side by side are not possible yet.
-- Files can be read but not written, and the tree does not notice what other programs change.
+- What the user types while the agent runs a command may be listed as a change of the agent.
+- When the system shuts down, there are 200 ms to save. A slow disk may need longer.
+- The editor does not complete code, and cannot go to a definition yet.

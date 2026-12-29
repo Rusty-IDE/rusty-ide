@@ -37,8 +37,8 @@ impl Process for FindRepositories {
     }
 
     /// For one folder. A disk in the network can be slow.
-    fn patience(&self) -> Duration {
-        Duration::from_secs(30)
+    fn patience(&self) -> Option<Duration> {
+        Some(Duration::from_secs(30))
     }
 
     async fn run(&self, signs: SignsOfLife) -> Result<(), String> {

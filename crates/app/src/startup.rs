@@ -66,8 +66,8 @@ impl Process for OpenProject {
     }
 
     /// The user's shell is asked where programs are.
-    fn patience(&self) -> Duration {
-        Duration::from_secs(30)
+    fn patience(&self) -> Option<Duration> {
+        Some(Duration::from_secs(30))
     }
 
     async fn run(&self, _: SignsOfLife) -> Result<(), String> {
@@ -87,8 +87,8 @@ impl Process for TryKeyStore {
         "Key store"
     }
 
-    fn patience(&self) -> Duration {
-        WHILE_THE_USER_IS_ASKED
+    fn patience(&self) -> Option<Duration> {
+        Some(WHILE_THE_USER_IS_ASKED)
     }
 
     async fn run(&self, _: SignsOfLife) -> Result<(), String> {
@@ -109,8 +109,8 @@ impl Process for ReachProvider {
         "Provider"
     }
 
-    fn patience(&self) -> Duration {
-        WHILE_THE_USER_IS_ASKED
+    fn patience(&self) -> Option<Duration> {
+        Some(WHILE_THE_USER_IS_ASKED)
     }
 
     async fn run(&self, _: SignsOfLife) -> Result<(), String> {

@@ -1,5 +1,7 @@
 //! The window with a made-up app.
 
+mod computer;
+mod files;
 mod made_up;
 
 use std::{sync::Arc, time::Duration};

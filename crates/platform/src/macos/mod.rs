@@ -2,10 +2,11 @@
 
 mod codex;
 mod keychain;
+mod trash;
 
 use std::{
     ffi::OsString,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, OnceLock},
 };
 
@@ -39,6 +40,10 @@ impl Platform for ThisComputer {
 
     fn key_store(&self) -> Arc<dyn KeyStore> {
         Arc::new(Keychain)
+    }
+
+    fn trash(&self, path: &Path) -> Result<(), String> {
+        trash::put(path)
     }
 
     fn codex(&self) -> &'static Program {

@@ -41,8 +41,8 @@ pub trait Process: Send + Sync {
     /// What it is about, in a word or two for the user, such as "Key store". There is one process of each name.
     fn name(&self) -> &'static str;
 
-    /// How long it may give no sign of life.
-    fn patience(&self) -> Duration;
+    /// How long it may give no sign of life. `None` when it only waits for something to happen, as long as the app runs.
+    fn patience(&self) -> Option<Duration>;
 
     /// Does it. The error is for the user. It can run again, after it ended or was stopped.
     async fn run(&self, signs: SignsOfLife) -> Result<(), String>;
@@ -72,11 +72,20 @@ pub struct Shown {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum State {
     Working,
+    /// It waits for something to happen.
+    Waiting,
     Done,
     /// The user stopped it.
     Stopped,
     /// It did not work, for this reason.
     Failed(String),
+}
+
+impl State {
+    /// Whether it has not ended.
+    pub fn goes_on(&self) -> bool {
+        matches!(self, Self::Working | Self::Waiting)
+    }
 }
 
 /// See the module. Cheap to share.
@@ -150,7 +159,7 @@ impl Processes {
         one.end.abort();
         one.run = Uuid::nil();
         self.shown.send_if_modified(|all| {
-            let works = |one: &&mut Shown| one.name == name && one.state == State::Working;
+            let works = |one: &&mut Shown| one.name == name && one.state.goes_on();
             let line = all.iter_mut().find(works);
             line.map(|line| line.state = State::Stopped).is_some()
         });
@@ -197,6 +206,16 @@ impl Drop for Work {
 
 async fn look_after(processes: Processes, process: Arc<dyn Process>, run: Uuid) {
     let (name, patience) = (process.name(), process.patience());
+    let while_it_works = patience.map_or(State::Waiting, |_| State::Working);
+    let show = |state, how_far| {
+        let line = Shown {
+            name,
+            state,
+            how_far,
+        };
+        processes.show_from(run, line);
+    };
+    show(while_it_works.clone(), String::new());
     let (signs, mut heard) = watch::channel(String::new());
     // On its own, so that a bug in a process shows as its failure.
     let work = async move { process.run(SignsOfLife(signs)).await };
@@ -211,28 +230,21 @@ async fn look_after(processes: Processes, process: Arc<dyn Process>, run: Uuid) 
                 Ok(()) = heard.changed() => None,
             }
         };
-        let state = match timeout(patience, sign).await {
-            Ok(None) => State::Working,
-            Ok(Some(ended)) => how_it_ended(ended),
-            Err(_) => State::Failed(format!(
-                "There was no answer for {} seconds.",
-                patience.as_secs()
-            )),
+        let ended = match timeout(patience.unwrap_or(Duration::MAX), sign).await {
+            Ok(ended) => ended.map(how_it_ended),
+            Err(_) => Some(no_answer(patience)),
         };
-        let goes_on = state == State::Working;
         let how_far = heard.borrow_and_update().clone();
-        processes.show_from(
-            run,
-            Shown {
-                name,
-                state,
-                how_far,
-            },
-        );
-        if !goes_on {
-            return;
+        match ended {
+            Some(state) => return show(state, how_far),
+            None => show(while_it_works.clone(), how_far),
         }
     }
+}
+
+fn no_answer(patience: Option<Duration>) -> State {
+    let seconds = patience.unwrap_or_default().as_secs();
+    State::Failed(format!("There was no answer for {seconds} seconds."))
 }
 
 fn how_it_ended(ended: Result<Result<(), String>, JoinError>) -> State {

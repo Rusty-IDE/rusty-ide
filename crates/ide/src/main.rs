@@ -27,7 +27,7 @@ use rusty_platform::this_computer;
 
 use crate::window::MainWindow;
 
-actions!(rusty, [Quit, CloseTab]);
+actions!(rusty, [Quit, CloseTab, Save]);
 
 /// The first argument of the program can be a folder, which is then opened.
 fn main() -> ExitCode {
@@ -51,21 +51,18 @@ fn open_window(app: RustyApp, cx: &mut App) {
     if let Err(why) = theme::load(cx) {
         eprintln!("The colours of Rusty are missing: {why}");
     }
-    cx.on_action(|_: &Quit, cx| cx.quit());
     // The main key of the system: `cmd` on a Mac, and `ctrl` elsewhere.
     let quit = KeyBinding::load("secondary-q", Box::new(Quit), None, false, None, cx);
     let close = KeyBinding::load("secondary-w", Box::new(CloseTab), None, false, None, cx);
-    cx.bind_keys(quit.into_iter().chain(close));
+    let save = KeyBinding::load("secondary-s", Box::new(Save), None, false, None, cx);
+    cx.bind_keys([quit, close, save].into_iter().flatten());
     cx.set_menus(vec![
         Menu::new("Rusty IDE").items([MenuItem::action("Quit Rusty IDE", Quit)]),
-        Menu::new("Window").items([MenuItem::action("Close tab", CloseTab)]),
+        Menu::new("File").items([
+            MenuItem::action("Save now", Save),
+            MenuItem::action("Close tab", CloseTab),
+        ]),
     ]);
-    let processes = app.processes.clone();
-    cx.on_app_quit(move |_| {
-        let processes = processes.clone();
-        async move { processes.end().await }
-    })
-    .detach();
     // The one window is the app.
     cx.on_window_closed(|cx, _| cx.quit()).detach();
     let options = WindowOptions {
