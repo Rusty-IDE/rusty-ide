@@ -4,11 +4,9 @@ all-features = true
 [advisories]
 version = 2
 yanked = "deny"
-ignore = [
-    # chrono, which rusty-core uses for dates, is flagged unmaintained. There is no safe upgrade: closing this
-    # means moving to `time` or `jiff`. Not a vulnerability.
-    "RUSTSEC-2026-0543",
-]
+# Only for what we use directly. GPUI brings several libraries that nobody maintains any more, and only GPUI can replace them.
+# A security hole is always an error.
+unmaintained = "workspace"
 
 [licenses]
 version = 2
@@ -18,6 +16,7 @@ allow = [
     "Apache-2.0",
     "BSD-2-Clause",
     "BSD-3-Clause",
+    "BSL-1.0",
     # webpki-roots (Mozilla's embedded CA root bundle, pulled in via
     # reqwest -> hyper-rustls) relicensed its data under CDLA-Permissive-2.0
     # starting with 1.x. Data license, not code, and permissive.
@@ -28,7 +27,6 @@ allow = [
     # Only changes of these libraries themselves would have to be published. We change none.
     "MPL-2.0",
     "Unicode-3.0",
-    "Unicode-DFS-2016",
     "Zlib",
 ]
 exceptions = []
