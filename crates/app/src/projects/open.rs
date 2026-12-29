@@ -17,6 +17,7 @@ use crate::{
     changes::CoreChanges,
     chats::{ConnectedCore, CoreChats, User},
     files::FilesOnDisk,
+    git::GitProgram,
     library::{Library, Skills, Workflows},
     models::ConnectedModels,
     platform::Platform,
@@ -26,7 +27,7 @@ use crate::{
     Threads,
 };
 
-use super::{rusty_folder, Project};
+use super::{rusty_folder, Parts, Project};
 
 /// Opens a folder. The user's shell is asked where programs are, so it can take a moment.
 pub fn project(
@@ -39,21 +40,11 @@ pub fn project(
     if !folder.is_dir() {
         return Err(format!("{} is no folder.", folder.display()));
     }
-    let file = folder.join(".rusty/chats/chats.db");
-    let database = Database::open(&file, Arc::new(SystemClock)).map_err(|e| e.to_string())?;
-    rusty_folder::keep_chats_out_of_git(&folder).map_err(|e| e.to_string())?;
     let search_path = platform.search_path();
-    let workspace = WorkspaceFolder::new(&folder, search_path).map_err(|e| e.to_string())?;
+    let workspace =
+        WorkspaceFolder::new(&folder, search_path.clone()).map_err(|e| e.to_string())?;
     let user = Arc::new(User::new(settings));
-    let builder = CoreBuilder::new(
-        user.clone(),
-        models.keys.clone(),
-        Stores::from(database),
-        workspace,
-    );
-    let integrations = models.integrations.iter().cloned();
-    let builder = integrations.fold(builder.tools(web_tools(models)), CoreBuilder::integration);
-    let core = builder.build().map_err(|e| e.to_string())?;
+    let core = core(&folder, workspace, models, user.clone())?;
     let files = FilesOnDisk {
         threads: models.threads.clone(),
         platform,
@@ -68,12 +59,32 @@ pub fn project(
     );
     let project = Project::new(
         folder,
-        Arc::new(chats),
-        Arc::new(files),
-        Arc::new(changes),
-        library,
+        Parts {
+            chats: Arc::new(chats),
+            files: Arc::new(files),
+            changes: Arc::new(changes),
+            library,
+            git: Arc::new(GitProgram::new(search_path)),
+        },
     );
     Ok(project)
+}
+
+/// The core with the chats that are saved in the folder.
+fn core(
+    folder: &Path,
+    workspace: WorkspaceFolder,
+    models: &ConnectedModels,
+    user: Arc<User>,
+) -> Result<Core, String> {
+    let file = folder.join(".rusty/chats/chats.db");
+    let database = Database::open(&file, Arc::new(SystemClock)).map_err(|e| e.to_string())?;
+    rusty_folder::keep_chats_out_of_git(folder).map_err(|e| e.to_string())?;
+    let stores = Stores::from(database);
+    let builder = CoreBuilder::new(user, models.keys.clone(), stores, workspace);
+    let integrations = models.integrations.iter().cloned();
+    let builder = integrations.fold(builder.tools(web_tools(models)), CoreBuilder::integration);
+    builder.build().map_err(|e| e.to_string())
 }
 
 fn web_tools(models: &ConnectedModels) -> Arc<WebTools> {

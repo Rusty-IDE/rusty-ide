@@ -81,9 +81,11 @@ impl Watcher for SystemWatcher {
             Ok(event) if event.need_rescan() => tell(Changed::Anything),
             Ok(event) if matches!(event.kind, EventKind::Access(_)) => {}
             Ok(event) => {
-                // Git writes there all the time, and nobody sees it.
-                let is_shown = |path: &PathBuf| !path.iter().any(|part| part == ".git");
-                let paths: BTreeSet<_> = event.paths.into_iter().filter(is_shown).collect();
+                let paths: BTreeSet<_> = event
+                    .paths
+                    .into_iter()
+                    .filter(|path| matters(path))
+                    .collect();
                 if !paths.is_empty() {
                     tell(Changed::These(paths));
                 }
@@ -99,4 +101,12 @@ impl Watcher for SystemWatcher {
             watching.map_err(|why| format!("Changes of files are not noticed: {why}"))?;
         Ok(Box::new(watching))
     }
+}
+
+/// Whether this can make a difference to anybody. Git writes a lot that only Git reads: the content of commits, its log, and
+/// files that say that it is busy.
+fn matters(path: &Path) -> bool {
+    let mut in_git = path.iter().skip_while(|part| *part != ".git");
+    let is_busy = in_git.next().is_some() && path.extension().is_some_and(|end| end == "lock");
+    !is_busy && !in_git.any(|part| part == "objects" || part == "logs")
 }

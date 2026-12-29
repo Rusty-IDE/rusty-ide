@@ -1,7 +1,7 @@
 //! Opening a folder as a project.
 //!
-//! `open.rs` puts the core together for a folder, `rusty_folder.rs` takes care of its folder `.rusty`, and `repositories.rs`
-//! looks for Git repositories in it. `watch_files.rs` notices when its files change.
+//! `open.rs` puts the core together for a folder, and `rusty_folder.rs` takes care of its folder `.rusty`.
+//! `watch_files.rs` notices when its files change.
 //!
 //! # State it owns
 //! Which project is open. The rest of the app follows it.
@@ -10,7 +10,6 @@
 //! The window does not hold the open project itself, because it is not the only one that opens one: the startup does, too.
 
 mod open;
-pub mod repositories;
 mod rusty_folder;
 pub mod watch_files;
 
@@ -22,11 +21,12 @@ use std::{
 use async_trait::async_trait;
 use tokio::sync::{broadcast, watch, Mutex};
 
-use self::{repositories::FindRepositories, watch_files::WatchFiles};
+use self::watch_files::WatchFiles;
 use crate::{
     changes::Changes,
     chats::Chats,
     files::{Changed, Documents, Files, SystemWatcher},
+    git::{FindRepositories, FollowRepositories, Git, Repositories},
     library::{Library, ReadLibrary},
     memory::Memory,
     models::ConnectedModels,
@@ -66,32 +66,31 @@ pub enum Place {
 /// An open folder.
 pub struct Project {
     folder: PathBuf,
-    chats: Arc<dyn Chats>,
-    files: Arc<dyn Files>,
-    changes: Arc<dyn Changes>,
-    library: Library,
-    /// The folders with a Git repository, as far as they are found.
-    repositories: watch::Sender<Vec<PathBuf>>,
+    parts: Parts,
+    repositories: Repositories,
     /// Tells what changed on the disk.
     disk: broadcast::Sender<Changed>,
 }
 
+/// What can be done in a project.
+#[derive(Clone)]
+pub struct Parts {
+    pub chats: Arc<dyn Chats>,
+    pub files: Arc<dyn Files>,
+    /// What the agent changed in the chats.
+    pub changes: Arc<dyn Changes>,
+    /// The skills and workflows.
+    pub library: Library,
+    pub git: Arc<dyn Git>,
+}
+
 impl Project {
-    /// A folder with its chats and files, the changes of the chats, and its skills and workflows.
-    pub fn new(
-        folder: PathBuf,
-        chats: Arc<dyn Chats>,
-        files: Arc<dyn Files>,
-        changes: Arc<dyn Changes>,
-        library: Library,
-    ) -> Self {
+    /// Its repositories are not known yet.
+    pub fn new(folder: PathBuf, parts: Parts) -> Self {
         Self {
             folder,
-            chats,
-            files,
-            changes,
-            library,
-            repositories: watch::Sender::default(),
+            parts,
+            repositories: Repositories::default(),
             disk: broadcast::Sender::new(WAITING_CHANGES),
         }
     }
@@ -103,22 +102,22 @@ impl Project {
 
     /// Its chats.
     pub fn chats(&self) -> &Arc<dyn Chats> {
-        &self.chats
+        &self.parts.chats
     }
 
     /// Its files.
     pub fn files(&self) -> &Arc<dyn Files> {
-        &self.files
+        &self.parts.files
     }
 
     /// What the agent changed in its chats.
     pub fn changes(&self) -> &Arc<dyn Changes> {
-        &self.changes
+        &self.parts.changes
     }
 
     /// Its skills and workflows.
     pub fn library(&self) -> &Library {
-        &self.library
+        &self.parts.library
     }
 
     /// Tells which files changed, whoever did it. Whoever missed something has to look at everything again.
@@ -127,8 +126,13 @@ impl Project {
     }
 
     /// Its Git repositories. More may come while the process that looks for them works.
-    pub fn repositories(&self) -> watch::Receiver<Vec<PathBuf>> {
-        self.repositories.subscribe()
+    pub fn repositories(&self) -> &Repositories {
+        &self.repositories
+    }
+
+    /// Works with its repositories.
+    pub fn git(&self) -> &Arc<dyn Git> {
+        &self.parts.git
     }
 }
 
@@ -171,6 +175,11 @@ impl OpenedProjects {
         self.needs.processes.start(Arc::new(ReadLibrary {
             project: project.clone(),
             state: self.needs.state.clone(),
+        }));
+        self.needs.processes.start(Arc::new(FollowRepositories {
+            project: project.clone(),
+            state: self.needs.state.clone(),
+            watcher: Arc::new(SystemWatcher),
         }));
         self.needs.processes.start(Arc::new(FindRepositories {
             project,

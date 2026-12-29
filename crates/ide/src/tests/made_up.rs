@@ -10,11 +10,12 @@ use async_trait::async_trait;
 use gpui_kit::{AnyWindowHandle, AppContext as _, TestAppContext};
 use rusty_app::{
     files::{Documents, Files},
+    git::{FindRepositories, Git, Standing},
     library::{Library, ReadLibrary},
     memory::Memory,
     models::Accounts,
     processes::{Process, Processes, SignsOfLife},
-    projects::{repositories::FindRepositories, Place, Project, Projects},
+    projects::{Parts, Place, Project, Projects},
     saved::JsonFile,
     settings::Settings,
     state::SharedState,
@@ -41,6 +42,16 @@ impl Projects for AlwaysOpen {
 
     async fn open(&self, _: PathBuf) -> Result<(), String> {
         Ok(())
+    }
+}
+
+/// Is not installed.
+struct NoGit;
+
+#[async_trait]
+impl Git for NoGit {
+    async fn look(&self, _: &Path) -> Result<Standing, String> {
+        Err("There is no Git.".into())
     }
 }
 
@@ -80,12 +91,15 @@ fn project(
 ) -> Arc<Project> {
     Arc::new(Project::new(
         folder.into(),
-        said.clone(),
-        files,
-        decisions.clone(),
-        Library {
-            skills: Arc::new(MadeUpShelf),
-            workflows: Arc::new(MadeUpShelf),
+        Parts {
+            chats: said.clone(),
+            files,
+            changes: decisions.clone(),
+            library: Library {
+                skills: Arc::new(MadeUpShelf),
+                workflows: Arc::new(MadeUpShelf),
+            },
+            git: Arc::new(NoGit),
         },
     ))
 }

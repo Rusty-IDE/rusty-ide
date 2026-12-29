@@ -71,12 +71,21 @@ pub fn follow<T: Clone + 'static>(mut changes: watch::Receiver<T>, cx: &mut App)
 /// A small heading above a list, like in the first Rusty.
 pub fn heading(text: impl Into<SharedString>, cx: &App) -> Div {
     let text: SharedString = text.into();
+    quiet(cx)
+        .font_weight(FontWeight::BOLD)
+        .child(text.to_uppercase())
+}
+
+/// The same above what is in a folder. Its name stays as it is.
+pub fn folder_heading(folder: impl Into<SharedString>, cx: &App) -> Div {
+    quiet(cx).child(folder.into())
+}
+
+fn quiet(cx: &App) -> Div {
     div()
         .font_family(cx.theme().mono_font_family.clone())
         .text_xs()
-        .font_weight(FontWeight::BOLD)
         .text_color(cx.theme().muted_foreground)
-        .child(text.to_uppercase())
 }
 
 /// The last part of a path.

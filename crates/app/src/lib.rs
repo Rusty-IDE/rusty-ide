@@ -19,6 +19,7 @@
 pub mod changes;
 pub mod chats;
 pub mod files;
+pub mod git;
 pub mod library;
 pub mod memory;
 pub mod models;

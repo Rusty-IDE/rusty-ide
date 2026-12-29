@@ -6,7 +6,8 @@ A desktop app in which an AI agent works on your code. It is written in Rust, it
 
 This is the beginning of a new version. It can open a folder and chat with the agent, which reads and changes files, runs
 commands and searches the web. Chats, files and settings are in tabs, beside a panel with the files, the chats and the Git
-repositories of the project. Files can be edited, and there are terminals. It runs only on macOS so far.
+repositories of the project. All repositories in the folder are found and kept up to date, on every level. Files can be
+edited, and there are terminals. It runs only on macOS so far.
 
 ## Run it
 

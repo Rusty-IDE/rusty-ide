@@ -30,6 +30,7 @@ use gpui_kit::{
 };
 use rusty_app::{
     chats::ChatId,
+    git::Repository,
     processes::Shown,
     projects::{Place, Project},
     RustyApp,
@@ -63,6 +64,7 @@ pub struct MainWindow {
 
 struct OpenProject {
     project: Arc<Project>,
+    repositories: Entity<Vec<Repository>>,
     /// Knows which chats are saved.
     chats: Entity<ChatList>,
 }
@@ -167,14 +169,24 @@ impl MainWindow {
         }
     }
 
-    /// The project, and the selected repository in it.
+    fn selected_repository<'a>(&self, cx: &'a App) -> Option<&'a Repository> {
+        let selected = self.shared.state.read(cx).repository.as_ref()?;
+        let mut all = self.open.as_ref()?.repositories.read(cx).iter();
+        all.find(|one| one.folder == *selected)
+    }
+
+    /// The project, and the selected repository in it with its branch.
     fn draw_title(&self, cx: &App) -> TitleBar {
         let muted = cx.theme().muted_foreground;
         let project = self.open.as_ref();
         let project = project.map(|open| name_of(open.project.folder()));
-        let repository = self.shared.state.read(cx).repository.as_deref();
-        let repository = repository.map(|folder| {
-            let name = SharedString::from(name_of(folder));
+        let repository = self.selected_repository(cx).map(|repository| {
+            let name = name_of(&repository.folder);
+            let standing = repository.standing.iter().flatten().next();
+            let name = match standing.map(|standing| standing.head.label()) {
+                Some(branch) => SharedString::from(format!("{name} · {branch}")),
+                None => name.into(),
+            };
             h_flex()
                 .id("repository")
                 .test_support()

@@ -1,23 +1,15 @@
 //! Notices when files of the project change, whoever does it: the agent, Git, or another program.
 
-use std::{
-    mem::take,
-    sync::{Arc, Mutex, PoisonError},
-    time::Duration,
-};
+use std::{sync::Arc, time::Duration};
 
 use async_trait::async_trait;
-use tokio::{sync::Notify, time::sleep};
 
 use crate::{
-    files::{Changed, Documents, Watcher},
+    files::{Documents, Heard, Watcher},
     processes::{Process, SignsOfLife},
 };
 
 use super::Project;
-
-/// Programs often change many files at once. They are told together.
-const A_MOMENT: Duration = Duration::from_millis(100);
 
 /// The process. It tells the open documents and the project.
 pub struct WatchFiles {
@@ -38,20 +30,10 @@ impl Process for WatchFiles {
     }
 
     async fn run(&self, _: SignsOfLife) -> Result<(), String> {
-        let heard = Arc::new((Mutex::new(Changed::default()), Notify::new()));
-        let hears = heard.clone();
-        let tell = move |changed| {
-            let (all, more) = &*hears;
-            let mut all = all.lock().unwrap_or_else(PoisonError::into_inner);
-            all.add(changed);
-            more.notify_one();
-        };
-        let _watches = self.watcher.watch(&self.project.folder, Box::new(tell))?;
-        let (all, more) = &*heard;
+        let heard = Heard::default();
+        let _watches = self.watcher.watch(&self.project.folder, heard.tell())?;
         loop {
-            more.notified().await;
-            sleep(A_MOMENT).await;
-            let changed = take(&mut *all.lock().unwrap_or_else(PoisonError::into_inner));
+            let changed = heard.next().await;
             self.documents.look(&changed);
             // Perhaps nobody shows the files now.
             self.project.disk.send(changed).ok();

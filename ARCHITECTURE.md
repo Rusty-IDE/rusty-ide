@@ -41,8 +41,9 @@ The window only sees interfaces, so it can be tested with made-up ones, and a be
 | `Programs` | Programs of others, downloaded when the user agrees | `ProgramsOnDisk` |
 | `Files` | The files of a project on the disk: looking, saving, making, renaming and deleting | `FilesOnDisk` |
 | `Watcher` | Hearing which files change, whoever does it | `SystemWatcher` |
+| `Git` | Asking Git about a repository | `GitProgram`, the Git that the user has installed |
 | `Terminals` | Starting a shell, typing in it, and what to show of it. It has one behaviour, and a real shell is quick enough for tests, so it is no trait | `Terminals`, with `alacritty_terminal` |
-| `Process` | Work in the background | The processes in `startup.rs`, `FindRepositories`, `WatchFiles`, `ReadLibrary`, and `SignInOnPage` |
+| `Process` | Work in the background | The processes in `startup.rs`, `FindRepositories`, `FollowRepositories`, `WatchFiles`, `ReadLibrary`, and `SignInOnPage` |
 | `Mountable` | What a tab and a panel have in common, in the crate `ide` | See the next two |
 | `Tab` | Something that is shown in a tab, in the crate `ide` | Chat, changes, file, terminal, integrations, skills, workflows, settings and projects |
 | `Panel` | Something that is shown in the sidebar, in the crate `ide` | Files, chats and Git |
@@ -111,8 +112,8 @@ Then the window opens, and the processes in `startup.rs` run while the user can 
 key store is tried, and the provider of the chosen model is asked for its list of models, which costs nothing. They run at the
 same time and do not know each other. A new check is a new `Process` there.
 
-Opening a project starts three more processes. `FindRepositories` looks for the Git repositories in it. They can be inside each
-other, and ignored by the one around them. `WatchFiles` notices when its files change.
+Opening a project starts four more processes. `FindRepositories` looks for the Git repositories in it, and `FollowRepositories`
+keeps all of them up to date. `WatchFiles` notices when its files change.
 `ReadLibrary` keeps the lists of skills and workflows as the files are.
 
 ## The window
@@ -253,6 +254,22 @@ nothing is written:
 - Before a file or folder is renamed or deleted, its open files are saved. When that is not possible, nothing is done.
 - Quitting and opening another folder ask first when something would be lost. Both go through `window/leave.rs`.
 
+## Git
+
+A project is a folder with any number of repositories, on every level. `app/src/git` finds all of them, and the panel shows each
+with its branch, its changed files and conflicts, and the commits to push and to pull. Selecting one only says which one the user
+works with.
+
+- Repositories can be inside each other, and ignored by the one around them. Submodules count, and so do worktrees and a
+  repository around the folder, even though they are outside. Folders with downloads (`node_modules`), build results (`target`)
+  and hidden folders are not searched.
+- **Every repository is followed, not only the selected one.** A change of a file or of `.git` leads to a new look, whoever made
+  it: the editor, the agent, or a command in any terminal. New repositories appear and deleted ones go.
+- Each has a task of its own, and four are looked at at the same time. A task rests after a look, longer when it took long.
+- The installed Git is asked, so it follows the settings of the user. A look changes nothing, and starts no program that a
+  repository names. When Git is missing, each repository says so.
+- What is to pull is known only since the last fetch. Rusty does not go online by itself.
+
 ## Terminals
 
 The library `alacritty_terminal` starts the shell, understands what programs print, and keeps 10,000 lines. `app/src/terminals`
@@ -301,6 +318,7 @@ What has to be done, as far as we know today:
 
 ## Known weaknesses
 
+- A home folder that is a Git repository is not found around a project, because all of it would have to be watched.
 - What Auto mode allowed is in the chat only until it is closed. The core has it in its log of the run.
 - A model that was picked before Rusty knew efforts, or whose provider offers others now, has to be picked again to choose them.
 - The efforts of a server of the user are not known, so none can be picked.

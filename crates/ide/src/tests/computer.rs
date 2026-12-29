@@ -68,7 +68,9 @@ pub fn files(threads: &Threads) -> Arc<dyn Files> {
 pub fn folder() -> tempfile::TempDir {
     let folder = tempfile::tempdir().unwrap();
     for repository in ["one", "two"] {
-        std::fs::create_dir_all(folder.path().join(repository).join(".git")).unwrap();
+        let git = folder.path().join(repository).join(".git");
+        std::fs::create_dir_all(&git).unwrap();
+        std::fs::write(git.join("HEAD"), "ref: refs/heads/main").unwrap();
     }
     std::fs::write(folder.path().join("a.rs"), "fn main() {}").unwrap();
     folder

@@ -6,6 +6,7 @@ use gpui_kit::*;
 use rusty_app::{chats::ChatId, projects::Project, state::PlaceInFile, terminals::Link};
 
 use crate::{
+    shared::follow,
     sidebar::{
         chats::ChatList,
         files::{FileTree, Moved},
@@ -50,7 +51,14 @@ impl MainWindow {
         ];
         self.sidebar
             .update(cx, |sidebar, cx| sidebar.mount(panels, window, cx));
-        self.open = Some(OpenProject { project, chats });
+        let repositories = follow(project.repositories().changes(), cx);
+        // It lives as long as the project is open.
+        cx.observe(&repositories, |_, _, cx| cx.notify()).detach();
+        self.open = Some(OpenProject {
+            project,
+            repositories,
+            chats,
+        });
     }
 
     /// The tabs go along with a file or folder that has another place now.

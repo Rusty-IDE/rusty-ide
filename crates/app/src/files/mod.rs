@@ -6,6 +6,7 @@
 //! The agent does not use this. It has tools of its own in the core, which also know what it may read.
 
 mod documents;
+mod heard;
 mod replace;
 #[cfg(test)]
 mod tests;
@@ -26,6 +27,7 @@ use crate::{platform::Platform, threads::blocking, Threads};
 pub(crate) use self::replace::replace_file;
 pub use self::{
     documents::{Documents, Editing, Shown, State},
+    heard::Heard,
     text::{edits, moved},
     watch::{Changed, SystemWatcher, Tell, Watcher},
 };
