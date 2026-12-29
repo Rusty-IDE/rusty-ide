@@ -1,0 +1,58 @@
+[package]
+name = "rusty-ide"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.101"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/Rusty-IDE/rusty-ide"
+authors = ["Victor Suciu Traian"]
+publish = false
+
+[dependencies]
+anyhow = "1"
+async-trait = "0.1"
+dirs = "6"
+# `syntect` colours code. The tree-sitter of GPUI Kit cannot be used: the core has another version of it, and a program can
+# hold only one.
+gpui-kit = { version = "=1.2.0", features = ["syntect"] }
+keyring-core = "1"
+rusty-core = { git = "https://github.com/Rusty-IDE/rusty-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }
+uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "1", features = ["keychain"] }
+
+[dev-dependencies]
+gpui-kit = { version = "=1.2.0", features = ["test-support"] }
+
+[features]
+# Lets a script use the window and take pictures of it. Only for checking the app, never for a release.
+driver = ["gpui-kit/driver"]
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+# Drawing is too slow without this.
+opt-level = 2
+
+# The limits are in clippy.toml. They are the same as in the core, but `_` may stand for the rest of an enum: GPUI has large
+# ones, and an event of the core that the window does not know is simply not shown.
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+await_holding_lock = "warn"
+expect_used = "warn"
+fn_params_excessive_bools = "warn"
+let_underscore_must_use = "warn"
+panic = "warn"
+todo = "warn"
+too_many_arguments = "warn"
+too_many_lines = "warn"
+unwrap_used = "warn"

@@ -1,0 +1,49 @@
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+yanked = "deny"
+ignore = [
+    # chrono, which rusty-core uses for dates, is flagged unmaintained. There is no safe upgrade: closing this
+    # means moving to `time` or `jiff`. Not a vulnerability.
+    "RUSTSEC-2026-0543",
+]
+
+[licenses]
+version = 2
+confidence-threshold = 0.8
+allow = [
+    "0BSD",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    # webpki-roots (Mozilla's embedded CA root bundle, pulled in via
+    # reqwest -> hyper-rustls) relicensed its data under CDLA-Permissive-2.0
+    # starting with 1.x. Data license, not code, and permissive.
+    "CDLA-Permissive-2.0",
+    "CC0-1.0",
+    "ISC",
+    "MIT",
+    # Only changes of these libraries themselves would have to be published. We change none.
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "Zlib",
+]
+exceptions = []
+
+[bans]
+multiple-versions = "warn"
+wildcards = "allow"
+highlight = "all"
+workspace-default-features = "allow"
+external-default-features = "allow"
+skip = []
+skip-tree = []
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = ["https://github.com/Rusty-IDE/rusty-core"]
