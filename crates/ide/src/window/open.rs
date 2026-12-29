@@ -11,11 +11,12 @@ use crate::{
         chats::ChatList,
         files::{FileTree, Moved},
         git::Repositories,
-        AnyPanel,
+        AnyPanel, OpenTab,
     },
     tabs::{
         changes::ChangesTab,
         chat::{Chat, ChatListChanged, ShowChanges},
+        difference::{Difference, FileInGit},
         file::FileTab,
         integrations::IntegrationsPage,
         library::{Kind, LibraryPage, Wanted},
@@ -47,7 +48,7 @@ impl MainWindow {
         let panels: Vec<Rc<dyn AnyPanel>> = vec![
             Rc::new(files),
             Rc::new(chats.clone()),
-            Rc::new(cx.new(|cx| Repositories::new(shared, project.clone(), cx))),
+            Rc::new(cx.new(|cx| Repositories::new(shared, project.clone(), window, cx))),
         ];
         self.sidebar
             .update(cx, |sidebar, cx| sidebar.mount(panels, window, cx));
@@ -132,12 +133,29 @@ impl MainWindow {
                 Rc::new(cx.new(|cx| FileTab::new(path.clone(), shared, window, cx)))
             }
             What::Terminal(folder) => Rc::new(self.make_terminal(folder.clone(), window, cx)),
+            What::Difference(file) => Rc::new(self.make_difference(file.clone(), window, cx)?),
             What::Changes(chat) => {
                 let project = &self.open.as_ref()?.project;
                 Rc::new(cx.new(|cx| ChangesTab::new(*chat, project, shared, cx)))
             }
             What::Chat(id) => Rc::new(self.make_chat(*id, self.open.as_ref()?, window, cx)),
         })
+    }
+
+    fn make_difference(
+        &self,
+        file: FileInGit,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Entity<Difference>> {
+        let project = &self.open.as_ref()?.project;
+        let tab = cx.new(|cx| Difference::new(file, project, cx));
+        let edit = cx.subscribe_in(&tab, window, |main, _, wanted: &OpenTab, window, cx| {
+            main.open(wanted.0.clone(), window, cx);
+        });
+        // It lives as long as the tab.
+        edit.detach();
+        Some(tab)
     }
 
     fn make_library(

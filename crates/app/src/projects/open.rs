@@ -49,12 +49,13 @@ pub fn project(
         threads: models.threads.clone(),
         platform,
     };
-    let changes = CoreChanges::new(core.clone(), state, models.threads.clone());
+    let changes = CoreChanges::new(core.clone(), state.clone(), models.threads.clone());
     let library = library(&core, &folder, &models.threads);
     let chats = CoreChats::new(
         ConnectedCore::new(core, models.connector()),
         user,
         changes.clone(),
+        state,
         models.threads.clone(),
     );
     let project = Project::new(
@@ -64,7 +65,7 @@ pub fn project(
             files: Arc::new(files),
             changes: Arc::new(changes),
             library,
-            git: Arc::new(GitProgram::new(search_path)),
+            git: Arc::new(GitProgram::new(search_path, models.threads.clone())),
         },
     );
     Ok(project)

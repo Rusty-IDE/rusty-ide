@@ -37,6 +37,8 @@ pub struct AppState {
     pub sign_ins: BTreeMap<String, Step>,
     /// What the user can keep or undo, by chat.
     pub changes: BTreeMap<ChatId, Arc<OpenChanges>>,
+    /// The chats in which the agent works.
+    pub working: BTreeSet<ChatId>,
     /// The skills of the open project, and its workflows.
     pub skills: Arc<Listed>,
     pub workflows: Arc<Listed>,

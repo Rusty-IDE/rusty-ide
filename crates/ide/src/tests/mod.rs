@@ -2,6 +2,7 @@
 
 mod computer;
 mod files;
+mod git;
 mod integrations;
 mod made_up;
 mod made_up_project;
@@ -135,10 +136,10 @@ fn the_title_bar_shows_the_repository_picked_in_the_panel(cx: &mut TestAppContex
         });
         label.unwrap()
     };
-    assert_eq!(shown(cx).as_deref(), Some("one"));
+    assert_eq!(shown(cx).as_deref(), Some("one · main"));
     click("Git", window, cx);
     click(SharedString::from(second), window, cx);
-    assert_eq!(shown(cx).as_deref(), Some("two"));
+    assert_eq!(shown(cx).as_deref(), Some("two · main"));
 }
 
 #[gpui_kit::test]

@@ -9,8 +9,8 @@ use std::{
 use async_trait::async_trait;
 use gpui_kit::{AnyWindowHandle, AppContext as _, TestAppContext};
 use rusty_app::{
-    files::{Documents, Files},
-    git::{FindRepositories, Git, Standing},
+    files::{Documents, Files, SystemWatcher},
+    git::{FindRepositories, FollowRepositories},
     library::{Library, ReadLibrary},
     memory::Memory,
     models::Accounts,
@@ -27,6 +27,7 @@ use crate::{theme, window::MainWindow};
 
 use super::{
     computer::{files, folder, terminals},
+    git::MadeUpGit,
     made_up_project::{Decisions, MadeUpShelf, Notebook},
     made_up_provider::OneProvider,
 };
@@ -42,16 +43,6 @@ impl Projects for AlwaysOpen {
 
     async fn open(&self, _: PathBuf) -> Result<(), String> {
         Ok(())
-    }
-}
-
-/// Is not installed.
-struct NoGit;
-
-#[async_trait]
-impl Git for NoGit {
-    async fn look(&self, _: &Path) -> Result<Standing, String> {
-        Err("There is no Git.".into())
     }
 }
 
@@ -74,6 +65,7 @@ impl Process for Broken {
 }
 
 pub struct Bench {
+    pub git: Arc<MadeUpGit>,
     pub said: Arc<Notebook>,
     pub decisions: Arc<Decisions>,
     pub memory: Arc<JsonFile<Memory>>,
@@ -88,6 +80,7 @@ fn project(
     files: Arc<dyn Files>,
     said: &Arc<Notebook>,
     decisions: &Arc<Decisions>,
+    git: &Arc<MadeUpGit>,
 ) -> Arc<Project> {
     Arc::new(Project::new(
         folder.into(),
@@ -99,7 +92,7 @@ fn project(
                 skills: Arc::new(MadeUpShelf),
                 workflows: Arc::new(MadeUpShelf),
             },
-            git: Arc::new(NoGit),
+            git: git.clone(),
         },
     ))
 }
@@ -109,6 +102,11 @@ fn startup(project: &Arc<Project>, state: &SharedState) -> Vec<Arc<dyn Process>>
         project: project.clone(),
         state: state.clone(),
     };
+    let follow_repositories = FollowRepositories {
+        project: project.clone(),
+        state: state.clone(),
+        watcher: Arc::new(SystemWatcher),
+    };
     let read_library = ReadLibrary {
         project: project.clone(),
         state: state.clone(),
@@ -116,6 +114,7 @@ fn startup(project: &Arc<Project>, state: &SharedState) -> Vec<Arc<dyn Process>>
     vec![
         Arc::new(Broken),
         Arc::new(find_repositories),
+        Arc::new(follow_repositories),
         Arc::new(read_library),
     ]
 }
@@ -127,7 +126,8 @@ pub fn bench() -> Bench {
     let decisions = Arc::new(Decisions(Mutex::default(), state.clone()));
     let threads = Threads::new().unwrap();
     let files = files(&threads);
-    let project = project(folder.path(), files.clone(), &said, &decisions);
+    let git = Arc::new(MadeUpGit::default());
+    let project = project(folder.path(), files.clone(), &said, &decisions, &git);
     let startup = startup(&project, &state);
     let memory = Arc::new(JsonFile::open(folder.path().join("memory.json")).0);
     let settings = Arc::new(JsonFile::<Settings>::open(folder.path().join("settings.json")).0);
@@ -148,6 +148,7 @@ pub fn bench() -> Bench {
         problems: vec!["a problem".into()],
     };
     Bench {
+        git,
         said,
         decisions,
         memory,

@@ -3,7 +3,8 @@
 //! # What it does
 //! A project is a folder, which often holds several repositories. All of them are found (`search.rs`) and kept in one list
 //! (`repositories.rs`). `find.rs` fills it when the project is opened, and `follow.rs` keeps every one of them up to date, not
-//! only the selected one. `program.rs` asks Git, and `status.rs` understands its answer.
+//! only the selected one. `order.rs` is what the user can have done, `with_program.rs` does it with the Git program
+//! (`program.rs`), and `status.rs` understands what that says about a repository.
 //!
 //! # State it owns
 //! None. The list belongs to the project, and the selected repository is in the shared state.
@@ -18,6 +19,7 @@
 
 mod find;
 mod follow;
+mod order;
 mod program;
 mod repositories;
 mod repository;
@@ -25,6 +27,7 @@ mod search;
 mod status;
 #[cfg(test)]
 mod tests;
+mod with_program;
 
 use std::path::Path;
 
@@ -33,15 +36,22 @@ use async_trait::async_trait;
 pub use self::{
     find::FindRepositories,
     follow::FollowRepositories,
-    repositories::{grouped, Repositories},
+    order::{carry_out, Order},
+    repositories::{grouped, Looked, Repositories},
     repository::{Kind, Repository},
-    status::{Head, Standing},
+    status::{Change, Head, List, ListedFile, Standing},
 };
-pub(crate) use program::GitProgram;
+pub(crate) use with_program::GitProgram;
 
 /// What Git can do with a repository. Every error is for the user.
 #[async_trait]
 pub trait Git: Send + Sync {
     /// How a repository is now. This changes nothing in it.
     async fn look(&self, repository: &Path) -> Result<Standing, String>;
+
+    /// The lines that are different in a file, as Git writes them down.
+    async fn lines(&self, repository: &Path, file: &ListedFile) -> Result<String, String>;
+
+    /// Does something. It goes on when nobody waits for it any more.
+    async fn run(&self, repository: &Path, order: Order) -> Result<(), String>;
 }

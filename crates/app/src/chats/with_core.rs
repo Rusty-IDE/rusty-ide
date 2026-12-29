@@ -12,7 +12,7 @@ use rusty_core::{
 use serde_json::{json, Value};
 use tokio::sync::mpsc::Sender;
 
-use crate::{changes::CoreChanges, Threads};
+use crate::{changes::CoreChanges, state::SharedState, Threads};
 
 use super::{
     connected::ConnectedCore,
@@ -45,6 +45,7 @@ pub struct CoreChats {
     core: ConnectedCore,
     user: Arc<User>,
     changes: CoreChanges,
+    state: SharedState,
     threads: Threads,
 }
 
@@ -54,12 +55,14 @@ impl CoreChats {
         core: ConnectedCore,
         user: Arc<User>,
         changes: CoreChanges,
+        state: SharedState,
         threads: Threads,
     ) -> Self {
         Self {
             core,
             user,
             changes,
+            state,
             threads,
         }
     }
@@ -91,6 +94,7 @@ impl Chats for CoreChats {
     fn say(&self, said: Message, heard: Sender<Heard>) {
         self.user.reads(said.chat.into(), heard.clone());
         let (core, changes) = (self.core.clone(), self.changes.clone());
+        let state = self.state.clone();
         self.threads.start(async move {
             if let Some(run) = working(&core, said.chat).await {
                 if run.send(message(&said.text)).await.is_ok() {
@@ -101,7 +105,13 @@ impl Chats for CoreChats {
             }
             let chat = said.chat;
             changes.hide(chat);
+            state.change(|state| {
+                state.working.insert(chat);
+            });
             follow(core, said, heard, &changes).await;
+            state.change(|state| {
+                state.working.remove(&chat);
+            });
             changes.find(chat).await;
         });
     }

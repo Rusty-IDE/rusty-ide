@@ -84,6 +84,21 @@ pub fn git_icon() -> Icon {
     Icon::default().data(include_bytes!("../assets/git-branch.svg"))
 }
 
+/// To look what is new on the other side of Git, also of Lucide.
+pub fn fetch_icon() -> Icon {
+    Icon::default().data(include_bytes!("../assets/cloud-download.svg"))
+}
+
+/// To take something out, also of Lucide.
+pub fn minus_icon() -> Icon {
+    Icon::default().data(include_bytes!("../assets/minus.svg"))
+}
+
+/// To undo something, also of Lucide.
+pub fn undo_icon() -> Icon {
+    Icon::default().data(include_bytes!("../assets/undo-2.svg"))
+}
+
 /// Skills, also of Lucide.
 pub fn skills_icon() -> Icon {
     Icon::default().data(include_bytes!("../assets/wand-sparkles.svg"))

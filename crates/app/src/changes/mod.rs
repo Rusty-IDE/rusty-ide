@@ -16,6 +16,8 @@
 mod patch;
 mod with_core;
 
+pub(crate) use self::patch::patch;
+
 use async_trait::async_trait;
 
 use crate::chats::ChatId;

@@ -41,11 +41,11 @@ The window only sees interfaces, so it can be tested with made-up ones, and a be
 | `Programs` | Programs of others, downloaded when the user agrees | `ProgramsOnDisk` |
 | `Files` | The files of a project on the disk: looking, saving, making, renaming and deleting | `FilesOnDisk` |
 | `Watcher` | Hearing which files change, whoever does it | `SystemWatcher` |
-| `Git` | Asking Git about a repository | `GitProgram`, the Git that the user has installed |
+| `Git` | Looking at a repository, showing the lines of a file, and doing what the user wants (`Order`) | `GitProgram`, the Git that the user has installed |
 | `Terminals` | Starting a shell, typing in it, and what to show of it. It has one behaviour, and a real shell is quick enough for tests, so it is no trait | `Terminals`, with `alacritty_terminal` |
 | `Process` | Work in the background | The processes in `startup.rs`, `FindRepositories`, `FollowRepositories`, `WatchFiles`, `ReadLibrary`, and `SignInOnPage` |
 | `Mountable` | What a tab and a panel have in common, in the crate `ide` | See the next two |
-| `Tab` | Something that is shown in a tab, in the crate `ide` | Chat, changes, file, terminal, integrations, skills, workflows, settings and projects |
+| `Tab` | Something that is shown in a tab, in the crate `ide` | Chat, changes, difference, file, terminal, integrations, skills, workflows, settings and projects |
 | `Panel` | Something that is shown in the sidebar, in the crate `ide` | Files, chats and Git |
 | `Platform`, `KeyStore` | What differs per system | `macos` in the crate `platform` |
 
@@ -58,7 +58,7 @@ A few patterns come back everywhere, and are worth knowing:
 | Pattern | Where |
 | --- | --- |
 | Strategy: one interface, behaviours to choose from | `Platform`, `KeyStore`, `Account` |
-| Command: work as a thing that can be started, stopped and run again | `Process`, and `Action` of a tab or panel |
+| Command: work as a thing that can be started, stopped and run again | `Process`, `Order` for Git, and `Action` of a tab or panel |
 | Observer: whoever shows something follows it, and is not told what to do | `changes()` in `app`, `follow` in `ide/src/shared.rs` |
 | Factory: one place makes the things, the rest knows the interface | `RustyApp::start`, `ide/src/window/open.rs` |
 
@@ -125,8 +125,9 @@ crates/ide/src
   window/            the frame: rail, title, bar at the bottom. `open.rs` makes the tabs and panels
                      `bottom.rs` = the place of the terminals, below the others
   tabs/              tab.rs = what a tab is     space/ = where they are open
-    changes/  chat/  file/  integrations/  library/  projects/  settings/  terminal/
+    changes/  chat/  difference/  file/  integrations/  library/  projects/  settings/  terminal/
   mountable.rs       what a tab and a panel have in common
+  lines.rs           shows changed lines, for the tabs that have some
   sidebar/           panel.rs = what a panel is     mod.rs = where one is shown
     files/  chats/  git/
 ```
@@ -266,9 +267,20 @@ works with.
 - **Every repository is followed, not only the selected one.** A change of a file or of `.git` leads to a new look, whoever made
   it: the editor, the agent, or a command in any terminal. New repositories appear and deleted ones go.
 - Each has a task of its own, and four are looked at at the same time. A task rests after a look, longer when it took long.
-- The installed Git is asked, so it follows the settings of the user. A look changes nothing, and starts no program that a
-  repository names. When Git is missing, each repository says so.
+- The installed Git is asked, so it follows the settings of the user. A look changes nothing. When Git is missing, each repository says so.
 - What is to pull is known only since the last fetch. Rusty does not go online by itself.
+
+The lower half of the panel is the selected repository: conflicts, staged, changed and new files in a list each, and a message for
+the next commit. Each repository keeps its own message. A click on a file opens what is different in it, and that tab follows.
+
+- Everything that changes a repository is an `Order`, and goes through `carry_out`. It first saves what is still in the editors.
+- New files are deleted into the Trash. What is discarded in others is gone, so both ask first. A pull asks while the agent works.
+- When nothing is staged, a commit takes everything, and the button says so.
+- A pull merges, unless Git is set up for something else. A push gives a new branch to the other side.
+- An order goes on when its panel is gone, because stopping Git in the middle could damage the repository.
+- Git cannot ask for a password. It uses what is saved, such as in the Keychain or the SSH agent, and otherwise says what is
+  missing.
+- A repository inside of another one is never listed there as a new file, so it cannot be deleted by accident.
 
 ## Terminals
 
@@ -318,6 +330,7 @@ What has to be done, as far as we know today:
 
 ## Known weaknesses
 
+- Git has to be 2.26 or newer (2020). An older one refuses to stage and to discard, and the panel shows why.
 - A home folder that is a Git repository is not found around a project, because all of it would have to be watched.
 - What Auto mode allowed is in the chat only until it is closed. The core has it in its log of the run.
 - A model that was picked before Rusty knew efforts, or whose provider offers others now, has to be picked again to choose them.

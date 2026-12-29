@@ -1,6 +1,9 @@
 //! The list of all repositories of a project.
 
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 use tokio::sync::watch;
 
@@ -10,17 +13,28 @@ use super::{Kind, Repository, Standing};
 
 /// The list, sorted by folder. Everyone who follows it hears of every change. Cheap to share.
 #[derive(Clone, Default)]
-pub struct Repositories(watch::Sender<Vec<Repository>>);
+pub struct Repositories {
+    list: watch::Sender<Vec<Repository>>,
+    looks: watch::Sender<Looked>,
+}
+
+/// How often each repository was looked at, by its folder.
+pub type Looked = BTreeMap<PathBuf, u64>;
 
 impl Repositories {
     /// How it is now.
     pub fn now(&self) -> Vec<Repository> {
-        self.0.borrow().clone()
+        self.list.borrow().clone()
     }
 
     /// Tells about every change.
     pub fn changes(&self) -> watch::Receiver<Vec<Repository>> {
-        self.0.subscribe()
+        self.list.subscribe()
+    }
+
+    /// Tells that a repository was looked at. Its files may be different then, even when the list is the same.
+    pub fn looks(&self) -> watch::Receiver<Looked> {
+        self.looks.subscribe()
     }
 
     /// Adds the repository in this folder, when there is one that is not known yet.
@@ -28,7 +42,7 @@ impl Repositories {
         let Some(new) = Repository::at(folder) else {
             return;
         };
-        self.0.send_if_modified(|all| {
+        self.list.send_if_modified(|all| {
             let Err(place) = all.binary_search_by(|one| one.folder.cmp(&new.folder)) else {
                 return false;
             };
@@ -46,7 +60,7 @@ impl Repositories {
         let is_gone =
             |one: &Repository| !Repository::at(&one.folder).is_some_and(|now| now.is_same(one));
         let gone: Vec<_> = self.now().into_iter().filter(is_gone).collect();
-        self.0.send_if_modified(|all| {
+        self.list.send_if_modified(|all| {
             all.retain(|one| !gone.iter().any(|gone| gone.is_same(one)));
             !gone.is_empty()
         });
@@ -58,7 +72,7 @@ impl Repositories {
 
     /// Remembers how a repository is.
     pub(super) fn tell(&self, folder: &Path, standing: Result<Standing, String>) {
-        self.0.send_if_modified(|all| {
+        self.list.send_if_modified(|all| {
             let mut all = all.iter_mut();
             let Some(one) = all.find(|one| one.folder == folder) else {
                 return false;
@@ -68,6 +82,8 @@ impl Repositories {
             one.standing = standing;
             is_new
         });
+        self.looks
+            .send_modify(|looks| *looks.entry(folder.into()).or_default() += 1);
     }
 
     /// Selects one of them, unless one is selected.

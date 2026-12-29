@@ -7,7 +7,7 @@ use rusty_app::chats::ChatId;
 
 use crate::mountable::{AnyMountable, Mountable};
 
-use super::{library::Kind, Tabs};
+use super::{difference::FileInGit, library::Kind, Tabs};
 
 /// What a tab shows. Opening the same thing again goes to the tab it already has.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,6 +22,8 @@ pub enum What {
     /// What the agent changed in a chat.
     Changes(ChatId),
     File(PathBuf),
+    /// What is different in a file of a Git repository.
+    Difference(FileInGit),
     /// A shell that starts in this folder. Each one is another terminal.
     Terminal(PathBuf),
 }

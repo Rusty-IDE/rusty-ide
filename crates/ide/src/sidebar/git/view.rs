@@ -135,11 +135,22 @@ impl Render for Repositories {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let groups = grouped(self.found.read(cx), self.project.folder()).into_iter();
         let groups = groups.map(|(name, all)| self.draw_group(name, &all, cx));
-        v_flex()
+        let all = v_flex()
             .id("repositories")
-            .size_full()
-            .py_2()
+            .flex_none()
+            // The rest is for the selected one.
+            .max_h(relative(0.45))
+            .pb_2()
             .overflow_y_scroll()
-            .children(groups.collect::<Vec<_>>())
+            .children(groups.collect::<Vec<_>>());
+        let work = self.selected(cx).map(|work| {
+            div()
+                .flex_1()
+                .min_h_0()
+                .border_t_1()
+                .border_color(cx.theme().border)
+                .child(work.clone())
+        });
+        v_flex().size_full().pt_2().child(all).children(work)
     }
 }

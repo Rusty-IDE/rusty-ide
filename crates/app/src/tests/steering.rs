@@ -57,6 +57,8 @@ async fn a_paused_run_ends_its_step_and_holds() {
     });
     until(&mut chat, &mut heard, |chat| chat.pace() == Pace::Paused).await;
     assert!(chat.is_working());
+    // The Git panel asks before a pull then.
+    assert!(bench.accounts.state.now().working.contains(&bench.chat));
 
     chat.say("two".into()).unwrap();
     assert_eq!(chat.pace(), Pace::Paused, "a message does not end it");

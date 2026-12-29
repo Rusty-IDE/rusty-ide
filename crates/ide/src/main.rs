@@ -12,6 +12,7 @@
 //! `ARCHITECTURE.md` says why.
 
 mod auto_mode;
+mod lines;
 mod mountable;
 mod name;
 mod shared;
