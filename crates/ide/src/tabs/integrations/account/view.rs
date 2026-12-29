@@ -16,13 +16,16 @@ use rusty_app::{
     processes::State,
 };
 
-use crate::tabs::settings::field;
+use crate::shared::field;
 
 use super::AccountPart;
 
 impl AccountPart {
     /// Who is signed in, and a button to change that.
     fn draw_who(&self, cx: &mut Context<Self>) -> Div {
+        if let Way::Open = self.account.way() {
+            return div().text_sm().child("It wants no sign-in.");
+        }
         let has_key = matches!(self.account.way(), Way::Key(_));
         let who = match &self.who {
             None => "Looking who is signed in…".into(),
@@ -58,6 +61,7 @@ impl AccountPart {
         match self.account.way() {
             Way::Key(takes) => self.draw_key(takes.place(), cx),
             Way::Browser(_) => self.draw_browser(cx),
+            Way::Open => div(),
         }
     }
 
@@ -76,7 +80,7 @@ impl AccountPart {
     }
 
     fn draw_browser(&self, cx: &mut Context<Self>) -> Div {
-        let step = self.shared.state.read(cx).sign_ins.get(self.provider.name);
+        let step = self.shared.state.read(cx).sign_ins.get(&self.provider.name);
         if let Some(step) = step.cloned() {
             return self.draw_step(step, cx);
         }
@@ -95,7 +99,7 @@ impl AccountPart {
             Some(_) => "Sign in again",
         };
         let sign_in = cx.listener(|part, _, window, cx| part.want_to_sign_in(window, cx));
-        div().child(Button::new("sign-in").label(label).on_click(sign_in))
+        h_flex().child(Button::new("sign-in").label(label).on_click(sign_in))
     }
 
     /// What the user has to do in the browser.
@@ -140,10 +144,10 @@ impl AccountPart {
     }
 
     fn draw_cancel(&self) -> Button {
-        let (accounts, provider) = (self.shared.app.accounts.clone(), self.provider);
+        let (accounts, provider) = (self.shared.app.accounts.clone(), self.provider.clone());
         Button::new("cancel-sign-in")
             .label("Cancel")
-            .on_click(move |_, _, _| accounts.cancel(provider))
+            .on_click(move |_, _, _| accounts.cancel(&provider))
     }
 }
 

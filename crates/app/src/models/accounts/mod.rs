@@ -1,7 +1,7 @@
 //! How the providers know the user.
 //!
 //! [`Account`] is the same for all of them, and [`Way`] is what differs: an API key, or a page in the browser.
-//! Each behaviour has a file: `key.rs`, `copilot.rs` and `codex.rs`. A new one is written beside them, and picked in
+//! Each behaviour has a file: `key.rs`, `copilot.rs`, `codex.rs`, and `nobody.rs` for a server that asks nobody. A new one is written beside them, and picked in
 //! `providers.rs`.
 //!
 //! [`Accounts`] in `known.rs` is what the window uses. It keeps what is known in the [shared state](crate::state), and signs in
@@ -13,6 +13,7 @@ mod codex_sign_in;
 mod copilot;
 mod key;
 mod known;
+mod nobody;
 mod sign_in;
 
 use async_trait::async_trait;
@@ -25,6 +26,7 @@ pub(crate) use self::{
     codex_sign_in::CodexSignIn,
     copilot::CopilotAccount,
     key::KeyAccount,
+    nobody::NoAccount,
 };
 
 /// The user's account with one provider.
@@ -48,6 +50,8 @@ pub enum Way<'a> {
     Key(&'a dyn TakesKey),
     /// On a page of the provider.
     Browser(&'a dyn InBrowser),
+    /// Not at all: everyone may use it.
+    Open,
 }
 
 impl Way<'_> {
@@ -56,6 +60,7 @@ impl Way<'_> {
         match self {
             Self::Key(_) => "Enter an API key to see the models.",
             Self::Browser(_) => "Sign in to see the models.",
+            Self::Open => "It wants no sign-in.",
         }
     }
 }

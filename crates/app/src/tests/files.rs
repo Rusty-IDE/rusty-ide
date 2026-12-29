@@ -53,6 +53,7 @@ async fn repositories_are_found_inside_each_other_but_not_in_downloads() {
         bench.project.chats().clone(),
         bench.project.files().clone(),
         bench.project.changes().clone(),
+        bench.project.library().clone(),
     ));
     let state = SharedState::default();
     let process = FindRepositories {

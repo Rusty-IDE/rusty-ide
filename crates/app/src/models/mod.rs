@@ -1,6 +1,7 @@
 //! Where models come from: the providers, and how each of them knows the user.
 //!
-//! `providers.rs` has the list of providers, `keys.rs` keeps the keys and sign-ins, and `accounts/` says how each provider
+//! `providers.rs` has the list of providers, `own_server.rs` those the user describes, `usage.rs` how much of a subscription
+//! is used, `keys.rs` keeps the keys and sign-ins, and `accounts/` says how each provider
 //! knows the user.
 //!
 //! # State it owns
@@ -8,42 +9,52 @@
 
 mod accounts;
 mod keys;
+mod own_server;
 mod providers;
+mod usage;
 
 use std::{path::Path, sync::Arc};
 
 use async_trait::async_trait;
 use rusty_core::{
-    models::{Integration, Transport},
+    models::{Integration, ModelList, Transport},
     protocol::ModelError,
 };
 
-use crate::{platform::Platform, programs::ProgramsOnDisk, Threads};
+use crate::{
+    platform::Platform, programs::ProgramsOnDisk, saved::Saved, settings::Settings, Threads,
+};
 
 pub use self::{
     accounts::{Account, Accounts, InBrowser, Step, TakesKey, Way, Who},
+    own_server::{OwnServer, ServerKind, Speaks, SERVER_KINDS},
     providers::Provider,
+    usage::{Limit, Usage},
 };
 pub(crate) use self::{
     accounts::{CodexProgram, CodexSignIn},
     keys::Keys,
+    own_server::Connector,
 };
 
 /// The providers and their models.
 #[async_trait]
 pub trait Models: Send + Sync {
     /// Every provider, in the order to show them. There is at least one.
-    fn providers(&self) -> &'static [Provider];
+    fn providers(&self) -> Vec<Provider>;
 
     /// The user's account with a provider.
     fn account(&self, provider: &Provider) -> Arc<dyn Account>;
 
     /// Asks a provider which models the user can use.
-    async fn list(&self, provider: &'static Provider) -> Result<OfferedModels, String>;
+    async fn list(&self, provider: &Provider) -> Result<OfferedModels, String>;
+
+    /// Asks how much of the subscription is used. `None` when the provider does not tell.
+    async fn usage(&self, provider: &Provider) -> Result<Option<Usage>, String>;
 
     /// The provider with this name. An older or newer version of the app may have saved one that this one does not know.
-    fn provider(&self, name: &str) -> Result<&'static Provider, String> {
-        let mut all = self.providers().iter();
+    fn provider(&self, name: &str) -> Result<Provider, String> {
+        let mut all = self.providers().into_iter();
         let found = all.find(|provider| provider.name == name);
         found.ok_or_else(|| format!("This version of Rusty does not know the provider “{name}”."))
     }
@@ -71,21 +82,23 @@ pub struct OfferedModel {
 pub struct ConnectedModels {
     pub(crate) network: Arc<dyn Transport>,
     pub(crate) keys: Arc<Keys>,
+    /// Those that Rusty knows by itself.
     pub(crate) integrations: Vec<Arc<dyn Integration>>,
+    settings: Arc<dyn Saved<Settings>>,
     copilot: Arc<dyn Integration>,
     codex: CodexProgram,
     pub(crate) threads: Threads,
 }
 
 impl ConnectedModels {
-    /// `data` is the folder of the app, for its programs and the sign-in of Codex. `company` is the address of a company's own GitHub, or empty. When it is
+    /// `data` is the folder of the app, for its programs and the sign-in of Codex. When the address of a company's GitHub is
     /// wrong, everyone's is used, and the second value tells the user.
     pub fn new(
         network: Arc<dyn Transport>,
         platform: &dyn Platform,
         data: &Path,
         threads: Threads,
-        company: &str,
+        settings: Arc<dyn Saved<Settings>>,
     ) -> Result<(Self, Option<String>), String> {
         let keys = Arc::new(Keys::new(
             platform.key_store(),
@@ -95,14 +108,7 @@ impl ConnectedModels {
             programs: Arc::new(ProgramsOnDisk(data.join("programs"))),
             program: platform.codex(),
         };
-        let with = |company| {
-            let (network, keys, codex) = (network.clone(), keys.clone(), codex.clone());
-            Self::with(network, keys, codex, threads.clone(), company)
-        };
-        match with(company) {
-            Ok(models) => Ok((models, None)),
-            Err(why) => Ok((with("")?, Some(why))),
-        }
+        Self::with(network, keys, codex, threads, settings)
     }
 
     pub(crate) fn with(
@@ -110,51 +116,112 @@ impl ConnectedModels {
         keys: Arc<Keys>,
         codex: CodexProgram,
         threads: Threads,
-        company: &str,
-    ) -> Result<Self, String> {
-        let copilot = providers::copilot(&network, &keys, company)?;
-        Ok(Self {
+        settings: Arc<dyn Saved<Settings>>,
+    ) -> Result<(Self, Option<String>), String> {
+        let company = settings.now().providers.company_github;
+        let (copilot, wrong_address) = match providers::copilot(&network, &keys, &company) {
+            Ok(copilot) => (copilot, None),
+            Err(why) => (providers::copilot(&network, &keys, "")?, Some(why)),
+        };
+        let models = Self {
             integrations: providers::integrations(&network, &keys, copilot.clone()),
             copilot,
             codex,
             network,
             keys,
             threads,
-        })
+            settings,
+        };
+        Ok((models, wrong_address))
+    }
+
+    /// Reaches the servers of the user.
+    pub(crate) fn connector(&self) -> Connector {
+        Connector {
+            network: self.network.clone(),
+            keys: self.keys.clone(),
+        }
+    }
+
+    fn integration(&self, provider: &Provider) -> Result<Arc<dyn Integration>, String> {
+        if let Some(server) = &provider.server {
+            return Ok(self.connector().connect(server));
+        }
+        let name = provider.integration();
+        let mut all = self.integrations.iter();
+        let integration = all.find(|one| *one.name() == name).cloned();
+        integration.ok_or_else(|| "The core does not know this provider.".into())
     }
 }
 
 #[async_trait]
 impl Models for ConnectedModels {
-    fn providers(&self) -> &'static [Provider] {
-        &providers::PROVIDERS
+    fn providers(&self) -> Vec<Provider> {
+        providers::all(self.settings.now().providers.own_servers)
     }
 
     fn account(&self, provider: &Provider) -> Arc<dyn Account> {
         provider.account(self.copilot.clone(), self.codex.clone(), self.keys.clone())
     }
 
-    async fn list(&self, provider: &'static Provider) -> Result<OfferedModels, String> {
-        let name = provider.integration();
-        let mut all = self.integrations.iter();
-        let integration = all.find(|one| *one.name() == name).cloned();
-        let integration = integration.ok_or("The core does not know this provider.")?;
-        let account = self.account(provider);
+    async fn list(&self, provider: &Provider) -> Result<OfferedModels, String> {
+        let integration = self.integration(provider)?;
+        let (account, credential) = (self.account(provider), provider.credential());
         let asked = async move {
-            let list = integration.list_models(&provider.credential()).await;
+            let list = integration.list_models(&credential).await;
             list.map_err(|problem| match problem {
                 ModelError::SignInNeeded => account.way().hint().into(),
                 other => other.to_string(),
             })
         };
-        let list = self.threads.run(asked).await?;
+        let listed = self.threads.run(asked).await.map(OfferedModels::from);
+        match &provider.server {
+            Some(server) if !server.model.trim().is_empty() => {
+                // A server that lists nothing still answers, so its error does not matter here.
+                Ok(listed.unwrap_or_default().and(server.model.trim()))
+            }
+            _ => listed,
+        }
+    }
+
+    async fn usage(&self, provider: &Provider) -> Result<Option<Usage>, String> {
+        let (integration, credential) = (self.integration(provider)?, provider.credential());
+        let asked = async move {
+            let Some(source) = integration.quota() else {
+                return Ok(None);
+            };
+            let quota = source.quota(&credential).await;
+            quota
+                .map(|quota| Some(quota.into()))
+                .map_err(|problem| problem.to_string())
+        };
+        self.threads.run(asked).await
+    }
+}
+
+impl From<ModelList> for OfferedModels {
+    fn from(list: ModelList) -> Self {
         let models = list.models.into_iter().map(|model| OfferedModel {
             name: model.name.0,
             label: model.label,
         });
-        Ok(OfferedModels {
+        Self {
             models: models.collect(),
             suggested: list.suggested.map(|name| name.0),
-        })
+        }
+    }
+}
+
+impl OfferedModels {
+    /// With a model the user knows of, when it is not listed.
+    fn and(mut self, name: &str) -> Self {
+        if self.models.iter().all(|model| model.name != name) {
+            let model = OfferedModel {
+                name: name.into(),
+                label: name.into(),
+            };
+            self.models.insert(0, model);
+        }
+        self
     }
 }

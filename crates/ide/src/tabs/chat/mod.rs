@@ -3,14 +3,19 @@
 //! # What it does
 //! Shows a [`Conversation`], which knows everything that is said and done, and passes on what the user does. `tab.rs`
 //! says what it is as a tab, and `view.rs` draws it: with `items.rs` for the list, `composer.rs` for the text field and the bar
-//! above, `requests.rs` for what the agent asks, and `changes.rs` for what it changed.
+//! above, `pickers.rs` for what is in that bar, `commands.rs` for what fits a "/", `plan.rs` and `goal.rs` for how far the work
+//! is, `requests.rs` for what the agent asks, and `changes.rs` for what it changed.
 //!
 //! # State it owns
 //! Only what is about showing it: the text the user is writing, and which outputs are open.
 
 mod changes;
+mod commands;
 mod composer;
+mod goal;
 mod items;
+mod pickers;
+mod plan;
 mod requests;
 mod tab;
 mod view;
@@ -51,6 +56,8 @@ pub struct Chat {
     /// Why the message was not sent.
     problem: Option<String>,
     decide: Entity<Decide>,
+    /// Whether the whole plan is shown, or only how far it is.
+    plan_is_open: bool,
     _listens: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
@@ -107,9 +114,16 @@ impl Chat {
             text,
             problem: None,
             decide,
+            plan_is_open: true,
             _listens: Self::listen(heard, window, cx),
             _subscriptions: subscriptions,
         }
+    }
+
+    /// Goes on with this skill, as if the user had picked it.
+    pub fn pick_skill(&mut self, name: &str, cx: &mut Context<Self>) {
+        self.conversation.wish.skill = Some(name.into());
+        cx.notify();
     }
 
     /// Shows what was saved of the chat.

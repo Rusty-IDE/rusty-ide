@@ -7,13 +7,15 @@ use gpui_kit::{
             NumberFieldOptions, SettingField, SettingGroup, SettingItem, SettingPage,
             Settings as Pages,
         },
-        v_flex, IconName, Sizable as _,
+        IconName, Sizable as _,
     },
     *,
 };
 use rusty_app::settings::{Appearance, Theme};
 
-use super::{model_picker, SettingsPage};
+use crate::tabs::integrations::picker;
+
+use super::SettingsPage;
 
 impl SettingsPage {
     fn appearance(&self) -> SettingPage {
@@ -68,7 +70,7 @@ impl SettingsPage {
                 .outline()
                 .small()
                 .label(label)
-                .on_click(move |_, window, cx| model_picker::open(&shared, window, cx))
+                .on_click(move |_, window, cx| picker::open(&shared, window, cx))
         });
         let company = SettingField::input(
             self.shows(|settings| settings.providers.company_github.clone().into()),
@@ -113,15 +115,6 @@ impl SettingsPage {
             ),
         )
     }
-}
-
-/// A label above a field in a dialog, with a hint when it is not empty.
-pub(super) fn field(label: &'static str, hint: &str) -> Div {
-    let hint = (!hint.is_empty()).then(|| div().text_xs().opacity(0.7).child(hint.to_owned()));
-    v_flex()
-        .gap_1()
-        .child(div().text_sm().child(label))
-        .children(hint)
 }
 
 fn page(title: &'static str, icon: IconName) -> SettingPage {

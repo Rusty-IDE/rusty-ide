@@ -5,27 +5,24 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use jiff::{tz::TimeZone, Timestamp, ZonedDateTime};
 use rusty_core::{
-    context::conversation::ChatSummary,
-    front_door::{Core, RunHandle, StartError},
-    protocol::{
-        CheckName, ConversationId, MessagePart, ModelChoice, ModelName, ModelRef, RunOutcome,
-        SavedEntry, Sequence, Update, UserMessage,
-    },
-    recipe::{Recipe, RecipeBuilder, WantedTools},
+    context::conversation::{AppSettings, ChatSummary},
+    front_door::{Core, OpenChat, RunHandle, StartError},
+    protocol::{ConversationId, Fact, RunEvent, RunOutcome, SavedEvent, Sequence, Update},
 };
+use serde_json::{json, Value};
 use tokio::sync::mpsc::Sender;
 
 use crate::{changes::CoreChanges, Threads};
 
-use super::{user::User, ChatId, Chats, Heard, Message, Request, SavedChat, Transcript};
+use super::{
+    connected::ConnectedCore,
+    recipe::{message, recipe},
+    user::User,
+    ChatId, Chats, Heard, Loaded, Message, Mode, Request, SavedChat, Transcript, Work,
+};
 
-/// What must be true before the agent may say that it is done.
-const FINISH_CHECKS: [&str; 4] = [
-    "no_failed_check",
-    "cases_closed",
-    "tasks_done",
-    "tasks_not_dropped",
-];
+/// How the mode of a chat is called in its settings.
+const MODE: &str = "mode";
 
 /// What a chat hears about its run.
 pub enum News {
@@ -33,15 +30,17 @@ pub enum News {
     Update(Update),
     /// The user has to answer.
     Asked(Request),
+    /// What the chat works on now.
+    Works(Work),
     /// The run could not start, for this reason.
     NotStarted(String),
-    /// The run is over. The entries are the whole chat as it was saved.
-    Over(RunOutcome, Vec<SavedEntry>),
+    /// The run is over. This is the chat as it was saved, if it can be read.
+    Over(RunOutcome, Option<Box<OpenChat>>),
 }
 
 /// The chats of one core.
 pub struct CoreChats {
-    core: Core,
+    core: ConnectedCore,
     user: Arc<User>,
     changes: CoreChanges,
     threads: Threads,
@@ -49,7 +48,12 @@ pub struct CoreChats {
 
 impl CoreChats {
     /// `user` is the one the core asks.
-    pub fn new(core: Core, user: Arc<User>, changes: CoreChanges, threads: Threads) -> Self {
+    pub fn new(
+        core: ConnectedCore,
+        user: Arc<User>,
+        changes: CoreChanges,
+        threads: Threads,
+    ) -> Self {
         Self {
             core,
             user,
@@ -68,12 +72,16 @@ impl Chats for CoreChats {
         Ok(list.into_iter().map(in_list).collect())
     }
 
-    async fn load(&self, chat: ChatId) -> Result<Transcript, String> {
+    async fn load(&self, chat: ChatId) -> Result<Loaded, String> {
         let (core, changes) = (self.core.clone(), self.changes.clone());
         let saved = async move {
             let saved = core.chat(chat.into()).await.map_err(|e| e.to_string())?;
             changes.find(chat).await;
-            Ok(Transcript::saved(&saved.entries))
+            Ok(Loaded {
+                transcript: Transcript::saved(&saved.entries),
+                mode: mode_of(&saved),
+                work: saved.into(),
+            })
         };
         self.threads.run(saved).await
     }
@@ -139,8 +147,9 @@ async fn working(core: &Core, chat: ChatId) -> Option<RunHandle> {
 }
 
 /// Starts a run and tells the chat about it until it ends. The run stops when the chat is gone.
-async fn follow(core: Core, said: Message, heard: Sender<Heard>, changes: &CoreChanges) {
+async fn follow(core: ConnectedCore, said: Message, heard: Sender<Heard>, changes: &CoreChanges) {
     let nobody_looks = changes.nobody_looks().await;
+    core.connect(&said.provider);
     let started = core.start(recipe(&said)).await;
     drop(nobody_looks);
     let mut run = match started {
@@ -155,39 +164,69 @@ async fn follow(core: Core, said: Message, heard: Sender<Heard>, changes: &CoreC
             return;
         }
     };
+    remember_mode(&core, &said).await;
+    let mut is_new = true;
     while let Some(update) = run.next().await {
+        is_new |= changes_work(&update);
+        let is_saved = is_new && builds_input(&update);
         if heard.send(Heard(News::Update(update))).await.is_err() {
             run.cancel();
         }
+        if is_saved {
+            is_new = false;
+            let chat = core.chat(said.chat.into()).await;
+            // Without it the chat shows this a little later.
+            if let Ok(chat) = chat {
+                drop(heard.send(Heard(News::Works(chat.into()))).await);
+            }
+        }
     }
     let outcome = run.outcome().await;
-    let chat = core.chat(said.chat.into()).await;
-    let entries = chat.map(|chat| chat.entries).unwrap_or_default();
-    drop(heard.send(Heard(News::Over(outcome, entries))).await);
+    let chat = core.chat(said.chat.into()).await.ok().map(Box::new);
+    drop(heard.send(Heard(News::Over(outcome, chat))).await);
 }
 
-fn recipe(said: &Message) -> Recipe {
-    let model = ModelChoice::One(ModelRef {
-        integration: said.provider.integration(),
-        model: ModelName(said.model.clone()),
-        credential: said.provider.credential(),
-        effort: None,
-    });
-    let checks = FINISH_CHECKS.map(|name| CheckName(name.into()));
-    RecipeBuilder::new(
-        said.chat.into(),
-        message(&said.text),
-        model,
-        WantedTools::Usual,
-    )
-    .finish_checks(checks.into())
-    .build()
-}
-
-fn message(text: &str) -> UserMessage {
-    UserMessage {
-        parts: vec![MessagePart::Text(text.into())],
+/// Whether the skill, the tasks, the workflow or the goal of a chat are different now.
+fn changes_work(update: &Update) -> bool {
+    let Update::Saved(SavedEvent { event, .. }) = update else {
+        return false;
+    };
+    match event {
+        RunEvent::GoalReviewed(_) => true,
+        RunEvent::ToolFinished { facts, .. } => facts.iter().any(|fact| {
+            matches!(
+                fact,
+                Fact::TasksSet { .. } | Fact::SkillOpened { .. } | Fact::WorkflowStepEnded(_)
+            )
+        }),
+        _ => false,
     }
+}
+
+/// Before the model is asked, everything that happened until then is saved in the chat.
+fn builds_input(update: &Update) -> bool {
+    matches!(update, Update::Saved(saved) if matches!(saved.event, RunEvent::InputBuilt(_)))
+}
+
+/// The chat is opened in the same mode again. The older app may have settings of its own there.
+async fn remember_mode(core: &Core, said: &Message) {
+    let chat = said.chat.into();
+    let Ok(open) = core.chat(chat).await else {
+        return;
+    };
+    let settings = open.app_settings.map(|settings| settings.0);
+    let settings = settings.filter(Value::is_object);
+    let mut settings = settings.unwrap_or_else(|| json!({}));
+    settings[MODE] = json!(said.wish.mode);
+    // Otherwise the chat is opened in the usual mode, and the user sees that.
+    drop(core.save_app_settings(chat, AppSettings(settings)).await);
+}
+
+fn mode_of(chat: &OpenChat) -> Mode {
+    let settings = chat.app_settings.as_ref();
+    let mode = settings.and_then(|settings| settings.0.get(MODE));
+    let mode = mode.and_then(|mode| serde_json::from_value(mode.clone()).ok());
+    mode.unwrap_or_default()
 }
 
 /// Why a run did not start, for the user.

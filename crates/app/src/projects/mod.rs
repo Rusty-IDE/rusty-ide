@@ -27,6 +27,7 @@ use crate::{
     changes::Changes,
     chats::Chats,
     files::{Changed, Documents, Files, SystemWatcher},
+    library::{Library, ReadLibrary},
     memory::Memory,
     models::ConnectedModels,
     platform::Platform,
@@ -67,6 +68,7 @@ pub struct Project {
     chats: Arc<dyn Chats>,
     files: Arc<dyn Files>,
     changes: Arc<dyn Changes>,
+    library: Library,
     /// The folders with a Git repository, as far as they are found.
     repositories: watch::Sender<Vec<PathBuf>>,
     /// Tells what changed on the disk.
@@ -74,18 +76,20 @@ pub struct Project {
 }
 
 impl Project {
-    /// A folder with its chats and files, and the changes of the chats.
+    /// A folder with its chats and files, the changes of the chats, and its skills and workflows.
     pub fn new(
         folder: PathBuf,
         chats: Arc<dyn Chats>,
         files: Arc<dyn Files>,
         changes: Arc<dyn Changes>,
+        library: Library,
     ) -> Self {
         Self {
             folder,
             chats,
             files,
             changes,
+            library,
             repositories: watch::Sender::default(),
             disk: broadcast::Sender::new(WAITING_CHANGES),
         }
@@ -109,6 +113,11 @@ impl Project {
     /// What the agent changed in its chats.
     pub fn changes(&self) -> &Arc<dyn Changes> {
         &self.changes
+    }
+
+    /// Its skills and workflows.
+    pub fn library(&self) -> &Library {
+        &self.library
     }
 
     /// Tells which files changed, whoever did it. Whoever missed something has to look at everything again.
@@ -157,6 +166,10 @@ impl OpenedProjects {
             documents: self.needs.documents.clone(),
             watcher: Arc::new(SystemWatcher),
         }));
+        self.needs.processes.start(Arc::new(ReadLibrary {
+            project: project.clone(),
+            state: self.needs.state.clone(),
+        }));
         self.needs.processes.start(Arc::new(FindRepositories {
             project,
             state: self.needs.state.clone(),
@@ -192,6 +205,8 @@ impl Projects for OpenedProjects {
                     state.repository = None;
                     state.changes.clear();
                     state.undone.clear();
+                    state.skills = Arc::default();
+                    state.workflows = Arc::default();
                 });
                 self.place.send_replace(Place::Project(project.clone()));
                 self.begin(project);

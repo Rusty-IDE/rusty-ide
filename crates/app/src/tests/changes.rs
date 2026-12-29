@@ -87,7 +87,12 @@ async fn a_file_can_be_left_out() {
 async fn kept_changes_cannot_be_undone() {
     let bench = changed().await;
     bench.open(2).await;
-    bench.project.changes().keep(bench.chat).await.unwrap();
+    bench
+        .project
+        .changes()
+        .keep(bench.chat, vec![])
+        .await
+        .unwrap();
     bench.open(0).await;
     bench.undo(&[]).await.unwrap_err();
     assert_eq!(bench.text("old.txt").as_deref(), Some("two\n"));

@@ -17,7 +17,7 @@ use super::{Step, Way};
 
 /// The process. While it waits, what the user has to do is in the shared state.
 pub struct SignInOnPage {
-    pub provider: &'static Provider,
+    pub provider: Provider,
     pub models: Arc<dyn Models>,
     pub state: SharedState,
     /// Whether the user agreed to download what is needed.
@@ -26,8 +26,8 @@ pub struct SignInOnPage {
 
 #[async_trait]
 impl Process for SignInOnPage {
-    fn name(&self) -> &'static str {
-        let Provider { label, .. } = self.provider;
+    fn name(&self) -> &str {
+        let Provider { label, .. } = &self.provider;
         label
     }
 
@@ -37,7 +37,7 @@ impl Process for SignInOnPage {
     }
 
     async fn run(&self, signs: SignsOfLife) -> Result<(), String> {
-        let account = self.models.account(self.provider);
+        let account = self.models.account(&self.provider);
         let Way::Browser(browser) = account.way() else {
             return Err(account.way().hint().into());
         };
@@ -46,13 +46,13 @@ impl Process for SignInOnPage {
         }
         signs.tell("Signing in");
         let shown = Shown {
-            provider: self.provider.name,
+            provider: &self.provider.name,
             state: &self.state,
             step: OnceLock::new(),
         };
         let who = browser.sign_in(&|step| shown.show(step, &signs)).await?;
         self.state
-            .change(|state| drop(state.accounts.insert(self.provider.name, who)));
+            .change(|state| drop(state.accounts.insert(self.provider.name.clone(), who)));
         signs.tell("Signed in");
         Ok(())
     }
@@ -60,7 +60,7 @@ impl Process for SignInOnPage {
 
 /// Takes the step away when the sign-in ends, also when the user stops it.
 struct Shown<'a> {
-    provider: &'static str,
+    provider: &'a str,
     state: &'a SharedState,
     step: OnceLock<Step>,
 }
@@ -73,7 +73,7 @@ impl Shown<'_> {
         });
         self.step.get_or_init(|| step.clone());
         self.state
-            .change(|state| drop(state.sign_ins.insert(self.provider, step)));
+            .change(|state| drop(state.sign_ins.insert(self.provider.into(), step)));
     }
 }
 

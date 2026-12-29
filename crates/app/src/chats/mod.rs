@@ -2,7 +2,8 @@
 //!
 //! # What it does
 //! [`Chats`] lists them and lets the agent work. [`Conversation`] is one that the user looks at: what was said, what the agent
-//! asks, and what the user can do. `with_core.rs` is the bridge to the core and nothing else, `user.rs` asks the user on behalf
+//! asks, what it works on (`work.rs`), and what the user wants for the next message (`wish.rs`, or a `command.rs` in its text).
+//! `with_core.rs` is the bridge to the core and nothing else, `recipe.rs` says to it what the user wants, `connected.rs` adds the servers of the user, `user.rs` asks the user on behalf
 //! of the core, `ask.rs` puts that into words, and `transcript` turns what happened into a list to show.
 //!
 //! # State it owns
@@ -16,10 +17,15 @@
 //!   it opened.
 
 mod ask;
+mod command;
+mod connected;
 mod conversation;
+mod recipe;
 mod transcript;
 mod user;
+mod wish;
 mod with_core;
+mod work;
 
 use async_trait::async_trait;
 use tokio::sync::mpsc::Sender;
@@ -29,10 +35,14 @@ use crate::models::Provider;
 
 pub use self::{
     ask::{Ask, Choice},
+    command::{commands_for, Command},
     conversation::Conversation,
     transcript::{Change, Item, ToolState, ToolUse, Transcript},
+    wish::{GoalWish, Mode, Wish, WorkflowWish},
+    work::{Line, LineState, ShownGoal, ShownWorkflow, Work},
 };
 pub(crate) use self::{
+    connected::ConnectedCore,
     user::{Request, User},
     with_core::{CoreChats, News},
 };
@@ -60,8 +70,8 @@ pub trait Chats: Send + Sync {
     /// The saved ones, the one used last first.
     async fn list(&self) -> Result<Vec<SavedChat>, String>;
 
-    /// What was said in one of them.
-    async fn load(&self, chat: ChatId) -> Result<Transcript, String>;
+    /// Opens one of them.
+    async fn load(&self, chat: ChatId) -> Result<Loaded, String>;
 
     /// Gives a message to the run that works in the chat, or starts one. What happens then is told in `heard`.
     fn say(&self, message: Message, heard: Sender<Heard>);
@@ -82,14 +92,26 @@ pub struct SavedChat {
     pub messages: u64,
 }
 
+/// A chat as it was saved.
+#[derive(Debug, Default)]
+pub struct Loaded {
+    /// What was said.
+    pub transcript: Transcript,
+    pub work: Work,
+    /// The mode it was used in last.
+    pub mode: Mode,
+}
+
 /// What the user wrote, and who answers it.
 pub struct Message {
     /// The chat it belongs to. An unknown one begins a new chat.
     pub chat: ChatId,
     pub text: String,
-    pub provider: &'static Provider,
+    pub provider: Provider,
     /// The model, as the provider names it.
     pub model: String,
+    /// What the user wants besides. A message that joins a run cannot change any of it.
+    pub wish: Wish,
 }
 
 /// Something that a chat hears about its run. [`Conversation::hear`] understands it.

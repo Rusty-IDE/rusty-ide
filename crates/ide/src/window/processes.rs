@@ -19,7 +19,7 @@ impl MainWindow {
     pub(super) fn draw_processes(&self, cx: &App) -> impl IntoElement {
         let all = self.processes.read(cx).clone();
         let working = all.iter().filter(|one| one.state == State::Working);
-        let working: Vec<_> = working.map(|one| one.name).collect();
+        let working: Vec<_> = working.map(|one| one.name.clone()).collect();
         let failed = all.iter().any(|one| matches!(one.state, State::Failed(_)));
         let label = match (working.is_empty(), failed) {
             (false, _) => format!("Working: {}", working.join(", ")),
@@ -47,7 +47,7 @@ impl MainWindow {
 }
 
 fn draw_line(one: &Shown, processes: &Processes, cx: &App) -> AnyElement {
-    let (name, theme) = (one.name, cx.theme());
+    let (name, theme) = (SharedString::from(&one.name), cx.theme());
     let (state, color) = match &one.state {
         State::Working => ("working".into(), theme.primary),
         State::Waiting => ("waiting".into(), theme.muted_foreground),
@@ -56,15 +56,16 @@ fn draw_line(one: &Shown, processes: &Processes, cx: &App) -> AnyElement {
         State::Failed(why) => (why.clone(), theme.danger),
     };
     let processes = processes.clone();
-    let button = Button::new(name).ghost().xsmall();
+    let button = Button::new(name.clone()).ghost().xsmall();
+    let wanted = one.name.clone();
     let button = if one.state.goes_on() {
         button
             .label("Stop")
-            .on_click(move |_, _, _| processes.stop(name))
+            .on_click(move |_, _, _| processes.stop(&wanted))
     } else {
         button
             .label("Again")
-            .on_click(move |_, _, _| processes.again(name))
+            .on_click(move |_, _, _| processes.again(&wanted))
     };
     let facts = h_flex()
         .gap_2()

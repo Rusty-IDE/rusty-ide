@@ -20,7 +20,7 @@ use tokio::sync::{
 use uuid::Uuid;
 
 use crate::{
-    chats::{ChatId, Heard, Message, News, Request},
+    chats::{ChatId, Heard, Message, News, Request, Wish},
     files::{Documents, FilesOnDisk},
     memory::Memory,
     models::{Accounts, CodexProgram, CodexSignIn, ConnectedModels, Keys, Models, Provider},
@@ -28,6 +28,7 @@ use crate::{
     processes::Processes,
     projects::{Needs, OpenedProjects, Place, Project, Projects},
     saved::{JsonFile, Saved},
+    settings::Settings,
     state::SharedState,
     Threads,
 };
@@ -136,6 +137,7 @@ pub struct Bench {
     pub provider: Arc<MadeUp>,
     pub drawer: Drawer,
     pub models: Arc<ConnectedModels>,
+    pub settings: Arc<JsonFile<Settings>>,
     pub accounts: Accounts,
     pub projects: Arc<OpenedProjects>,
     pub memory: Arc<dyn Saved<Memory>>,
@@ -147,15 +149,20 @@ pub struct Bench {
     pub folder: TempDir,
 }
 
-fn connected(provider: &Arc<MadeUp>, drawer: &Drawer, folder: &TempDir) -> Arc<ConnectedModels> {
+fn connected(
+    provider: &Arc<MadeUp>,
+    drawer: &Drawer,
+    folder: &TempDir,
+    settings: Arc<JsonFile<Settings>>,
+) -> Arc<ConnectedModels> {
     let codex = CodexSignIn::new(folder.path().join("codex"));
     let keys = Arc::new(Keys::new(drawer.key_store(), codex));
     let codex = CodexProgram {
         programs: Arc::new(MadeUpProgram(folder.path().join("program"))),
         program: drawer.codex(),
     };
-    let models = ConnectedModels::with(provider.clone(), keys, codex, Threads::current(), "");
-    Arc::new(models.unwrap())
+    let models = ConnectedModels::with(provider.clone(), keys, codex, Threads::current(), settings);
+    Arc::new(models.unwrap().0)
 }
 
 fn accounts(models: &Arc<ConnectedModels>) -> Accounts {
@@ -173,36 +180,40 @@ fn documents(platform: Arc<dyn Platform>) -> Documents {
     Documents::new(Arc::new(files), threads)
 }
 
+fn opened(projects: &OpenedProjects) -> Arc<Project> {
+    match projects.place().borrow().clone() {
+        Place::Project(project) => project,
+        _ => panic!("it is open"),
+    }
+}
+
 /// With a saved key, and a model that does this.
 pub async fn bench(turns: Vec<Turn>) -> Bench {
     let provider = Arc::new(MadeUp::new(turns));
     let folder = tempfile::tempdir().unwrap();
     let drawer = Drawer::default();
-    let models = connected(&provider, &drawer, &folder);
+    let file = |name| folder.path().join(name);
+    let settings = Arc::new(JsonFile::open(file("settings.json")).0);
+    let models = connected(&provider, &drawer, &folder, settings.clone());
     let accounts = accounts(&models);
-    let memory = JsonFile::<Memory>::open(folder.path().join("memory.json"));
-    let memory: Arc<dyn Saved<Memory>> = Arc::new(memory.0);
-    let platform: Arc<dyn Platform> = Arc::new(drawer.clone());
-    let documents = documents(platform.clone());
+    let memory: Arc<dyn Saved<Memory>> = Arc::new(JsonFile::open(file("memory.json")).0);
+    let documents = documents(Arc::new(drawer.clone()));
     let projects = Arc::new(OpenedProjects::new(Needs {
         models: models.clone(),
-        platform,
+        platform: Arc::new(drawer.clone()),
         memory: memory.clone(),
         processes: accounts.processes.clone(),
         state: accounts.state.clone(),
         documents: documents.clone(),
     }));
     projects.open(folder.path().into()).await.unwrap();
-    let Place::Project(project) = projects.place().borrow().clone() else {
-        panic!("it is open")
-    };
-    let openrouter = models.provider("openrouter").unwrap();
-    accounts.save_key(openrouter, "a-key".into()).await.unwrap();
+    let project = opened(&projects);
     let (tell, heard) = channel(8);
-    Bench {
+    let bench = Bench {
         provider,
         drawer,
         models,
+        settings,
         accounts,
         projects,
         memory,
@@ -212,20 +223,41 @@ pub async fn bench(turns: Vec<Turn>) -> Bench {
         heard,
         tell,
         folder,
-    }
+    };
+    bench.sign_in().await;
+    bench
 }
 
 impl Bench {
-    pub fn openrouter(&self) -> &'static Provider {
+    async fn sign_in(&self) {
+        let openrouter = self.openrouter();
+        let saved = self.accounts.save_key(&openrouter, "a-key".into());
+        saved.await.unwrap();
+    }
+
+    pub fn openrouter(&self) -> Provider {
         self.models.provider("openrouter").unwrap()
     }
 
     pub fn say(&self, text: &str) {
+        self.wish(text, Wish::default());
+    }
+
+    pub fn wish(&self, text: &str, wish: Wish) {
+        self.send(text, self.openrouter(), wish);
+    }
+
+    pub fn say_to(&self, provider: Provider) {
+        self.send("hi", provider, Wish::default());
+    }
+
+    fn send(&self, text: &str, provider: Provider, wish: Wish) {
         let message = Message {
             chat: self.chat,
             text: text.into(),
-            provider: self.openrouter(),
+            provider,
             model: "large".into(),
+            wish,
         };
         self.project.chats().say(message, self.tell.clone());
     }
@@ -240,7 +272,7 @@ impl Bench {
         loop {
             match self.hears().await {
                 News::Asked(request) => return request,
-                News::Update(_) => {}
+                News::Update(_) | News::Works(_) => {}
                 News::NotStarted(why) => panic!("{why}"),
                 News::Over(outcome, _) => panic!("{outcome:?}"),
             }
@@ -251,8 +283,8 @@ impl Bench {
     pub async fn ends(&mut self) -> (RunOutcome, Vec<SavedEntry>) {
         loop {
             match self.hears().await {
-                News::Over(outcome, entries) => return (outcome, entries),
-                News::Update(_) => {}
+                News::Over(outcome, chat) => return (outcome, chat.unwrap().entries),
+                News::Update(_) | News::Works(_) => {}
                 News::NotStarted(why) => panic!("{why}"),
                 News::Asked(request) => panic!("{:?}", request.ask()),
             }

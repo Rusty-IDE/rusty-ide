@@ -53,6 +53,14 @@ impl Changed {
         }
     }
 
+    /// Whether something in this folder or in a folder of it was made, changed or deleted.
+    pub fn is_below(&self, folder: &Path) -> bool {
+        match self {
+            Self::These(paths) => paths.iter().any(|path| path.starts_with(folder)),
+            Self::Anything => true,
+        }
+    }
+
     /// Puts both together.
     pub fn add(&mut self, other: Self) {
         match (&mut *self, other) {

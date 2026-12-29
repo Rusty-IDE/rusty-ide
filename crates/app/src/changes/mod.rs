@@ -1,7 +1,8 @@
 //! What the agent changed in a chat, and what the user does with it.
 //!
 //! # What it does
-//! [`Changes`] keeps or undoes the open changes of a chat. `with_core.rs` is the bridge to the core, and `patch.rs` writes down
+//! [`Changes`] keeps or undoes the open changes of a chat. Those of the mode Virtual are drafts: they are written into the
+//! project only when they are kept. `with_core.rs` is the bridge to the core, and `patch.rs` writes down
 //! what is different in a file.
 //!
 //! # State it owns
@@ -28,10 +29,11 @@ pub trait Changes: Send + Sync {
     /// Finds out what is open.
     async fn look(&self, chat: ChatId);
 
-    /// Keeps all changes. They cannot be undone any more.
-    async fn keep(&self, chat: ChatId) -> Result<(), String>;
+    /// Keeps all changes. They cannot be undone any more. Drafts are written into the project, except these. The user was asked
+    /// about files that someone else changed.
+    async fn keep(&self, chat: ChatId, except: Vec<String>) -> Result<(), String>;
 
-    /// Puts every file back as it was before, except these. The user was asked, also about files that someone else changed.
+    /// Puts every file back as it was before, except these. Drafts are gone, all of them. The user was asked, also about files that someone else changed.
     async fn undo(&self, chat: ChatId, except: Vec<String>) -> Result<(), String>;
 }
 
@@ -42,6 +44,19 @@ pub struct OpenChanges {
     pub files: Vec<ChangedFile>,
     /// Commands may have changed more than this.
     pub may_be_more: bool,
+    pub stage: Stage,
+}
+
+/// Where the changes are, and how far.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Stage {
+    /// In the project. The agent finished its work.
+    #[default]
+    Finished,
+    /// In the project. The run broke off, and the next one goes on with them.
+    Unfinished,
+    /// Only in the chat. The project is as it was.
+    Drafts,
 }
 
 /// A file that is not as it was before the agent worked.
@@ -51,6 +66,6 @@ pub struct ChangedFile {
     pub path: String,
     /// What is different, as Git would write it.
     pub patch: String,
-    /// Someone else changed it after the agent, such as the user. Undoing loses that, too.
+    /// Someone else changed it after the agent, such as the user. Undoing loses that, too. So does keeping a draft.
     pub changed_by_others: bool,
 }

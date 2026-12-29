@@ -1,14 +1,17 @@
 //! One chat that the user looks at.
 
-use std::sync::Arc;
+use std::{mem::take, sync::Arc};
 
 use rusty_core::protocol::{RunEvent, SavedEvent, Update};
 use tokio::sync::mpsc::{channel, Receiver, Sender};
 
-use crate::{models::Models, saved::Saved, settings::Settings, RustyApp};
+use crate::{models::Models, saved::Saved, settings::Settings, state::SharedState, RustyApp};
 
 use super::{
-    user::Reply, Ask, Change, ChatId, Chats, Heard, Item, Message, News, Request, Transcript,
+    command::{self, Kind},
+    user::Reply,
+    Ask, Change, ChatId, Chats, GoalWish, Heard, Item, Loaded, Message, News, Request, Transcript,
+    Wish, Work,
 };
 
 /// How much a run may tell before it waits for the window.
@@ -20,6 +23,10 @@ pub struct Conversation {
     chats: Arc<dyn Chats>,
     models: Arc<dyn Models>,
     settings: Arc<dyn Saved<Settings>>,
+    state: SharedState,
+    /// What the user wants for the next message. Whether that is possible is checked when it is sent.
+    pub wish: Wish,
+    work: Work,
     transcript: Transcript,
     requests: Vec<Request>,
     is_working: bool,
@@ -36,6 +43,9 @@ impl Conversation {
             chats,
             models: app.models.clone(),
             settings: app.settings.clone(),
+            state: app.state.clone(),
+            wish: Wish::default(),
+            work: Work::default(),
             transcript: Transcript::default(),
             requests: Vec::new(),
             is_working: false,
@@ -54,15 +64,30 @@ impl Conversation {
         self.is_working
     }
 
+    /// What the agent works on.
+    pub fn work(&self) -> &Work {
+        &self.work
+    }
+
+    /// Why this cannot be wished for now, for the user.
+    pub fn why_not(&self, wish: &Wish) -> Option<&'static str> {
+        let open = self.state.now().changes.remove(&self.id);
+        wish.why_not(&self.work, open.as_deref())
+    }
+
     /// What the user has to answer first. The next one follows.
     pub fn asks(&self) -> Option<&Ask> {
         self.requests.first().map(Request::ask)
     }
 
     /// Shows a chat as it was saved, or why that did not work. All of it is different then.
-    pub fn show(&mut self, saved: Result<Transcript, String>) {
+    pub fn show(&mut self, saved: Result<Loaded, String>) {
         match saved {
-            Ok(saved) => self.transcript = saved,
+            Ok(saved) => {
+                self.transcript = saved.transcript;
+                self.work.update(saved.work);
+                self.wish.mode = saved.mode;
+            }
             Err(why) => drop(self.transcript.add(Item::Problem(why))),
         }
     }
@@ -71,21 +96,58 @@ impl Conversation {
     /// the user, and nothing was sent then.
     pub fn say(&mut self, text: String) -> Result<Vec<Change>, String> {
         let mut requests = self.requests.iter();
-        if let Some(question) = requests.position(|request| request.ask().takes_text) {
+        if let Some(question) = requests.position(|request| request.ask().or_write.is_some()) {
             let question = self.requests.remove(question);
             question.answer(Reply::Text(text.clone()));
         } else {
-            let model = self.settings.now().model.ok_or("Pick a model first.")?;
-            let message = Message {
-                chat: self.id,
-                text: text.clone(),
-                provider: self.models.provider(&model.provider)?,
-                model: model.name,
-            };
-            self.chats.say(message, self.tell.clone());
-            self.is_working = true;
+            return self.send(text);
         }
         Ok(vec![self.transcript.add(Item::User(text))])
+    }
+
+    fn send(&mut self, text: String) -> Result<Vec<Change>, String> {
+        let model = self.settings.now().model.ok_or("Pick a model first.")?;
+        let provider = self.models.provider(&model.provider)?;
+        let (text, wish) = self.understood(text)?;
+        self.work.put_away_finished();
+        let message = Message {
+            chat: self.id,
+            text: text.clone(),
+            provider,
+            model: model.name,
+            wish,
+        };
+        self.chats.say(message, self.tell.clone());
+        self.is_working = true;
+        Ok(vec![self.transcript.add(Item::User(text))])
+    }
+
+    /// What the message is without a command, and what the user wants with it.
+    fn understood(&self, text: String) -> Result<(String, Wish), String> {
+        let command = command::read(&text)?;
+        if self.is_working {
+            // It joins the run, which goes on as it began.
+            return match command {
+                Some(_) => Err("Wait until the agent is done, or stop it first.".into()),
+                None => Ok((text, self.wish.only_mode())),
+            };
+        }
+        let mut wish = self.wish.clone();
+        let text = match command {
+            None => text,
+            Some((Kind::Goal, goal)) => {
+                wish.goal = Some(GoalWish::Set);
+                goal
+            }
+            Some((Kind::Investigate, question)) => {
+                wish.skill = Some("investigation".into());
+                question
+            }
+        };
+        match self.why_not(&wish) {
+            Some(why) => Err(why.into()),
+            None => Ok((text, wish)),
+        }
     }
 
     /// Picks an answer to what is asked first.
@@ -114,12 +176,23 @@ impl Conversation {
                 self.requests.push(request);
                 vec![]
             }
+            News::Works(work) => {
+                // The run took in what the user wished for.
+                self.wish = self.wish.only_mode();
+                self.work.update(work);
+                vec![]
+            }
             News::NotStarted(why) => {
                 self.is_working = false;
                 vec![self.transcript.add(Item::Problem(why))]
             }
-            News::Over(outcome, entries) => {
+            News::Over(outcome, saved) => {
                 self.is_working = false;
+                let mut entries = vec![];
+                if let Some(mut saved) = saved {
+                    entries = take(&mut saved.entries);
+                    self.work.update((*saved).into());
+                }
                 let mut changes = self.transcript.over(&outcome, &entries);
                 changes.push(Change::ChatList);
                 changes

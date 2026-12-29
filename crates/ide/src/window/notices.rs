@@ -26,8 +26,8 @@ impl MainWindow {
             .collect();
         let processes = self.processes.read(cx).clone().into_iter();
         let failed = processes.filter_map(|one| match one.state {
-            State::Failed(why) if !self.put_away.contains(one.name) => {
-                Some(Self::draw_failed(one.name, &why, cx))
+            State::Failed(why) if !self.put_away.contains(&one.name) => {
+                Some(Self::draw_failed(&one.name, &why, cx))
             }
             _ => None,
         });
@@ -50,13 +50,14 @@ impl MainWindow {
     }
 
     /// A process that did not work, and can be tried again.
-    fn draw_failed(name: &'static str, why: &str, cx: &mut Context<Self>) -> Div {
+    fn draw_failed(name: &str, why: &str, cx: &mut Context<Self>) -> Div {
+        let (again, put_away) = (name.to_owned(), name.to_owned());
         let again = cx.listener(move |main, _, _, _| {
-            main.put_away.remove(name);
-            main.shared.app.processes.again(name);
+            main.put_away.remove(&again);
+            main.shared.app.processes.again(&again);
         });
         let put_away = cx.listener(move |main, _, _, cx| {
-            main.put_away.insert(name);
+            main.put_away.insert(put_away.clone());
             cx.notify();
         });
         let id = |what: &str| SharedString::from(format!("{what}-{name}"));

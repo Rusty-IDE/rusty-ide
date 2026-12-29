@@ -20,11 +20,10 @@ impl Chat {
             details,
             warning,
             choices,
-            takes_text,
+            or_write,
         } = self.conversation.asks()?.clone();
         let theme = cx.theme();
         let small = |text: String| div().text_sm().child(text);
-        let hint = "Or write your own answer below.";
         let card = v_flex()
             .id("request")
             .w_full()
@@ -42,9 +41,9 @@ impl Chat {
             })
             .children(warning.map(|text| small(text.into()).text_color(theme.danger)))
             .child(draw_choices(choices, cx));
-        Some(card.when(takes_text, |card| {
-            card.child(small(hint.into()).text_color(cx.theme().muted_foreground))
-        }))
+        let muted = cx.theme().muted_foreground;
+        let hint = or_write.map(|hint| small(hint.into()).text_color(muted));
+        Some(card.children(hint))
     }
 }
 

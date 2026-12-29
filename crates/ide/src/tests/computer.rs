@@ -14,7 +14,7 @@ use rusty_app::{
     Threads,
 };
 
-use super::made_up::PROGRAM;
+use super::made_up_provider::PROGRAM;
 
 /// A computer without a trash.
 struct Computer;

@@ -2,8 +2,12 @@
 
 mod computer;
 mod files;
+mod integrations;
 mod made_up;
+mod made_up_project;
+mod made_up_provider;
 mod terminals;
+mod work;
 
 use std::{sync::Arc, time::Duration};
 
@@ -11,7 +15,7 @@ use gpui_kit::{
     px, size, test::TestWindowExt as _, AnyWindowHandle, ElementId, SharedString, TestAppContext,
 };
 use rusty_app::{
-    changes::{ChangedFile, OpenChanges},
+    changes::{ChangedFile, OpenChanges, Stage},
     saved::{JsonFile, Saved as _},
     settings::{ChosenModel, Settings},
 };
@@ -74,6 +78,11 @@ fn the_window_remembers_its_place(cx: &mut TestAppContext) {
     assert_eq!((place.width, place.height), (900., 700.));
 }
 
+fn is_there(id: impl Into<ElementId>, window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
+    let found = window.update(cx, |_, window, _| window.try_find(id).is_some());
+    found.unwrap()
+}
+
 /// The numbers of the open tabs that can be closed.
 fn open_tabs(window: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<usize> {
     let found = window.update(cx, |_, window, _| {
@@ -131,30 +140,6 @@ fn the_title_bar_shows_the_repository_picked_in_the_panel(cx: &mut TestAppContex
 }
 
 #[gpui_kit::test]
-fn the_user_signs_in_picks_a_model_and_signs_out(cx: &mut TestAppContext) {
-    let bench = bench();
-    let window = open(bench.app, cx);
-    let is_there = |id: &'static str, cx: &mut TestAppContext| {
-        let found = window.update(cx, |_, window, _| window.try_find(id).is_some());
-        found.unwrap()
-    };
-    click("model", window, cx);
-    click("sign-in", window, cx);
-    assert!(!is_there("open-page", cx), "the user is asked first");
-    click("ok", window, cx);
-    assert!(is_there("open-page", cx));
-    bench.provider.entered.notify_one();
-    settle(cx);
-    assert!(!is_there("open-page", cx));
-    click("use-model", window, cx);
-    assert_eq!(bench.settings.now().model.unwrap().name, "small");
-
-    click("model", window, cx);
-    click("sign-out", window, cx);
-    assert!(!is_there("sign-out", cx));
-}
-
-#[gpui_kit::test]
 fn the_user_looks_at_the_changes_and_undoes_some_of_them(cx: &mut TestAppContext) {
     let bench = bench();
     choose_a_model(&bench.settings);
@@ -171,6 +156,7 @@ fn the_user_looks_at_the_changes_and_undoes_some_of_them(cx: &mut TestAppContext
     let open = Arc::new(OpenChanges {
         files,
         may_be_more: false,
+        stage: Stage::Finished,
     });
     let change = || {
         state.change(|state| {
@@ -189,5 +175,5 @@ fn the_user_looks_at_the_changes_and_undoes_some_of_them(cx: &mut TestAppContext
     settle(cx);
     click("keep", window, cx);
     let decided = bench.decisions.0.lock().unwrap();
-    assert_eq!(*decided, [r#"undone except ["a", "c"]"#, "kept"]);
+    assert_eq!(*decided, [r#"undone except ["a", "c"]"#, "kept except []"]);
 }

@@ -1,14 +1,14 @@
 //! What the agent changed in a chat, line by line.
 //!
-//! `decide.rs` has the buttons to keep or undo it. The chat uses them, too. `undo.rs` asks which files, `tab.rs` says what this
+//! `decide.rs` has the buttons to keep or undo it. The chat uses them, too. `choose.rs` asks which files, `tab.rs` says what this
 //! is as a tab, and `view.rs` draws it.
 //!
 //! # State it owns
 //! How the lines are shown. What is open comes from the shared state.
 
+mod choose;
 mod decide;
 mod tab;
-mod undo;
 mod view;
 
 use std::sync::Arc;

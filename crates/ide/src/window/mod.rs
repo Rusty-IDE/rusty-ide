@@ -55,7 +55,7 @@ pub struct MainWindow {
     /// The work in the background.
     processes: Entity<Vec<Shown>>,
     /// The processes whose failure the user has put away.
-    put_away: HashSet<&'static str>,
+    put_away: HashSet<String>,
     /// Saves where the window is, a moment after it was moved.
     remembers: Task<()>,
     _subscriptions: Vec<Subscription>,

@@ -16,6 +16,8 @@ use crate::{
         changes::ChangesTab,
         chat::{Chat, ChatListChanged, ShowChanges},
         file::FileTab,
+        integrations::IntegrationsPage,
+        library::{Kind, LibraryPage, Wanted},
         projects::{OpenFolder, ProjectsPage},
         settings::SettingsPage,
         terminal::{Ended, OpenLink, TerminalTab},
@@ -116,6 +118,8 @@ impl MainWindow {
                 Rc::new(page)
             }
             What::Settings => Rc::new(cx.new(|cx| SettingsPage::new(shared, cx))),
+            What::Integrations => Rc::new(cx.new(|cx| IntegrationsPage::new(shared, window, cx))),
+            What::Library(kind) => Rc::new(self.make_library(*kind, window, cx)?),
             What::File(path) => {
                 Rc::new(cx.new(|cx| FileTab::new(path.clone(), shared, window, cx)))
             }
@@ -126,6 +130,36 @@ impl MainWindow {
             }
             What::Chat(id) => Rc::new(self.make_chat(*id, self.open.as_ref()?, window, cx)),
         })
+    }
+
+    fn make_library(
+        &self,
+        kind: Kind,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Entity<LibraryPage>> {
+        let (project, shared) = (&self.open.as_ref()?.project, self.shared.clone());
+        let page = cx.new(|cx| LibraryPage::new(kind, project, shared, cx));
+        let wanted = cx.subscribe_in(&page, window, |main, _, wanted, window, cx| match wanted {
+            Wanted::Edit(file) => main.open(What::File(file.clone()), window, cx),
+            Wanted::Chat(skill) => main.chat_with(skill, window, cx),
+        });
+        // It lives as long as the page.
+        wanted.detach();
+        Some(page)
+    }
+
+    /// Opens a new chat with this skill.
+    fn chat_with(&self, skill: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(open) = &self.open else {
+            return;
+        };
+        let id = ChatId::new();
+        let chat = self.make_chat(id, open, window, cx);
+        chat.update(cx, |chat, cx| chat.pick_skill(skill, cx));
+        self.tabs.update(cx, |tabs, cx| {
+            tabs.add(What::Chat(id), Rc::new(chat), window, cx);
+        });
     }
 
     fn make_terminal(

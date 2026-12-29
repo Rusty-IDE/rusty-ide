@@ -4,6 +4,7 @@
 //! - [`projects`]: opening a folder.
 //! - [`chats`]: the conversations of a project, and the agent at work.
 //! - [`changes`]: what the agent changed, to keep or undo it.
+//! - [`library`]: its skills and workflows.
 //! - [`files`]: the files of a project, to look at them.
 //! - [`models`]: providers, their models, and the user's keys.
 //! - [`settings`] and [`memory`]: what the user chose, and what the app remembers. [`saved`] keeps both in files.
@@ -18,6 +19,7 @@
 pub mod changes;
 pub mod chats;
 pub mod files;
+pub mod library;
 pub mod memory;
 pub mod models;
 pub mod platform;
@@ -175,9 +177,13 @@ fn connect(
     saved: &mut SavedFiles,
 ) -> Result<ConnectedModels, String> {
     let network = Http::new().map_err(|why| format!("There is no network: {why:?}"))?;
-    let company = saved.settings.now().providers.company_github;
-    let (models, wrong_address) =
-        ConnectedModels::new(Arc::new(network), platform, data, threads.clone(), &company)?;
+    let (models, wrong_address) = ConnectedModels::new(
+        Arc::new(network),
+        platform,
+        data,
+        threads.clone(),
+        saved.settings.clone(),
+    )?;
     saved.problems.extend(wrong_address);
     Ok(models)
 }

@@ -39,7 +39,7 @@ use crate::Threads;
 #[async_trait]
 pub trait Process: Send + Sync {
     /// What it is about, in a word or two for the user, such as "Key store". There is one process of each name.
-    fn name(&self) -> &'static str;
+    fn name(&self) -> &str;
 
     /// How long it may give no sign of life. `None` when it only waits for something to happen, as long as the app runs.
     fn patience(&self) -> Option<Duration>;
@@ -62,7 +62,7 @@ impl SignsOfLife {
 /// How a process is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shown {
-    pub name: &'static str,
+    pub name: String,
     pub state: State,
     /// How far it is or was, in its own words. Often empty.
     pub how_far: String,
@@ -124,7 +124,7 @@ impl Processes {
 
     /// Starts a process, in place of the one with the same name.
     pub fn start(&self, process: Arc<dyn Process>) {
-        let (name, run) = (process.name(), Uuid::new_v4());
+        let (name, run) = (process.name().to_owned(), Uuid::new_v4());
         let mut started = self.started();
         if let Some(before) = started.iter().position(|one| one.process.name() == name) {
             started.remove(before).end.abort();
@@ -205,11 +205,11 @@ impl Drop for Work {
 }
 
 async fn look_after(processes: Processes, process: Arc<dyn Process>, run: Uuid) {
-    let (name, patience) = (process.name(), process.patience());
+    let (name, patience) = (process.name().to_owned(), process.patience());
     let while_it_works = patience.map_or(State::Waiting, |_| State::Working);
     let show = |state, how_far| {
         let line = Shown {
-            name,
+            name: name.clone(),
             state,
             how_far,
         };

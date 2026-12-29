@@ -97,7 +97,9 @@ impl Host for User {
     async fn approve(&self, request: &ApprovalRequest, scope: &RunScope) -> ApprovalAnswer {
         let approval = match self.asks(Ask::approval(request), scope).await {
             Some(Reply::Approval(approval)) => approval,
-            Some(Reply::Text(_)) | None => Approval::Refused(Some(Reason::new("nobody answered"))),
+            // The user wrote what is wrong.
+            Some(Reply::Text(why)) => Approval::Refused(Some(Reason(why))),
+            None => Approval::Refused(Some(Reason::new("nobody answered"))),
         };
         ApprovalAnswer {
             approval,

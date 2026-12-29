@@ -26,7 +26,7 @@ pub struct Checked(pub Who);
 /// See the module.
 pub struct AccountPart {
     shared: Shared,
-    provider: &'static Provider,
+    provider: Provider,
     account: Arc<dyn Account>,
     /// `None` until that is known.
     who: Option<Who>,
@@ -45,7 +45,7 @@ impl EventEmitter<Checked> for AccountPart {}
 impl AccountPart {
     pub fn new(
         shared: Shared,
-        provider: &'static Provider,
+        provider: Provider,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -65,7 +65,7 @@ impl AccountPart {
             }),
         ];
         let mut part = Self {
-            account: shared.app.accounts.of(provider),
+            account: shared.app.accounts.of(&provider),
             shared,
             provider,
             who: None,
@@ -82,14 +82,9 @@ impl AccountPart {
     }
 
     /// Shows the account with another provider.
-    pub fn show(
-        &mut self,
-        provider: &'static Provider,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn show(&mut self, provider: Provider, window: &mut Window, cx: &mut Context<Self>) {
+        self.account = self.shared.app.accounts.of(&provider);
         self.provider = provider;
-        self.account = self.shared.app.accounts.of(provider);
         self.who = None;
         self.signs_in = self.sign_in_is(&State::Working, cx);
         self.clear_key(window, cx);
@@ -97,8 +92,8 @@ impl AccountPart {
     }
 
     fn check(&mut self, cx: &mut Context<Self>) {
-        let (accounts, provider) = (self.shared.app.accounts.clone(), self.provider);
-        self.work(async move { accounts.check(provider).await }, cx);
+        let (accounts, provider) = (self.shared.app.accounts.clone(), self.provider.clone());
+        self.work(async move { accounts.check(&provider).await }, cx);
     }
 
     fn save_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -107,9 +102,9 @@ impl AccountPart {
             return;
         }
         self.clear_key(window, cx);
-        let (accounts, provider) = (self.shared.app.accounts.clone(), self.provider);
+        let (accounts, provider) = (self.shared.app.accounts.clone(), self.provider.clone());
         let saved = async move {
-            accounts.save_key(provider, key).await?;
+            accounts.save_key(&provider, key).await?;
             Ok(Who::Somebody)
         };
         self.work(saved, cx);
@@ -123,7 +118,7 @@ impl AccountPart {
     fn want_to_sign_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let needs = match self.account.way() {
             Way::Browser(browser) => browser.needs(),
-            Way::Key(_) => None,
+            Way::Key(_) | Way::Open => None,
         };
         let Some(program) = needs else {
             self.sign_in(Accounts::sign_in, cx);
@@ -155,16 +150,16 @@ impl AccountPart {
         });
     }
 
-    fn sign_in(&mut self, how: fn(&Accounts, &'static Provider), cx: &mut Context<Self>) {
-        how(&self.shared.app.accounts, self.provider);
+    fn sign_in(&mut self, how: fn(&Accounts, &Provider), cx: &mut Context<Self>) {
+        how(&self.shared.app.accounts, &self.provider);
         self.signs_in = true;
         cx.notify();
     }
 
     fn sign_out(&mut self, cx: &mut Context<Self>) {
-        let (accounts, provider) = (self.shared.app.accounts.clone(), self.provider);
+        let (accounts, provider) = (self.shared.app.accounts.clone(), self.provider.clone());
         let signed_out = async move {
-            accounts.sign_out(provider).await?;
+            accounts.sign_out(&provider).await?;
             Ok(Who::Nobody)
         };
         self.work(signed_out, cx);

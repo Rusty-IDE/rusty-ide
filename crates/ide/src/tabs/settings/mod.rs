@@ -1,8 +1,5 @@
-//! The settings. An option is a field in `rusty_app::settings`, and a line in `view.rs`. `model_picker/` is a dialog, which
-//! a chat opens, too. `account/` is the part of it for signing in.
+//! The settings. An option is a field in `rusty_app::settings`, and a line in `view.rs`.
 
-mod account;
-pub mod model_picker;
 mod tab;
 mod view;
 
@@ -10,8 +7,6 @@ use gpui_kit::*;
 use rusty_app::settings::Settings;
 
 use crate::shared::Shared;
-
-use self::view::field;
 
 /// See the module.
 pub struct SettingsPage {

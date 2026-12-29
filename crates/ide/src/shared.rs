@@ -2,7 +2,10 @@
 
 use std::{path::Path, sync::Arc};
 
-use gpui_kit::{component::ActiveTheme as _, *};
+use gpui_kit::{
+    component::{v_flex, ActiveTheme as _},
+    *,
+};
 use rusty_app::{settings::Settings, state::AppState, RustyApp};
 use tokio::sync::watch;
 
@@ -80,4 +83,13 @@ pub fn heading(text: impl Into<SharedString>, cx: &App) -> Div {
 pub fn name_of(path: &Path) -> String {
     let name = path.file_name().unwrap_or(path.as_os_str());
     name.to_string_lossy().into_owned()
+}
+
+/// A label above a field in a dialog, with a hint when it is not empty.
+pub fn field(label: &'static str, hint: &str) -> Div {
+    let hint = (!hint.is_empty()).then(|| div().text_xs().opacity(0.7).child(hint.to_owned()));
+    v_flex()
+        .gap_1()
+        .child(div().text_sm().child(label))
+        .children(hint)
 }

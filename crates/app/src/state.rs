@@ -22,6 +22,7 @@ use tokio::sync::watch;
 use crate::{
     changes::OpenChanges,
     chats::ChatId,
+    library::Listed,
     models::{Step, Who},
 };
 
@@ -31,11 +32,14 @@ pub struct AppState {
     /// The Git repository the user works with. It is one of the open project.
     pub repository: Option<PathBuf>,
     /// Who is signed in, by the name of the provider. One that nobody has asked about yet is missing.
-    pub accounts: BTreeMap<&'static str, Who>,
+    pub accounts: BTreeMap<String, Who>,
     /// What the user has to do in the browser, for each sign-in that waits for it.
-    pub sign_ins: BTreeMap<&'static str, Step>,
+    pub sign_ins: BTreeMap<String, Step>,
     /// What the user can keep or undo, by chat.
     pub changes: BTreeMap<ChatId, Arc<OpenChanges>>,
+    /// The skills of the open project, and its workflows.
+    pub skills: Arc<Listed>,
+    pub workflows: Arc<Listed>,
     /// Where the user wants to go in a file. Whoever shows the file goes there, and takes it out.
     pub go_to: Option<PlaceInFile>,
     /// The chats whose work was undone. Whoever shows one reads it again, and takes it out.

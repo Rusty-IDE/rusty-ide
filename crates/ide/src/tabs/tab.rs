@@ -7,7 +7,7 @@ use rusty_app::chats::ChatId;
 
 use crate::mountable::{AnyMountable, Mountable};
 
-use super::Tabs;
+use super::{library::Kind, Tabs};
 
 /// What a tab shows. Opening the same thing again goes to the tab it already has.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,6 +15,9 @@ pub enum What {
     /// The folders to open.
     Projects,
     Settings,
+    Integrations,
+    /// The skills or the workflows.
+    Library(Kind),
     Chat(ChatId),
     /// What the agent changed in a chat.
     Changes(ChatId),

@@ -18,7 +18,18 @@ cargo run -- path/to/a/project
 ```
 
 The first build takes a few minutes. Then pick a model above the chat: from Codex or GitHub Copilot, where you
-sign in in the browser, or from OpenRouter, OpenAI, Anthropic, Mistral or OpenCode with an API key.
+sign in in the browser, or from OpenRouter, OpenAI, Anthropic, Mistral or OpenCode with an API key. The tab "Integrations" shows
+all of them, how much of a subscription is used, and connects servers of your own, such as Ollama.
+
+Above the chat you also pick what counts for your next message:
+
+- **The mode.** *Work* changes files. *Plan only* looks, and answers with a plan. *Virtual* writes drafts, which are in no file until
+  you keep them.
+- **A skill**, which tells the agent how to do one kind of work. The agent also switches by itself.
+- **A workflow**, for work that you repeat: a Markdown file with steps. A step ends when its command passes, or when you agree.
+
+Type `/goal` and what should be reached, and the agent works until a reviewer agrees that it is reached. `/investigate` finds out
+why something happens. Skills and workflows have tabs of their own, where you open and make them.
 
 When the agent is done, the chat says how many files it changed. You can look at the lines, and keep or undo them.
 
@@ -63,4 +74,5 @@ To look at the window from a script, build it with `--features driver` and set `
 
 MIT or Apache-2.0, as you like.
 
-The icons `files.svg`, `file-plus.svg`, `folder-plus.svg`, `git-branch.svg` and `square-terminal.svg` are from [Lucide](https://lucide.dev), under its [license](crates/ide/assets/LICENSE-LUCIDE).
+The icons `files.svg`, `file-plus.svg`, `folder-plus.svg`, `git-branch.svg`, `square-terminal.svg`, `wand-sparkles.svg`,
+`list-checks.svg`, `target.svg` and `cpu.svg` are from [Lucide](https://lucide.dev), under its [license](crates/ide/assets/LICENSE-LUCIDE).

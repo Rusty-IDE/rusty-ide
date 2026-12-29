@@ -41,7 +41,7 @@ impl Accounts {
     }
 
     /// Looks who is signed in.
-    pub async fn check(&self, provider: &'static Provider) -> Result<Who, String> {
+    pub async fn check(&self, provider: &Provider) -> Result<Who, String> {
         let account = self.of(provider);
         let who = self.threads.run(async move { account.who().await }).await?;
         self.tell(provider, who.clone());
@@ -49,7 +49,7 @@ impl Accounts {
     }
 
     /// Saves an API key.
-    pub async fn save_key(&self, provider: &'static Provider, key: String) -> Result<(), String> {
+    pub async fn save_key(&self, provider: &Provider, key: String) -> Result<(), String> {
         let account = self.of(provider);
         let saved = async move {
             match account.way() {
@@ -63,21 +63,21 @@ impl Accounts {
     }
 
     /// Starts to sign in on a page of the provider. It goes on in the background.
-    pub fn sign_in(&self, provider: &'static Provider) {
+    pub fn sign_in(&self, provider: &Provider) {
         self.processes
             .start(Arc::new(self.sign_in_on_page(provider)));
     }
 
     /// The same, but downloads first what is needed. Only after the user agreed.
-    pub fn download_and_sign_in(&self, provider: &'static Provider) {
+    pub fn download_and_sign_in(&self, provider: &Provider) {
         let mut sign_in = self.sign_in_on_page(provider);
         sign_in.may_download = true;
         self.processes.start(Arc::new(sign_in));
     }
 
-    fn sign_in_on_page(&self, provider: &'static Provider) -> SignInOnPage {
+    fn sign_in_on_page(&self, provider: &Provider) -> SignInOnPage {
         SignInOnPage {
-            provider,
+            provider: provider.clone(),
             models: self.models.clone(),
             state: self.state.clone(),
             may_download: false,
@@ -85,12 +85,12 @@ impl Accounts {
     }
 
     /// Ends a sign-in that waits for the user.
-    pub fn cancel(&self, provider: &'static Provider) {
-        self.processes.stop(provider.label);
+    pub fn cancel(&self, provider: &Provider) {
+        self.processes.stop(&provider.label);
     }
 
     /// Forgets the key or the sign-in.
-    pub async fn sign_out(&self, provider: &'static Provider) -> Result<(), String> {
+    pub async fn sign_out(&self, provider: &Provider) -> Result<(), String> {
         let account = self.of(provider);
         let signed_out = self.threads.run(async move { account.sign_out().await });
         signed_out.await?;
@@ -100,6 +100,6 @@ impl Accounts {
 
     fn tell(&self, provider: &Provider, who: Who) {
         self.state
-            .change(|state| drop(state.accounts.insert(provider.name, who)));
+            .change(|state| drop(state.accounts.insert(provider.name.clone(), who)));
     }
 }

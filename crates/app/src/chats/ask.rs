@@ -17,8 +17,8 @@ pub struct Ask {
     pub warning: Option<&'static str>,
     /// The answers. The first one is what most people want.
     pub choices: Vec<Choice>,
-    /// Whether the user can also write an answer.
-    pub takes_text: bool,
+    /// How to say that the user can also write an answer, if so.
+    pub or_write: Option<&'static str>,
 }
 
 /// An answer to pick.
@@ -39,7 +39,13 @@ impl Ask {
             explanation: String::new(),
             reply: Reply::Approval(approval),
         };
-        let mut choices = vec![choice("Allow".into(), Approval::Once)];
+        let is_step = matches!(request.action, Action::EndStep { .. });
+        let (yes, no) = if is_step {
+            ("Yes", "No")
+        } else {
+            ("Allow", "Refuse")
+        };
+        let mut choices = vec![choice(yes.into(), Approval::Once)];
         if let Some(grant) = &request.grant {
             let label = match grant {
                 Grant::Program(program) => format!("Allow {program} in this session"),
@@ -47,7 +53,7 @@ impl Ask {
             };
             choices.push(choice(label, Approval::ForSession));
         }
-        choices.push(choice("Refuse".into(), Approval::Refused(None)));
+        choices.push(choice(no.into(), Approval::Refused(None)));
         let warning = matches!(request.risk, Risk::Destructive).then_some(
             "This can delete or publish something, or change things outside the project.",
         );
@@ -56,7 +62,7 @@ impl Ask {
             details,
             warning,
             choices,
-            takes_text: false,
+            or_write: is_step.then_some("Or write below what is wrong."),
         }
     }
 
@@ -73,7 +79,7 @@ impl Ask {
             details: String::new(),
             warning: None,
             choices: choices.collect(),
-            takes_text: true,
+            or_write: Some("Or write your own answer below."),
         }
     }
 }

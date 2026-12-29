@@ -8,8 +8,9 @@ use rusty_core::{
 };
 
 use super::{
-    accounts::{Account, CodexAccount, CodexProgram, CopilotAccount, KeyAccount},
+    accounts::{Account, CodexAccount, CodexProgram, CopilotAccount, KeyAccount, NoAccount},
     keys::{Keys, CODEX, COPILOT},
+    own_server::OwnServer,
 };
 
 /// The public name of Rusty at GitHub. It is no secret.
@@ -19,38 +20,115 @@ const RUSTY_AT_GITHUB: &str = "Ov23lizsRELuLmdWib8K";
 const GITHUB: &str = "github.com";
 
 /// A provider the user can pick.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Provider {
     /// Its name for people.
-    pub label: &'static str,
+    pub label: String,
     /// The core's name of it, which is also saved in the settings.
-    pub name: &'static str,
+    pub name: String,
+    /// What it is, in a few words.
+    pub about: String,
+    /// What the user should know to use it.
+    pub guide: &'static str,
+    /// How the user described it, when it is a server of the user.
+    pub server: Option<OwnServer>,
 }
 
-/// See [`super::Models::providers`].
-pub static PROVIDERS: [Provider; 8] = [
-    provider("Codex", "codex"),
-    provider("GitHub Copilot", "copilot"),
-    provider("OpenRouter", "openrouter"),
-    provider("OpenAI", "openai"),
-    provider("Anthropic", "anthropic"),
-    provider("Mistral", "mistral"),
-    provider("OpenCode Zen", "opencode"),
-    provider("OpenCode Go", "opencode-go"),
+/// One that Rusty knows by itself.
+struct BuiltIn {
+    label: &'static str,
+    name: &'static str,
+    about: &'static str,
+    guide: &'static str,
+}
+
+/// In the order to show them.
+const BUILT_IN: [BuiltIn; 8] = [
+    BuiltIn {
+        label: "Codex",
+        name: "codex",
+        about: "Your ChatGPT subscription",
+        guide: "You sign in at OpenAI in the browser. Rusty keeps its own sign-in, so it needs no Codex on this computer, and \
+                leaves one that is there alone. Which models you can use depends on your subscription.",
+    },
+    BuiltIn {
+        label: "GitHub Copilot",
+        name: "copilot",
+        about: "Your Copilot subscription",
+        guide: "You sign in at GitHub with a code in the browser, also when you are signed in to Copilot elsewhere. Which models \
+                you can use, and how often, depends on your subscription and on the rules of your company.",
+    },
+    BuiltIn {
+        label: "OpenRouter",
+        name: "openrouter",
+        about: "Models of many providers with one key",
+        guide: "You make a key at openrouter.ai and pay there by use. It lists its models to everyone, so a wrong key is only \
+                noticed with the first message.",
+    },
+    BuiltIn {
+        label: "OpenAI",
+        name: "openai",
+        about: "The API of OpenAI, paid by use",
+        guide: "You make a key at platform.openai.com and pay there by use. A ChatGPT subscription does not count here: for \
+                that, use Codex.",
+    },
+    BuiltIn {
+        label: "Anthropic",
+        name: "anthropic",
+        about: "The API of Anthropic, paid by use",
+        guide: "You make a key at console.anthropic.com and pay there by use. A Claude subscription does not count here.",
+    },
+    BuiltIn {
+        label: "Mistral",
+        name: "mistral",
+        about: "The API of Mistral, paid by use",
+        guide: "You make a key at console.mistral.ai and pay there by use.",
+    },
+    BuiltIn {
+        label: "OpenCode Zen",
+        name: "opencode",
+        about: "Models picked by OpenCode, paid by use",
+        guide: "You make a key at opencode.ai. OpenCode Go is a subscription of its own, with its own line here.",
+    },
+    BuiltIn {
+        label: "OpenCode Go",
+        name: "opencode-go",
+        about: "The subscription of OpenCode",
+        guide: "You make a key at opencode.ai. It counts for the subscription, not for OpenCode Zen.",
+    },
 ];
 
-const fn provider(label: &'static str, name: &'static str) -> Provider {
-    Provider { label, name }
+const OWN_SERVER_GUIDE: &str =
+    "A server that you described yourself. Many do not tell how much their models can read. \
+     Write that down as the context window, or Rusty takes a careful guess.";
+
+/// Every provider: those Rusty knows, and then the servers of the user.
+pub fn all(own: Vec<OwnServer>) -> Vec<Provider> {
+    let built_in = BUILT_IN.iter().map(|known| Provider {
+        label: known.label.into(),
+        name: known.name.into(),
+        about: known.about.into(),
+        guide: known.guide,
+        server: None,
+    });
+    let own = own.into_iter().map(|server| Provider {
+        label: server.label.clone(),
+        name: server.name.clone(),
+        about: server.address.clone(),
+        guide: OWN_SERVER_GUIDE,
+        server: Some(server),
+    });
+    built_in.chain(own).collect()
 }
 
 impl Provider {
     pub(crate) fn integration(&self) -> IntegrationName {
-        IntegrationName(self.name.into())
+        IntegrationName(self.name.clone())
     }
 
     /// The name of its key or sign-in, never the secret.
     pub(crate) fn credential(&self) -> CredentialName {
-        CredentialName(match self.name {
+        CredentialName(match self.name.as_str() {
             "codex" => CODEX.into(),
             "copilot" => COPILOT.into(),
             name => format!("provider: {name}"),
@@ -65,7 +143,10 @@ impl Provider {
         keys: Arc<Keys>,
     ) -> Arc<dyn Account> {
         let credential = self.credential();
-        match self.name {
+        if self.server.as_ref().is_some_and(|own| !own.needs_key) {
+            return Arc::new(NoAccount);
+        }
+        match self.name.as_str() {
             "codex" => Arc::new(CodexAccount {
                 keys,
                 credential,
@@ -94,7 +175,7 @@ pub fn copilot(
     Ok(Arc::new(copilot))
 }
 
-/// What the core needs to reach them.
+/// What the core needs to reach those that Rusty knows by itself.
 pub fn integrations(
     network: &Arc<dyn Transport>,
     keys: &Arc<Keys>,

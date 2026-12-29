@@ -83,3 +83,23 @@ pub fn terminal_icon() -> Icon {
 pub fn git_icon() -> Icon {
     Icon::default().data(include_bytes!("../assets/git-branch.svg"))
 }
+
+/// Skills, also of Lucide.
+pub fn skills_icon() -> Icon {
+    Icon::default().data(include_bytes!("../assets/wand-sparkles.svg"))
+}
+
+/// Workflows, also of Lucide.
+pub fn workflows_icon() -> Icon {
+    Icon::default().data(include_bytes!("../assets/list-checks.svg"))
+}
+
+/// A goal, also of Lucide.
+pub fn goal_icon() -> Icon {
+    Icon::default().data(include_bytes!("../assets/target.svg"))
+}
+
+/// The integrations, also of Lucide.
+pub fn integrations_icon() -> Icon {
+    Icon::default().data(include_bytes!("../assets/cpu.svg"))
+}

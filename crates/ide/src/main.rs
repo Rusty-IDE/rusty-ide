@@ -5,12 +5,14 @@
 //! - [`tabs`]: what a tab is, the place for them, and a folder for each kind.
 //! - [`sidebar`]: the same for the panels beside the tabs.
 //! - [`mountable`]: what tabs and panels have in common.
+//! - [`mod@name`]: the question for a name.
 //! - [`theme`]: the colours. [`shared`]: what several of these need.
 //!
 //! What Rusty can do is in the crate `rusty-app`. This one only shows it and passes on what the user does.
 //! `ARCHITECTURE.md` says why.
 
 mod mountable;
+mod name;
 mod shared;
 mod sidebar;
 mod tabs;

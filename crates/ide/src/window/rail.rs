@@ -6,18 +6,30 @@ use gpui_kit::{
     TestSupportExt as _, *,
 };
 
-use crate::{tabs::What, theme};
+use crate::{
+    tabs::{library::Kind, What},
+    theme,
+};
 
 use super::MainWindow;
 
 impl MainWindow {
     pub(super) fn draw_rail(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let opens = |what: What, name, icon| {
+        let opens = |what: What, name, icon: Icon| {
             let open = cx.listener(move |main, _, window, cx| main.open(what.clone(), window, cx));
-            draw_button(name, Icon::new(icon), cx).on_click(open)
+            draw_button(name, icon, cx).on_click(open)
         };
-        let projects = opens(What::Projects, "Projects", IconName::FolderOpen);
-        let settings = opens(What::Settings, "Settings", IconName::Settings);
+        let has_project = self.open.is_some();
+        let library = has_project.then(|| {
+            let (skills, workflows) = (theme::skills_icon(), theme::workflows_icon());
+            let skills = opens(What::Library(Kind::Skills), "Skills", skills);
+            let workflows = opens(What::Library(Kind::Workflows), "Workflows", workflows);
+            [skills, workflows]
+        });
+        let integrations = theme::integrations_icon();
+        let integrations = opens(What::Integrations, "Integrations", integrations);
+        let projects = opens(What::Projects, "Projects", IconName::FolderOpen.into());
+        let settings = opens(What::Settings, "Settings", IconName::Settings.into());
         let is_shown = self.bottom.is_open(cx);
         let terminals = draw_button("Terminals", theme::terminal_icon(), cx)
             .aria_selected(is_shown)
@@ -34,7 +46,9 @@ impl MainWindow {
             .border_color(cx.theme().border)
             .children(self.draw_panel_buttons(cx))
             .child(div().flex_1())
+            .children(library.into_iter().flatten())
             .child(terminals)
+            .child(integrations)
             .child(projects)
             .child(settings)
     }

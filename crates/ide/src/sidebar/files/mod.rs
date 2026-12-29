@@ -4,7 +4,6 @@
 //! changes, whoever does that. `change.rs` makes, renames and deletes files.
 
 mod change;
-mod name;
 mod panel;
 mod view;
 

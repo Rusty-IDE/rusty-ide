@@ -118,7 +118,7 @@ impl Process for ReachProvider {
             return Ok(());
         };
         let provider = self.models.provider(&model.provider)?;
-        let answer = self.models.list(provider).await;
+        let answer = self.models.list(&provider).await;
         answer
             .map(drop)
             .map_err(|why| format!("{}: {why}", provider.label))

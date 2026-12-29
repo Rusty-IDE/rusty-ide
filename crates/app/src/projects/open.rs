@@ -1,9 +1,12 @@
 //! Puts the core together for a folder.
 
-use std::{path::PathBuf, sync::Arc};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use rusty_core::{
-    front_door::{CoreBuilder, Stores},
+    front_door::{Core, CoreBuilder, Stores},
     protocol::SystemClock,
     storage::Database,
     tools::WorkspaceFolder,
@@ -12,11 +15,13 @@ use rusty_core::{
 
 use crate::{
     changes::CoreChanges,
-    chats::{CoreChats, User},
+    chats::{ConnectedCore, CoreChats, User},
     files::FilesOnDisk,
+    library::{Library, Skills, Workflows},
     models::ConnectedModels,
     platform::Platform,
     state::SharedState,
+    Threads,
 };
 
 use super::{rusty_folder, Project};
@@ -36,9 +41,6 @@ pub fn project(
     rusty_folder::keep_chats_out_of_git(&folder).map_err(|e| e.to_string())?;
     let search_path = platform.search_path();
     let workspace = WorkspaceFolder::new(&folder, search_path).map_err(|e| e.to_string())?;
-    let web = WebTools::new(vec![Arc::new(ExaWithoutKey {
-        network: models.network.clone(),
-    })]);
     let user = Arc::new(User::default());
     let builder = CoreBuilder::new(
         user.clone(),
@@ -47,14 +49,46 @@ pub fn project(
         workspace,
     );
     let integrations = models.integrations.iter().cloned();
-    let builder = integrations.fold(builder.tools(Arc::new(web)), CoreBuilder::integration);
+    let builder = integrations.fold(builder.tools(web_tools(models)), CoreBuilder::integration);
     let core = builder.build().map_err(|e| e.to_string())?;
     let files = FilesOnDisk {
         threads: models.threads.clone(),
         platform,
     };
     let changes = CoreChanges::new(core.clone(), state, models.threads.clone());
-    let chats = CoreChats::new(core, user, changes.clone(), models.threads.clone());
-    let project = Project::new(folder, Arc::new(chats), Arc::new(files), Arc::new(changes));
+    let library = library(&core, &folder, &models.threads);
+    let chats = CoreChats::new(
+        ConnectedCore::new(core, models.connector()),
+        user,
+        changes.clone(),
+        models.threads.clone(),
+    );
+    let project = Project::new(
+        folder,
+        Arc::new(chats),
+        Arc::new(files),
+        Arc::new(changes),
+        library,
+    );
     Ok(project)
+}
+
+fn web_tools(models: &ConnectedModels) -> Arc<WebTools> {
+    let network = models.network.clone();
+    Arc::new(WebTools::new(vec![Arc::new(ExaWithoutKey { network })]))
+}
+
+fn library(core: &Core, project: &Path, threads: &Threads) -> Library {
+    Library {
+        skills: Arc::new(Skills {
+            core: core.clone(),
+            project: project.into(),
+            threads: threads.clone(),
+        }),
+        workflows: Arc::new(Workflows {
+            core: core.clone(),
+            project: project.into(),
+            threads: threads.clone(),
+        }),
+    }
 }

@@ -6,13 +6,13 @@ use async_trait::async_trait;
 use rusty_core::{
     front_door::{Core, SettleError},
     protocol::WorkspacePath,
-    tools::{self, Decision, Decisions, Since},
+    tools::{self, Decision, Decisions, Place, Since},
 };
 use tokio::sync::{Mutex, MutexGuard};
 
 use crate::{chats::ChatId, state::SharedState, threads::blocking, Threads};
 
-use super::{patch::patch, ChangedFile, Changes, OpenChanges};
+use super::{patch::patch, ChangedFile, Changes, OpenChanges, Stage};
 
 /// The changes in the chats of one core. Cheap to share.
 #[derive(Clone)]
@@ -64,13 +64,13 @@ impl CoreChanges {
         });
     }
 
-    /// What the user decided about single files. Whoever undoes a file that someone else changed was warned before.
+    /// What the user decided about single files. Whoever loses what someone else changed was warned before.
     fn decisions(&self, chat: ChatId, except: &[String]) -> Result<Decisions, String> {
         let state = self.state.now();
         let open = state
             .changes
             .get(&chat)
-            .ok_or("There is nothing to undo.")?;
+            .ok_or("There is nothing to keep or undo any more.")?;
         let decided = open.files.iter().filter_map(|file| {
             let decision = if except.contains(&file.path) {
                 Decision::Leave
@@ -98,12 +98,12 @@ impl Changes for CoreChanges {
         drop(self.threads.run(looked).await);
     }
 
-    async fn keep(&self, chat: ChatId) -> Result<(), String> {
+    async fn keep(&self, chat: ChatId, except: Vec<String>) -> Result<(), String> {
         let changes = self.clone();
         let kept = async move {
             let _in_use = changes.in_use.lock().await;
-            let nothing = Decisions::new();
-            let kept = changes.core.keep_changes(chat.into(), &nothing).await;
+            let decisions = changes.decisions(chat, &except)?;
+            let kept = changes.core.keep_changes(chat.into(), &decisions).await;
             changes.show(chat).await;
             kept.map_err(explained)
         };
@@ -137,7 +137,13 @@ fn shown(open: tools::Changes) -> OpenChanges {
         ),
         changed_by_others: file.since == Since::ChangedByOthers,
     });
+    let stage = match open.place {
+        Place::OnlyInTheChat => Stage::Drafts,
+        Place::InTheProject if open.run_finished => Stage::Finished,
+        Place::InTheProject => Stage::Unfinished,
+    };
     OpenChanges {
+        stage,
         files: files.collect(),
         may_be_more: open.may_be_more,
     }

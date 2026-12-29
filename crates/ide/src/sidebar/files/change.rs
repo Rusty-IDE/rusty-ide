@@ -3,15 +3,19 @@
 use std::{
     future::Future,
     path::{Path, PathBuf},
-    rc::Rc,
 };
 
 use gpui_kit::{component::WindowExt as _, *};
 use rusty_app::files::{place_of, Kind};
 
-use crate::{shared::name_of, sidebar::OpenTab, tabs::What};
+use crate::{
+    name::{self, Question},
+    shared::name_of,
+    sidebar::OpenTab,
+    tabs::What,
+};
 
-use super::{name::Name, FileTree};
+use super::FileTree;
 
 /// The user moved a file or folder, or deleted it.
 pub struct Moved {
@@ -21,20 +25,6 @@ pub struct Moved {
 }
 
 impl EventEmitter<Moved> for FileTree {}
-
-/// A question for a name.
-struct Question {
-    title: String,
-    /// The name that is there at first.
-    name: String,
-    yes: &'static str,
-    /// The folder in which the name is.
-    folder: PathBuf,
-    /// What to do with the new place.
-    then: Rc<Then>,
-}
-
-type Then = dyn Fn(&FileTree, PathBuf, &mut Context<FileTree>);
 
 impl FileTree {
     pub(super) fn new_at_top(&mut self, kind: Kind, window: &mut Window, cx: &mut Context<Self>) {
@@ -56,10 +46,14 @@ impl FileTree {
             title: format!("New {what} in {}", name_of(&folder)),
             name: String::new(),
             yes: "Create",
-            folder,
-            then: Rc::new(move |files, path, cx| files.create(path, kind, cx)),
         };
-        ask(question, window, cx);
+        ask(
+            question,
+            folder,
+            move |files, path, cx| files.create(path, kind, cx),
+            window,
+            cx,
+        );
     }
 
     pub(super) fn want_to_rename(from: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
@@ -68,10 +62,15 @@ impl FileTree {
             title: format!("Rename {name}"),
             name,
             yes: "Rename",
-            folder: from.parent().unwrap_or(&from).into(),
-            then: Rc::new(move |files, to, cx| files.rename(from.clone(), to, cx)),
         };
-        ask(question, window, cx);
+        let folder = from.parent().unwrap_or(&from).into();
+        ask(
+            question,
+            folder,
+            move |files, to, cx| files.rename(from.clone(), to, cx),
+            window,
+            cx,
+        );
     }
 
     pub(super) fn want_to_delete(path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
@@ -162,28 +161,19 @@ impl FileTree {
     }
 }
 
-fn ask(question: Question, window: &mut Window, cx: &mut Context<FileTree>) {
-    let (files, question) = (cx.entity(), Rc::new(question));
-    let name = cx.new(|cx| Name::new(&question.name, window, cx));
-    window.open_alert_dialog(cx, move |dialog, _, _| {
-        let (files, question, name) = (files.clone(), question.clone(), name.clone());
-        dialog
-            .confirm()
-            .title(question.title.clone())
-            .description(name.clone())
-            .ok_text(question.yes)
-            .on_ok(move |_, _, cx| {
-                let typed = name.read(cx).typed(cx);
-                match place_of(&question.folder, &typed) {
-                    Ok(place) => {
-                        files.update(cx, |files, cx| (question.then)(files, place, cx));
-                        true
-                    }
-                    Err(why) => {
-                        name.update(cx, |name, cx| name.tell(why, cx));
-                        false
-                    }
-                }
-            })
-    });
+/// Asks for a name, and does it with its place.
+fn ask(
+    question: Question,
+    folder: PathBuf,
+    then: impl Fn(&FileTree, PathBuf, &mut Context<FileTree>) + 'static,
+    window: &mut Window,
+    cx: &mut Context<FileTree>,
+) {
+    let files = cx.entity();
+    let then = move |typed: &str, cx: &mut App| {
+        let place = place_of(&folder, typed)?;
+        files.update(cx, |files, cx| then(files, place, cx));
+        Ok(())
+    };
+    name::ask(question, then, window, cx);
 }

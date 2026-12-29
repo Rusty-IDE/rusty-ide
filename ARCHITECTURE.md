@@ -34,16 +34,17 @@ The window only sees interfaces, so it can be tested with made-up ones, and a be
 | `Projects` | Opening a folder | `OpenedProjects` |
 | `Chats` | The chats of a project, and the agent at work | `CoreChats`, with the core |
 | `Models` | Providers and their models | `ConnectedModels`, with the core |
-| `Changes` | Keeping and undoing what the agent changed in a chat | `CoreChanges`, with the core |
-| `Account` | Who is signed in to a provider, and signing in and out | `KeyAccount`, `CopilotAccount`, `CodexAccount` |
+| `Changes` | Keeping and undoing what the agent changed in a chat, and its drafts | `CoreChanges`, with the core |
+| `Shelf` | Listing, making and copying files of one kind that the agent works with | `Skills` and `Workflows`, with the core |
+| `Account` | Who is signed in to a provider, and signing in and out | `KeyAccount`, `CopilotAccount`, `CodexAccount`, and `NoAccount` for a server that asks nobody |
 | `Saved<Settings>`, `Saved<Memory>` | What the user chose, and what the app remembers | `JsonFile` |
 | `Programs` | Programs of others, downloaded when the user agrees | `ProgramsOnDisk` |
 | `Files` | The files of a project on the disk: looking, saving, making, renaming and deleting | `FilesOnDisk` |
 | `Watcher` | Hearing which files change, whoever does it | `SystemWatcher` |
 | `Terminals` | Starting a shell, typing in it, and what to show of it. It has one behaviour, and a real shell is quick enough for tests, so it is no trait | `Terminals`, with `alacritty_terminal` |
-| `Process` | Work in the background | The processes in `startup.rs`, `FindRepositories`, `WatchFiles`, and `SignInOnPage` |
+| `Process` | Work in the background | The processes in `startup.rs`, `FindRepositories`, `WatchFiles`, `ReadLibrary`, and `SignInOnPage` |
 | `Mountable` | What a tab and a panel have in common, in the crate `ide` | See the next two |
-| `Tab` | Something that is shown in a tab, in the crate `ide` | Chat, changes, file, terminal, settings and projects |
+| `Tab` | Something that is shown in a tab, in the crate `ide` | Chat, changes, file, terminal, integrations, skills, workflows, settings and projects |
 | `Panel` | Something that is shown in the sidebar, in the crate `ide` | Files, chats and Git |
 | `Platform`, `KeyStore` | What differs per system | `macos` in the crate `platform` |
 
@@ -110,8 +111,9 @@ Then the window opens, and the processes in `startup.rs` run while the user can 
 key store is tried, and the provider of the chosen model is asked for its list of models, which costs nothing. They run at the
 same time and do not know each other. A new check is a new `Process` there.
 
-Opening a project starts two more processes. `FindRepositories` looks for the Git repositories in it. They can be inside each
+Opening a project starts three more processes. `FindRepositories` looks for the Git repositories in it. They can be inside each
 other, and ignored by the one around them. `WatchFiles` notices when its files change.
+`ReadLibrary` keeps the lists of skills and workflows as the files are.
 
 ## The window
 
@@ -122,7 +124,7 @@ crates/ide/src
   window/            the frame: rail, title, bar at the bottom. `open.rs` makes the tabs and panels
                      `bottom.rs` = the place of the terminals, below the others
   tabs/              tab.rs = what a tab is     space/ = where they are open
-    changes/  chat/  file/  projects/  settings/  terminal/
+    changes/  chat/  file/  integrations/  library/  projects/  settings/  terminal/
   mountable.rs       what a tab and a panel have in common
   sidebar/           panel.rs = what a panel is     mod.rs = where one is shown
     files/  chats/  git/
@@ -158,6 +160,35 @@ a line in `window/open.rs`. A new panel is a folder and a line there.
 There are two places for tabs, both a `Tabs`: the large one, and the one at the bottom for terminals. `window/open.rs` decides
 where a tab goes.
 
+## What a message asks for
+
+A message has a text, and a `Wish`: the mode, and a skill, workflow or goal to begin or give up. The pickers above the chat and
+the commands after a `/` only change the wish of the next message. When the message is sent, the wish comes true and is empty
+again. Only the mode stays, and the chat is opened in it the next time.
+
+`Wish::why_not` has every reason why something does not fit, and the window and the sending ask the same one. So a mode that is
+not possible is grey, and a message that does not fit is not sent and stays in the field.
+
+`Work` is what the chat works on: the open skill, the tasks, the steps of the workflow, and the goal. The core saves it, and the
+chat reads it again when something in it changed. The plan above the message field draws it, and decides nothing.
+
+A step that has neither a command that proves it nor a question for the user is shown as not proven.
+
+## Skills and workflows
+
+Both are Markdown files, in `.rusty/skills` and `.rusty/workflows` of the project. There is no form for them: the page lists
+them, and a file is edited like any other. Those that come with Rusty can be copied into the project, and then the copy counts.
+A file that cannot be used is shown with the reason. One page, `tabs/library`, shows either `Shelf`.
+
+## Integrations
+
+`models/providers.rs` has the providers that Rusty knows, and what the user should know about each. A server of the user is one
+more `Provider`, described by an `OwnServer` in the settings. Its name never changes, because its key and its chats belong to it.
+The core of an open project does not know a server that is described later, so `ConnectedCore` connects it when a message goes
+to it.
+
+`tabs/integrations` shows all of them. Signing in and picking a model are the same parts in the page and in the dialog of a chat.
+
 ## Accounts
 
 Every provider has an `Account`, in `app/src/models/accounts`. What differs is its `Way`:
@@ -167,6 +198,7 @@ Every provider has an `Account`, in `app/src/models/accounts`. What differs is i
 | `Key`: the user enters an API key | OpenRouter, OpenAI and the others | The key store of the system |
 | `Browser`: the user signs in on a page, with a code from Rusty | GitHub Copilot | The key store of the system |
 | `Browser`: the same, but the Codex program does it | Codex | A file of Rusty, `codex/auth.json` beside the settings |
+| `Open`: nobody is asked | A server of the user that wants no key | There is none |
 
 The window draws what the way needs, and does not ask which provider it is. It goes through `Accounts`, which also tells the
 shared state. A sign-in on a page is a process, so it goes on when the dialog is closed, and can be stopped in the bar at the
@@ -231,6 +263,8 @@ opened, and puts it in the shared state. The bar in the chat and the tab with th
 - Finished work can be undone until the next message of the chat. Work that was stopped goes on with the next message, and
   all of it can be undone afterwards.
 - In the question, a file that someone else changed afterwards is not ticked, and a warning says why.
+- In the mode Virtual the agent writes drafts, which are in no file until they are kept. All of them are kept or none, unless
+  someone else changed one of the files: then the user is asked which. As long as there are drafts, the chat stays in this mode.
 - The core refuses a chat that is in use, also for a look. So a run starts only while nobody looks (`nobody_looks`).
 
 ## Another system
@@ -254,6 +288,8 @@ What has to be done, as far as we know today:
 
 ## Known weaknesses
 
+- OpenRouter lists its models to everyone, so a wrong key is only noticed with the first message.
+- A server that needs headers of its own, besides a key, cannot be described yet.
 - The address of a company's GitHub is read at the start, so changing it needs a restart.
 - The interfaces return errors as text for the user. That is enough while nothing has to react to a certain error.
 - When the app quits, a run that works breaks off. The core closes it the next time the project is opened.

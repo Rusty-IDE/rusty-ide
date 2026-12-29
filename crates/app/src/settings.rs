@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::models::OwnServer;
+
 /// The options, a section for each feature. The names are also those in the file `settings.json`, so changing one loses what
 /// the user chose there.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -93,6 +95,8 @@ pub struct Providers {
     /// The address of a company's own GitHub, such as `mine.ghe.com`, for Copilot. Empty for `github.com`. It is used from the
     /// next start on.
     pub company_github: String,
+    /// The servers of the user.
+    pub own_servers: Vec<OwnServer>,
 }
 
 /// A model the user picked.

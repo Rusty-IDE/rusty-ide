@@ -14,7 +14,7 @@ use crate::{
 
 use super::{bench, Bench, Turn};
 
-fn app(bench: &Bench) -> RustyApp {
+pub fn app(bench: &Bench) -> RustyApp {
     let settings = JsonFile::<Settings>::open(bench.folder.path().join("settings.json")).0;
     let model = ChosenModel {
         provider: "openrouter".into(),
@@ -39,7 +39,7 @@ fn app(bench: &Bench) -> RustyApp {
 }
 
 /// Listens until this is so, and returns what changed.
-async fn until(
+pub async fn until(
     chat: &mut Conversation,
     heard: &mut Receiver<Heard>,
     is_so: impl Fn(&Conversation) -> bool,

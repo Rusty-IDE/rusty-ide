@@ -11,16 +11,16 @@ use gpui_kit::{
     *,
 };
 
-use crate::tabs::{settings::model_picker, State, Tab as _};
+use crate::tabs::{integrations::picker, State, Tab as _};
 
 use super::Chat;
 
 impl Chat {
-    /// The model, and what the agent is doing.
+    /// The model, what the user can pick for the next message, and what the agent is doing.
     pub(super) fn draw_top(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let model = self.shared.settings.read(cx).model.as_ref();
         let model = model.map_or("Pick a model".into(), |model| model.label.clone());
-        let pick = cx.listener(|chat, _, window, cx| model_picker::open(&chat.shared, window, cx));
+        let pick = cx.listener(|chat, _, window, cx| picker::open(&chat.shared, window, cx));
         let state = match self.state(cx) {
             State::Asks => div()
                 .text_color(cx.theme().warning)
@@ -37,12 +37,19 @@ impl Chat {
             .border_b_1()
             .border_color(cx.theme().border)
             .child(
-                Button::new("model")
-                    .outline()
-                    .small()
-                    .label(model)
-                    .dropdown_caret(true)
-                    .on_click(pick),
+                h_flex()
+                    .gap_2()
+                    .child(
+                        Button::new("model")
+                            .outline()
+                            .small()
+                            .label(model)
+                            .dropdown_caret(true)
+                            .on_click(pick),
+                    )
+                    .child(self.draw_modes(cx))
+                    .child(self.draw_skills(cx))
+                    .child(self.draw_workflows(cx)),
             )
             .child(
                 div()
