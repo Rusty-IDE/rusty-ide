@@ -1,0 +1,21 @@
+[package]
+name = "rusty-platform"
+description = "What differs between the systems Rusty IDE runs on"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+dirs.workspace = true
+keyring-core.workspace = true
+rusty-app.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "1", features = ["keychain"] }

@@ -1,0 +1,96 @@
+//! The conversations with the agent.
+//!
+//! # What it does
+//! [`Chats`] lists them and lets the agent work. [`Conversation`] is one that the user looks at: what was said, what the agent
+//! asks, and what the user can do. `with_core.rs` is the bridge to the core and nothing else, `user.rs` asks the user on behalf
+//! of the core, `ask.rs` puts that into words, and `transcript` turns what happened into a list to show.
+//!
+//! # State it owns
+//! None. The core saves the chats, in `.rusty/chats/chats.db` of the project.
+//!
+//! # Why it is built this way
+//! Everything a chat can show or do is here, so it can be tested without a window. The window only draws a [`Conversation`].
+//!
+//! # Known weaknesses
+//! - When a [`Conversation`] is dropped, its run stops, because nobody could answer it. The window therefore keeps every chat
+//!   it opened.
+
+mod ask;
+mod conversation;
+mod transcript;
+mod user;
+mod with_core;
+
+use async_trait::async_trait;
+use tokio::sync::mpsc::Sender;
+use uuid::Uuid;
+
+use crate::models::Provider;
+
+pub use self::{
+    ask::{Ask, Choice},
+    conversation::Conversation,
+    transcript::{Change, Item, ToolState, ToolUse, Transcript},
+};
+pub(crate) use self::{
+    user::{Request, User},
+    with_core::{CoreChats, News},
+};
+
+/// Which chat it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ChatId(pub Uuid);
+
+impl ChatId {
+    /// For a new chat.
+    pub fn new() -> Self {
+        Self(Uuid::new_v4())
+    }
+}
+
+impl Default for ChatId {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// The chats of a project.
+#[async_trait]
+pub trait Chats: Send + Sync {
+    /// The saved ones, the one used last first.
+    async fn list(&self) -> Result<Vec<SavedChat>, String>;
+
+    /// What was said in one of them.
+    async fn load(&self, chat: ChatId) -> Result<Transcript, String>;
+
+    /// Gives a message to the run that works in the chat, or starts one. What happens then is told in `heard`.
+    fn say(&self, message: Message, heard: Sender<Heard>);
+
+    /// Stops the run that works in a chat. Its end comes a little later.
+    fn stop(&self, chat: ChatId);
+}
+
+/// A chat in the list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SavedChat {
+    pub id: ChatId,
+    /// The beginning of the first message, in one line.
+    pub title: String,
+    /// When it was used last: the time when that was today, and otherwise the day.
+    pub used: String,
+    /// How many messages the user sent.
+    pub messages: u64,
+}
+
+/// What the user wrote, and who answers it.
+pub struct Message {
+    /// The chat it belongs to. An unknown one begins a new chat.
+    pub chat: ChatId,
+    pub text: String,
+    pub provider: &'static Provider,
+    /// The model, as the provider names it.
+    pub model: String,
+}
+
+/// Something that a chat hears about its run. [`Conversation::hear`] understands it.
+pub struct Heard(pub(crate) News);

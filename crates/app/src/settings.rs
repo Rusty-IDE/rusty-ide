@@ -1,0 +1,78 @@
+//! Everything the user can choose. A new option is a field with a default here, and a line on the settings page.
+
+use serde::{Deserialize, Serialize};
+
+/// The options, a section for each feature. The names are also those in the file `settings.json`, so changing one loses what
+/// the user chose there.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    /// How the app looks.
+    pub appearance: Appearance,
+    /// What happens when it starts.
+    pub startup: AtStartup,
+    /// The model that answers. `None` until the user picks one.
+    pub model: Option<ChosenModel>,
+}
+
+/// How the app looks.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Appearance {
+    /// The colours.
+    pub theme: Theme,
+    /// How large text is, in pixels. Everything else grows with it.
+    pub text_size: f64,
+}
+
+impl Appearance {
+    /// The sizes in which the app is usable.
+    pub const TEXT_SIZES: std::ops::RangeInclusive<f64> = 11.0..=20.0;
+}
+
+impl Default for Appearance {
+    fn default() -> Self {
+        Self {
+            theme: Theme::default(),
+            text_size: 14.,
+        }
+    }
+}
+
+/// The colours.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Theme {
+    /// Dark or light, as the system is set.
+    #[default]
+    System,
+    Dark,
+    Light,
+}
+
+/// What happens when the app starts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AtStartup {
+    /// Whether the last project is opened again.
+    pub open_last_project: bool,
+}
+
+impl Default for AtStartup {
+    fn default() -> Self {
+        Self {
+            open_last_project: true,
+        }
+    }
+}
+
+/// A model the user picked.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChosenModel {
+    /// The name of its provider.
+    pub provider: String,
+    /// Its name with the provider.
+    pub name: String,
+    /// Its name for people.
+    pub label: String,
+}

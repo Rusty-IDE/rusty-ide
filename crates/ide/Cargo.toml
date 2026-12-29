@@ -1,0 +1,29 @@
+[package]
+name = "rusty-ide"
+description = "The window of Rusty IDE"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+gpui-kit.workspace = true
+rusty-app.workspace = true
+rusty-platform.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+async-trait.workspace = true
+gpui-kit = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+
+[features]
+# Lets a script use the window and take pictures of it. Only for checking the app, never for a release.
+driver = ["gpui-kit/driver"]

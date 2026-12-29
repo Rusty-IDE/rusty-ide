@@ -1,0 +1,32 @@
+//! What each system has to offer. The crate `rusty-platform` has the behaviours, and nothing outside of it asks which system
+//! this is.
+
+use std::{ffi::OsString, path::PathBuf, sync::Arc};
+
+/// The system the app runs on.
+pub trait Platform: Send + Sync {
+    /// The folder for the files of the app itself, such as the settings. It does not have to exist yet.
+    fn data_folder(&self) -> Option<PathBuf>;
+
+    /// The `PATH` that the user has in a terminal. `None` when the app has the same one anyway.
+    ///
+    /// It may ask the user's shell, so it can take seconds.
+    fn search_path(&self) -> Option<OsString>;
+
+    /// Where keys are kept safe.
+    fn key_store(&self) -> Arc<dyn KeyStore>;
+}
+
+/// Where keys are kept safe.
+///
+/// The user may be asked first, so everything here can take long.
+pub trait KeyStore: Send + Sync {
+    /// What the user knows it as, such as "the Keychain of this Mac".
+    fn label(&self) -> &'static str;
+    /// Whether it can be used at all. The error is for the user.
+    fn check(&self) -> Result<(), String>;
+    /// The key with this name, if there is one.
+    fn read(&self, name: &str) -> Result<Option<String>, String>;
+    /// Saves a key, in place of the old one.
+    fn write(&self, name: &str, key: &str) -> Result<(), String>;
+}

@@ -1,5 +1,9 @@
-[package]
-name = "rusty-ide"
+[workspace]
+resolver = "2"
+members = ["crates/app", "crates/ide", "crates/platform"]
+default-members = ["crates/ide"]
+
+[workspace.package]
 version = "0.2.0"
 edition = "2021"
 rust-version = "1.101"
@@ -8,9 +12,13 @@ repository = "https://github.com/Rusty-IDE/rusty-ide"
 authors = ["Victor Suciu Traian"]
 publish = false
 
-[dependencies]
+[workspace.dependencies]
+rusty-app = { path = "crates/app" }
+rusty-platform = { path = "crates/platform" }
+
 anyhow = "1"
 async-trait = "0.1"
+jiff = "1.1"
 dirs = "6"
 # `syntect` colours code. The tree-sitter of GPUI Kit cannot be used: the core has another version of it, and a program can
 # hold only one.
@@ -20,18 +28,8 @@ rusty-core = { git = "https://github.com/Rusty-IDE/rusty-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 uuid = { version = "1", features = ["v4"] }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-apple-native-keyring-store = { version = "1", features = ["keychain"] }
-
-[dev-dependencies]
-gpui-kit = { version = "=1.2.0", features = ["test-support"] }
-
-[features]
-# Lets a script use the window and take pictures of it. Only for checking the app, never for a release.
-driver = ["gpui-kit/driver"]
 
 [profile.dev]
 debug = "line-tables-only"
@@ -43,10 +41,10 @@ opt-level = 2
 
 # The limits are in clippy.toml. They are the same as in the core, but `_` may stand for the rest of an enum: GPUI has large
 # ones, and an event of the core that the window does not know is simply not shown.
-[lints.rust]
+[workspace.lints.rust]
 unsafe_code = "forbid"
 
-[lints.clippy]
+[workspace.lints.clippy]
 await_holding_lock = "warn"
 expect_used = "warn"
 fn_params_excessive_bools = "warn"

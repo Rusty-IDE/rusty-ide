@@ -1,0 +1,85 @@
+use std::{sync::Arc, time::Duration};
+
+use serde_json::json;
+use tokio::sync::mpsc::Receiver;
+
+use crate::{
+    chats::{Change, ChatId, Conversation, Heard, Item},
+    saved::{JsonFile, Saved},
+    settings::{ChosenModel, Settings},
+    startup::Startup,
+    RustyApp, Threads,
+};
+
+use super::{bench, Bench, Turn};
+
+fn app(bench: &Bench) -> RustyApp {
+    let settings = JsonFile::<Settings>::open(bench.folder.path().join("settings.json")).0;
+    let model = ChosenModel {
+        provider: "openrouter".into(),
+        name: "large".into(),
+        label: "Large".into(),
+    };
+    let edit = |settings: &mut Settings| settings.model = Some(model);
+    settings.change(Box::new(edit)).unwrap();
+    RustyApp {
+        settings: Arc::new(settings),
+        memory: bench.memory.clone(),
+        models: bench.models.clone(),
+        projects: bench.projects.clone(),
+        startup: Startup::new(vec![], Threads::current()),
+        problems: vec![],
+    }
+}
+
+/// Listens until this is so, and returns what changed.
+async fn until(
+    chat: &mut Conversation,
+    heard: &mut Receiver<Heard>,
+    is_so: impl Fn(&Conversation) -> bool,
+) -> Vec<Change> {
+    let mut changes = Vec::new();
+    while !is_so(chat) {
+        let news = tokio::time::timeout(Duration::from_secs(20), heard.recv());
+        changes.extend(chat.hear(news.await.unwrap().unwrap()));
+    }
+    changes
+}
+
+#[tokio::test]
+async fn the_user_answers_what_is_asked_and_sees_what_came_of_it() {
+    let command = json!({ "program": "touch", "arguments": ["new.txt"] });
+    let turns = vec![Turn::Call("run_command", command), Turn::Say("done")];
+    let bench = bench(turns).await;
+    let chats = bench.project.chats().clone();
+    let (mut chat, mut heard) = Conversation::new(ChatId::new(), chats, &app(&bench));
+    chat.say("make a file".into()).unwrap();
+    assert!(chat.is_working());
+
+    until(&mut chat, &mut heard, |chat| chat.asks().is_some()).await;
+    let choices = chat.asks().unwrap().choices.iter();
+    let labels: Vec<_> = choices.map(|one| one.label.as_str()).collect();
+    assert_eq!((labels[0], labels[labels.len() - 1]), ("Allow", "Refuse"));
+    assert_eq!(chat.pick(9), []);
+    chat.pick(0);
+    assert!(chat.asks().is_none());
+
+    let changes = until(&mut chat, &mut heard, |chat| !chat.is_working()).await;
+    assert!(changes.contains(&Change::ChatList));
+    assert!(bench.folder.path().join("new.txt").is_file());
+    assert_eq!(chat.items()[0], Item::User("make a file".into()));
+    assert_eq!(chat.items().last(), Some(&Item::Answer("done".into())));
+}
+
+#[tokio::test]
+async fn nothing_is_sent_without_a_model() {
+    let bench = bench(vec![]).await;
+    let app = app(&bench);
+    let edit = |settings: &mut Settings| settings.model = None;
+    app.settings.change(Box::new(edit)).unwrap();
+    let chats = bench.project.chats().clone();
+    let (mut chat, _heard) = Conversation::new(ChatId::new(), chats, &app);
+    assert_eq!(chat.say("hi".into()), Err("Pick a model first.".into()));
+    assert!(!chat.is_working());
+    assert!(chat.items().is_empty());
+}

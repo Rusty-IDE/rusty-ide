@@ -1,0 +1,39 @@
+//! macOS.
+
+mod keychain;
+
+use std::{
+    ffi::OsString,
+    path::PathBuf,
+    sync::{Arc, OnceLock},
+};
+
+use rusty_app::platform::{KeyStore, Platform};
+
+use crate::unix::search_path;
+
+use self::keychain::Keychain;
+
+/// See [`Platform`].
+#[derive(Default)]
+pub struct ThisComputer {
+    /// The shell is asked only once.
+    search_path: OnceLock<String>,
+}
+
+impl Platform for ThisComputer {
+    /// `~/Library/Application Support/Rusty IDE`
+    fn data_folder(&self) -> Option<PathBuf> {
+        dirs::config_dir().map(|folder| folder.join("Rusty IDE"))
+    }
+
+    /// An app that was started from the Finder does not have the one of the terminal.
+    fn search_path(&self) -> Option<OsString> {
+        let path = self.search_path.get_or_init(search_path::of_the_user);
+        Some(path.into())
+    }
+
+    fn key_store(&self) -> Arc<dyn KeyStore> {
+        Arc::new(Keychain)
+    }
+}

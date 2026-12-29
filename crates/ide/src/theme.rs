@@ -1,0 +1,60 @@
+//! The colours, which are those of the first Rusty. They are in `assets/theme.json`, a dark and a light set.
+
+use std::sync::{Arc, LazyLock};
+
+use gpui_kit::{
+    component::{Theme, ThemeMode, ThemeRegistry},
+    *,
+};
+use rusty_app::settings::{self, Appearance};
+
+const COLOURS: &str = include_str!("../assets/theme.json");
+
+static LOGO_ON_DARK: LazyLock<Arc<Image>> =
+    LazyLock::new(|| png(include_bytes!("../assets/logo-dark.png")));
+static LOGO_ON_LIGHT: LazyLock<Arc<Image>> =
+    LazyLock::new(|| png(include_bytes!("../assets/logo-light.png")));
+
+fn png(bytes: &[u8]) -> Arc<Image> {
+    Arc::new(Image::from_bytes(ImageFormat::Png, bytes.into()))
+}
+
+/// Makes our colours the ones to use.
+pub fn load(cx: &mut App) -> anyhow::Result<()> {
+    ThemeRegistry::global_mut(cx).load_themes_from_str(COLOURS)?;
+    let ours = ThemeRegistry::global(cx).themes();
+    let (dark, light) = (ours.get("Rusty Dark"), ours.get("Rusty Light"));
+    if let (Some(dark), Some(light)) = (dark.cloned(), light.cloned()) {
+        let theme = Theme::global_mut(cx);
+        theme.dark_theme = dark;
+        theme.light_theme = light;
+    }
+    Ok(())
+}
+
+/// Looks the way the user wants it.
+pub fn apply(wanted: &Appearance, window: &Window, cx: &mut App) {
+    let mode = match wanted.theme {
+        settings::Theme::System => window.appearance().into(),
+        settings::Theme::Dark => ThemeMode::Dark,
+        settings::Theme::Light => ThemeMode::Light,
+    };
+    let sizes = Appearance::TEXT_SIZES;
+    let text = wanted.text_size.clamp(*sizes.start(), *sizes.end()) as f32;
+    Theme::change(mode, None, cx);
+    Theme::update(cx, |theme| {
+        theme.font_size = px(text);
+        theme.mono_font_size = px(text - 2.);
+    });
+}
+
+/// Our logo, in the colours that can be seen now.
+pub fn logo(cx: &App) -> Img {
+    let is_dark = Theme::global(cx).is_dark();
+    let logo = if is_dark {
+        &LOGO_ON_DARK
+    } else {
+        &LOGO_ON_LIGHT
+    };
+    img(Arc::clone(logo))
+}

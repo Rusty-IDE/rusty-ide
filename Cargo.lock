@@ -6736,6 +6736,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
+name = "rusty-app"
+version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "dirs 6.0.0",
+ "jiff 1.1.1",
+ "rusty-core",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "rusty-code-analysis"
 version = "0.1.0"
 source = "git+https://github.com/Rusty-IDE/rusty-core#3399569876e600ae96ddb234db424c671b2355d3"
@@ -6816,17 +6831,22 @@ name = "rusty-ide"
 version = "0.2.0"
 dependencies = [
  "anyhow",
- "apple-native-keyring-store",
  "async-trait",
- "dirs 6.0.0",
  "gpui-kit",
- "keyring-core",
- "rusty-core",
- "serde",
- "serde_json",
+ "rusty-app",
+ "rusty-platform",
  "tempfile",
  "tokio",
- "uuid",
+]
+
+[[package]]
+name = "rusty-platform"
+version = "0.2.0"
+dependencies = [
+ "apple-native-keyring-store",
+ "dirs 6.0.0",
+ "keyring-core",
+ "rusty-app",
 ]
 
 [[package]]

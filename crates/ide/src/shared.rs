@@ -1,0 +1,74 @@
+//! What several parts of the window need.
+
+use std::sync::Arc;
+
+use gpui_kit::{component::ActiveTheme as _, *};
+use rusty_app::{settings::Settings, RustyApp};
+use tokio::sync::watch;
+
+/// The app, and what every part of the window can show of it. Cheap to share.
+#[derive(Clone)]
+pub struct Shared {
+    pub app: Arc<RustyApp>,
+    /// What the user chose. Change it with [`Shared::change_settings`].
+    pub settings: Entity<Settings>,
+    /// What went wrong and the user has not put away yet.
+    pub problems: Entity<Vec<String>>,
+}
+
+impl Shared {
+    pub fn new(app: RustyApp, cx: &mut App) -> Self {
+        Self {
+            settings: follow(app.settings.changes(), cx),
+            problems: cx.new(|_| app.problems.clone()),
+            app: Arc::new(app),
+        }
+    }
+
+    /// Changes an option. Everything that shows it follows.
+    pub fn change_settings(&self, edit: impl FnOnce(&mut Settings), cx: &mut App) {
+        if let Err(why) = self.app.settings.change(Box::new(edit)) {
+            self.tell(why, cx);
+        }
+    }
+
+    /// Shows the user that something went wrong.
+    pub fn tell(&self, problem: String, cx: &mut App) {
+        self.problems.update(cx, |problems, cx| {
+            problems.push(problem);
+            cx.notify();
+        });
+    }
+}
+
+/// Something of the app that the window can observe. It is always what the app says.
+pub fn follow<T: Clone + 'static>(mut changes: watch::Receiver<T>, cx: &mut App) -> Entity<T> {
+    let now = changes.borrow_and_update().clone();
+    cx.new(|cx| {
+        let follows = cx.spawn(async move |shown: WeakEntity<T>, cx| {
+            while changes.changed().await.is_ok() {
+                let now = changes.borrow_and_update().clone();
+                let updated = shown.update(cx, |shown, cx| {
+                    *shown = now;
+                    cx.notify();
+                });
+                if updated.is_err() {
+                    return;
+                }
+            }
+        });
+        follows.detach();
+        now
+    })
+}
+
+/// A small heading above a list, like in the first Rusty.
+pub fn heading(text: impl Into<SharedString>, cx: &App) -> Div {
+    let text: SharedString = text.into();
+    div()
+        .font_family(cx.theme().mono_font_family.clone())
+        .text_xs()
+        .font_weight(FontWeight::BOLD)
+        .text_color(cx.theme().muted_foreground)
+        .child(text.to_uppercase())
+}
