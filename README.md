@@ -21,7 +21,8 @@ cargo run -- path/to/a/project
 
 The first build takes a few minutes. Then pick a model above the chat: from Codex or GitHub Copilot, where you
 sign in in the browser, or from OpenRouter, OpenAI, Anthropic, Mistral or OpenCode with an API key. The tab "Integrations" shows
-all of them, how much of a subscription is used, and connects servers of your own, such as Ollama.
+all of them, how much of a subscription is used, and adds any other provider: a server such as Ollama, one of your
+company, or a service such as Groq or DeepSeek. You enter its address and its API key there.
 
 Above the chat you also pick what counts for your next message:
 

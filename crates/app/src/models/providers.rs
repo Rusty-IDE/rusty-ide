@@ -99,7 +99,7 @@ const BUILT_IN: [BuiltIn; 8] = [
 ];
 
 const OWN_SERVER_GUIDE: &str =
-    "A server that you described yourself. Many do not tell how much their models can read. \
+    "A provider that you added yourself. Many do not tell how much their models can read. \
      Write that down as the context window, or Rusty takes a careful guess.";
 
 /// Every provider: those Rusty knows, and then the servers of the user.
@@ -128,11 +128,7 @@ impl Provider {
 
     /// The name of its key or sign-in, never the secret.
     pub(crate) fn credential(&self) -> CredentialName {
-        CredentialName(match self.name.as_str() {
-            "codex" => CODEX.into(),
-            "copilot" => COPILOT.into(),
-            name => format!("provider: {name}"),
-        })
+        credential(&self.name)
     }
 
     /// Picks how it knows the user. The core signs in to Copilot.
@@ -160,6 +156,15 @@ impl Provider {
             _ => Arc::new(KeyAccount { keys, credential }),
         }
     }
+}
+
+/// The name of the key or sign-in of the provider with this name.
+pub fn credential(provider: &str) -> CredentialName {
+    CredentialName(match provider {
+        "codex" => CODEX.into(),
+        "copilot" => COPILOT.into(),
+        name => format!("provider: {name}"),
+    })
 }
 
 /// GitHub Copilot, for the GitHub of a company or for everyone's when there is none.

@@ -3,7 +3,7 @@
 //! - `view.rs` draws the page: the default model, the list, and the integration the user looks at.
 //! - `connection.rs` is one integration: `account/` for signing in, and `models.rs` for its models. `picker.rs` shows the
 //!   same in a dialog, which a chat and the settings open, too.
-//! - `usage.rs` shows how much of a subscription is used, and `server.rs` is the form for a server of the user.
+//! - `usage.rs` shows how much of a subscription is used, and `server/` is the form for a provider that the user adds.
 
 mod account;
 mod connection;
@@ -107,8 +107,8 @@ impl IntegrationsPage {
         cx: &mut Context<Self>,
     ) {
         let title = match known {
-            None => "Connect a server",
-            Some(_) => "Change the server",
+            None => "Add a provider",
+            Some(_) => "Change the provider",
         };
         let form = cx.new(|cx| ServerForm::new(self.shared.clone(), known, window, cx));
         let saved = cx.subscribe_in(&form, window, |page, _, saved: &ServerSaved, window, cx| {
@@ -120,7 +120,7 @@ impl IntegrationsPage {
         // It lives as long as the form.
         saved.detach();
         window.open_dialog(cx, move |dialog, _, _| {
-            dialog.title(title).w(px(440.)).child(form.clone())
+            dialog.title(title).w(px(480.)).child(form.clone())
         });
     }
 
@@ -140,11 +140,19 @@ impl IntegrationsPage {
         });
     }
 
-    /// Its key goes first, so none is left without a server.
+    /// Its secrets go first, so none is left without a provider.
     fn remove(&self, provider: Provider, cx: &mut Context<Self>) {
         let (shared, accounts) = (self.shared.clone(), self.shared.app.accounts.clone());
+        let models = shared.app.models.clone();
         cx.spawn(async move |_, cx| {
-            let signed_out = accounts.sign_out(&provider).await;
+            let forgotten = match &provider.server {
+                Some(server) => models.keep_secrets(server, server.nothing_left()).await,
+                None => Ok(()),
+            };
+            let signed_out = match forgotten {
+                Ok(()) => accounts.sign_out(&provider).await,
+                failed => failed,
+            };
             cx.update(|cx| match signed_out {
                 Ok(()) => {
                     shared.change_settings(|settings| settings.remove_server(&provider.name), cx);

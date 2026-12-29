@@ -5,6 +5,7 @@ mod codex_program;
 mod conversation;
 mod drawer;
 mod files;
+mod own_servers;
 mod projects;
 mod provider;
 mod runs;

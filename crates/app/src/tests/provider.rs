@@ -86,7 +86,8 @@ impl Transport for MadeUp {
         auth: &AuthHeaders,
         scope: &RunScope,
     ) -> Result<Box<dyn WireFrames>, WireFailure> {
-        let signed = auth.headers.iter().map(|(_, key)| key.reveal().to_owned());
+        let headers = auth.headers.iter();
+        let signed = headers.map(|(name, key)| format!("{name}: {}", key.reveal()));
         self.signed.lock().unwrap().extend(signed);
         self.bodies.lock().unwrap().extend(request.body);
         let turn = self.turns.lock().unwrap().pop_front();

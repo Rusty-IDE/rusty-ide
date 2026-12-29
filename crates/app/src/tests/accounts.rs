@@ -3,10 +3,8 @@ use std::time::Duration;
 use rusty_core::protocol::{Credentials as _, Secret};
 
 use crate::{
-    models::{Models as _, OwnServer, Provider, Step, Way, Who},
+    models::{Models as _, Provider, Step, Way, Who},
     processes::{Shown, State},
-    saved::Saved as _,
-    settings::{ChosenModel, Settings},
     state::AppState,
 };
 
@@ -17,7 +15,10 @@ async fn the_key_signs_requests_and_is_saved_nowhere_else() {
     let mut bench = bench(vec![Turn::Say("hello")]).await;
     bench.say("hi");
     bench.ends().await;
-    assert_eq!(*bench.provider.signed.lock().unwrap(), ["Bearer a-key"]);
+    assert_eq!(
+        *bench.provider.signed.lock().unwrap(),
+        ["authorization: Bearer a-key"]
+    );
     let mut chats = Vec::new();
     for file in ["chats.db", "chats.db-wal"] {
         let file = bench.folder.path().join(".rusty/chats").join(file);
@@ -189,64 +190,4 @@ async fn codex_signs_in_with_its_program_after_the_user_agreed_to_download_it() 
     assert_eq!(bench.accounts.check(&codex).await, Ok(Who::Somebody));
     let given = std::fs::read_to_string(home.join("auth.json")).unwrap();
     assert_eq!(given.trim(), "-c cli_auth_credentials_store=\"file\" login");
-}
-
-impl Bench {
-    /// Adds or changes a server of the user, and tells its name.
-    fn put(&self, server: &OwnServer) -> String {
-        let mut name = String::new();
-        let edit = |settings: &mut Settings| name = settings.put_server(server.clone());
-        self.settings.change(Box::new(edit)).unwrap();
-        name
-    }
-}
-
-#[tokio::test]
-async fn a_server_of_the_user_answers_as_it_is_described_last() {
-    let mut bench = bench(vec![Turn::Say("hello"), Turn::Say("again")]).await;
-    let mut server = OwnServer {
-        label: "At home".into(),
-        address: "http://localhost:1/v1".into(),
-        model: "hidden".into(),
-        ..OwnServer::default()
-    };
-    server.name = bench.put(&server);
-    let provider = bench.models.provider(&server.name).unwrap();
-    assert!(matches!(bench.accounts.of(&provider).way(), Way::Open));
-    let list = bench.models.list(&provider).await.unwrap();
-    let names: Vec<_> = list.models.iter().map(|model| &model.name[..]).collect();
-    assert_eq!(names, ["hidden", "large", "small"]);
-    bench.say_to(provider);
-    bench.ends().await;
-
-    server.needs_key = true;
-    bench.put(&server);
-    let provider = bench.models.provider(&server.name).unwrap();
-    let saved = bench.accounts.save_key(&provider, "at-home".into());
-    saved.await.unwrap();
-    bench.say_to(provider);
-    bench.ends().await;
-    assert_eq!(*bench.provider.signed.lock().unwrap(), ["Bearer at-home"]);
-}
-
-#[test]
-fn a_removed_server_takes_the_chosen_model_with_it() {
-    let mut settings = Settings::default();
-    let server = OwnServer::default();
-    assert!(server.check().is_err());
-    let (one, two) = (
-        settings.put_server(server.clone()),
-        settings.put_server(server),
-    );
-    assert_ne!(one, two);
-    settings.model = Some(ChosenModel {
-        provider: one.clone(),
-        name: "large".into(),
-        label: "Large".into(),
-        ..ChosenModel::default()
-    });
-    settings.remove_server(&two);
-    assert!(settings.model.is_some());
-    settings.remove_server(&one);
-    assert_eq!(settings, Settings::default());
 }

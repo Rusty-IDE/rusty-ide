@@ -2,14 +2,14 @@
 
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    Arc,
+    Arc, Mutex,
 };
 
 use async_trait::async_trait;
 use rusty_app::{
     models::{
-        Account, Effort, InBrowser, Limit, Models, OfferedModel, OfferedModels, Provider, Step,
-        Usage, Way, Who,
+        Account, Effort, InBrowser, Limit, Models, OfferedModel, OfferedModels, OwnServer,
+        Provider, ServerSecrets, Step, Usage, Way, Who,
     },
     processes::SignsOfLife,
     programs::Program,
@@ -36,6 +36,8 @@ pub struct OneProvider {
     is_downloaded: Arc<AtomicBool>,
     /// The user entered the code.
     pub entered: Arc<Notify>,
+    /// What the user entered for the providers they added, by the name of each.
+    pub kept: Arc<Mutex<Vec<(String, ServerSecrets)>>>,
     /// They have the servers of the user.
     settings: Option<Arc<JsonFile<Settings>>>,
 }
@@ -128,6 +130,12 @@ impl Models for OneProvider {
             }],
             suggested: Some("small".into()),
         })
+    }
+
+    async fn keep_secrets(&self, server: &OwnServer, secrets: ServerSecrets) -> Result<(), String> {
+        let name = server.name.clone();
+        self.kept.lock().unwrap().push((name, secrets));
+        Ok(())
     }
 
     async fn usage(&self, _: &Provider) -> Result<Option<Usage>, String> {

@@ -59,7 +59,7 @@ impl IntegrationsPage {
             .ghost()
             .xsmall()
             .icon(IconName::Plus)
-            .label("Connect a server…")
+            .label("Add a provider…")
             .on_click(cx.listener(|page, _, window, cx| page.describe_server(None, window, cx)));
         v_flex()
             .w_2_5()
@@ -163,7 +163,7 @@ impl IntegrationsPage {
             )
     }
 
-    /// What can be done with a server of the user.
+    /// What can be done with a provider that the user added.
     fn draw_own(server: OwnServer, cx: &mut Context<Self>) -> Div {
         let change = cx.listener(move |page, _, window, cx| {
             page.describe_server(Some(server.clone()), window, cx);

@@ -197,10 +197,12 @@ A file that cannot be used is shown with the reason. One page, `tabs/library`, s
 
 ## Integrations
 
-`models/providers.rs` has the providers that Rusty knows, and what the user should know about each. A server of the user is one
-more `Provider`, described by an `OwnServer` in the settings. Its name never changes, because its key and its chats belong to it.
-The core of an open project does not know a server that is described later, so `ConnectedCore` connects it when a message goes
-to it.
+`models/providers.rs` has the providers that Rusty knows, and what the user should know about each. The user can add
+more: a server at home, one of a company, or any service that speaks like OpenAI or Anthropic. Each is one more `Provider`,
+described by an `OwnServer` in the settings. `server_kinds.rs` only fills in the form with what is usual for some. Its name never
+changes, because its key and its chats belong to it. The key and the values of extra headers are in the key store. The settings
+have only the names of the headers. The core of an open project does not know a provider that is added later, so `ConnectedCore`
+connects it when a message goes to it.
 
 `tabs/integrations` shows all of them. Signing in and picking a model are the same parts in the page and in the dialog of a chat.
 
@@ -366,7 +368,6 @@ What has to be done, as far as we know today:
 - A model that was picked before Rusty knew efforts, or whose provider offers others now, has to be picked again to choose them.
 - The efforts of a server of the user are not known, so none can be picked.
 - OpenRouter lists its models to everyone, so a wrong key is only noticed with the first message.
-- A server that needs headers of its own, besides a key, cannot be described yet.
 - The address of a company's GitHub is read at the start, so changing it needs a restart.
 - The interfaces return errors as text for the user. That is enough while nothing has to react to a certain error.
 - When the app quits, a run that works breaks off. The core closes it the next time the project is opened.

@@ -1,6 +1,6 @@
 //! Where models come from: the providers, and how each of them knows the user.
 //!
-//! `providers.rs` has the list of providers, `own_server.rs` those the user describes, `usage.rs` how much of a subscription
+//! `providers.rs` has the list of providers, `own_server.rs` those the user adds (`server_kinds.rs` helps with it), `usage.rs` how much of a subscription
 //! is used, `keys.rs` keeps the keys and sign-ins, and `accounts/` says how each provider
 //! knows the user.
 //!
@@ -11,6 +11,7 @@ mod accounts;
 mod keys;
 mod own_server;
 mod providers;
+mod server_kinds;
 mod usage;
 
 use std::{path::Path, sync::Arc};
@@ -30,8 +31,9 @@ pub use rusty_core::protocol::Effort;
 
 pub use self::{
     accounts::{Account, Accounts, InBrowser, Step, TakesKey, Way, Who},
-    own_server::{OwnServer, ServerKind, Speaks, SERVER_KINDS},
+    own_server::{KeyWish, OwnServer, ServerSecrets, Speaks},
     providers::Provider,
+    server_kinds::{ServerKind, SERVER_KINDS},
     usage::{Limit, Usage},
 };
 pub(crate) use self::{
@@ -54,6 +56,9 @@ pub trait Models: Send + Sync {
 
     /// Asks how much of the subscription is used. `None` when the provider does not tell.
     async fn usage(&self, provider: &Provider) -> Result<Option<Usage>, String>;
+
+    /// Keeps what the user entered for a server of theirs.
+    async fn keep_secrets(&self, server: &OwnServer, secrets: ServerSecrets) -> Result<(), String>;
 
     /// The provider with this name. An older or newer version of the app may have saved one that this one does not know.
     fn provider(&self, name: &str) -> Result<Provider, String> {
@@ -187,6 +192,12 @@ impl Models for ConnectedModels {
             }
             _ => listed,
         }
+    }
+
+    async fn keep_secrets(&self, server: &OwnServer, secrets: ServerSecrets) -> Result<(), String> {
+        let (keys, server) = (self.keys.clone(), server.clone());
+        let kept = async move { keys.keep(&server, secrets).await };
+        self.threads.run(kept).await
     }
 
     async fn usage(&self, provider: &Provider) -> Result<Option<Usage>, String> {
