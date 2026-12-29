@@ -1,58 +1,146 @@
-//! Draws the Git repositories, by the folder they are in.
+//! Draws the Git repository picker.
+
+use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
 use gpui_kit::{
-    component::{h_flex, tooltip::Tooltip, v_flex, ActiveTheme as _, Icon, IconName, Sizable as _},
-    prelude::FluentBuilder as _,
+    component::{
+        h_flex,
+        searchable_list::{SearchableListDelegate, SearchableListItem},
+        select::Select,
+        v_flex, ActiveTheme as _, Icon, IconName, IndexPath, Sizable as _,
+    },
     TestSupportExt as _, *,
 };
-use rusty_app::git::{grouped, Kind, Repository, Standing};
+use rusty_app::git::{Kind, Repository, Standing};
 
-use crate::{
-    shared::{folder_heading, name_of},
-    theme,
-};
+use crate::{shared::name_of, theme};
 
 use super::Repositories;
 
-impl Repositories {
-    fn draw_group(&self, name: String, all: &[Repository], cx: &App) -> impl IntoElement {
-        let heading =
-            (!name.is_empty()).then(|| folder_heading(name, cx).truncate().px_3().pt_3().pb_1());
-        let lines = all.iter().map(|one| self.draw_one(one, cx));
-        v_flex()
-            .children(heading)
-            .children(lines.collect::<Vec<_>>())
+/// Keeps the search query when fresh repository standings replace the choices.
+pub(super) struct RepositoryChoices {
+    items: Vec<RepositoryChoice>,
+    filter: ChoiceFilter,
+}
+
+#[derive(Clone)]
+pub(super) struct ChoiceFilter {
+    query: Rc<RefCell<String>>,
+    matched: Rc<RefCell<Vec<usize>>>,
+    paths: Vec<PathBuf>,
+}
+
+impl ChoiceFilter {
+    pub(super) fn restore(&self) {
+        let query = self.query.borrow().trim().to_lowercase();
+        *self.matched.borrow_mut() = self
+            .paths
+            .iter()
+            .enumerate()
+            .filter(|(_, path)| path.to_string_lossy().to_lowercase().contains(&query))
+            .map(|(index, _)| index)
+            .collect();
+    }
+}
+
+impl RepositoryChoices {
+    pub(super) fn new(items: Vec<RepositoryChoice>, query: Rc<RefCell<String>>) -> Self {
+        let filter = ChoiceFilter {
+            query,
+            matched: Rc::new(RefCell::new((0..items.len()).collect())),
+            paths: items.iter().map(|item| item.0.folder.clone()).collect(),
+        };
+        Self { items, filter }
     }
 
-    fn draw_one(&self, repository: &Repository, cx: &App) -> impl IntoElement {
-        let folder = repository.folder.clone();
-        let is_selected = self.shared.state.read(cx).repository.as_ref() == Some(&folder);
-        let (name, state) = (name_of(&folder), self.shared.app.state.clone());
-        let id = SharedString::from(folder.display().to_string());
-        let path = id.clone();
-        let select = move |_: &ClickEvent, _: &mut Window, _: &mut App| {
-            state.change(|state| state.repository = Some(folder.clone()));
-        };
-        let theme = cx.theme();
-        let hover = theme.accent;
+    pub(super) fn filter_handle(&self) -> ChoiceFilter {
+        self.filter.clone()
+    }
+}
+
+impl SearchableListDelegate for RepositoryChoices {
+    type Item = RepositoryChoice;
+
+    fn items_count(&self, section: usize) -> usize {
+        if section == 0 {
+            self.filter.matched.borrow().len()
+        } else {
+            0
+        }
+    }
+
+    fn item(&self, ix: IndexPath) -> Option<&Self::Item> {
+        if ix.section != 0 {
+            return None;
+        }
+        let index = *self.filter.matched.borrow().get(ix.row)?;
+        self.items.get(index)
+    }
+
+    fn position<V>(&self, value: &V) -> Option<IndexPath>
+    where
+        Self::Item: SearchableListItem<Value = V>,
+        V: PartialEq,
+    {
+        self.filter
+            .matched
+            .borrow()
+            .iter()
+            .position(|&index| self.items[index].value() == value)
+            .map(IndexPath::new)
+    }
+
+    fn perform_search(&mut self, query: &str, _: &mut Window, _: &mut App) -> Task<()> {
+        *self.filter.query.borrow_mut() = query.to_owned();
+        self.filter.restore();
+        Task::ready(())
+    }
+}
+
+/// A repository choice is identified by its full path, even when names coincide.
+#[derive(Clone)]
+pub(super) struct RepositoryChoice(pub Repository);
+
+impl SearchableListItem for RepositoryChoice {
+    type Value = std::path::PathBuf;
+
+    fn title(&self) -> SharedString {
+        described(&name_of(&self.0.folder), &self.0).into()
+    }
+
+    fn display_title(&self) -> Option<AnyElement> {
+        Some(
+            div()
+                .truncate()
+                .child(name_of(&self.0.folder))
+                .into_any_element(),
+        )
+    }
+
+    fn value(&self) -> &Self::Value {
+        &self.0.folder
+    }
+
+    fn matches(&self, query: &str) -> bool {
+        self.0
+            .folder
+            .to_string_lossy()
+            .to_lowercase()
+            .contains(&query.trim().to_lowercase())
+    }
+
+    fn render(&self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let repository = &self.0;
         v_flex()
-            .id(id)
-            .test_support()
-            .role(Role::Button)
-            .aria_label(described(&name, repository))
-            .aria_selected(is_selected)
-            .tab_index(0)
-            .tooltip(move |window, cx| Tooltip::new(path.clone()).build(window, cx))
-            .mx_1()
-            .px_2()
-            .py_1()
-            .text_sm()
-            .rounded(theme.radius)
-            .cursor_pointer()
-            .hover(|line| line.bg(hover))
-            .when(is_selected, |line| line.bg(theme.sidebar_accent))
-            .on_click(select)
-            .child(draw_name(name, repository, cx))
+            .min_w_0()
+            .child(draw_name(name_of(&repository.folder), repository, cx))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .truncate()
+                    .child(repository.folder.display().to_string()),
+            )
             .children(repository.standing.as_ref().map(|how| draw_how(how, cx)))
     }
 }
@@ -133,16 +221,21 @@ fn described(name: &str, repository: &Repository) -> String {
 
 impl Render for Repositories {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let groups = grouped(self.found.read(cx), self.project.folder()).into_iter();
-        let groups = groups.map(|(name, all)| self.draw_group(name, &all, cx));
-        let all = v_flex()
-            .id("repositories")
-            .flex_none()
-            // The rest is for the selected one.
-            .max_h(relative(0.45))
+        let all = div()
+            .id("repository-picker")
+            .test_support()
+            .px_2()
             .pb_2()
-            .overflow_y_scroll()
-            .children(groups.collect::<Vec<_>>());
+            .child(
+                Select::new(&self.picker)
+                    .variable_item_height(true)
+                    .menu_max_h(rems(20.))
+                    .accessibility_label("Git repository")
+                    .accessibility_id("repository-picker")
+                    .placeholder("No repositories")
+                    .search_placeholder("Find a repository")
+                    .empty(|_, _| div().p_2().child("No matching repositories")),
+            );
         let work = self.selected(cx).map(|work| {
             div()
                 .flex_1()
@@ -152,5 +245,28 @@ impl Render for Repositories {
                 .child(work.clone())
         });
         v_flex().size_full().pt_2().child(all).children(work)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ChoiceFilter, Rc, RefCell};
+
+    #[test]
+    fn filtering_is_case_insensitive_and_survives_replacement() {
+        let query = Rc::new(RefCell::new("TOOLS/API".to_owned()));
+        let filter = ChoiceFilter {
+            query,
+            matched: Rc::new(RefCell::new(Vec::new())),
+            paths: vec!["/project/apps/api".into(), "/project/tools/api".into()],
+        };
+        filter.restore();
+        assert_eq!(*filter.matched.borrow(), [1]);
+        *filter.query.borrow_mut() = "missing".into();
+        filter.restore();
+        assert!(filter.matched.borrow().is_empty());
+        filter.query.borrow_mut().clear();
+        filter.restore();
+        assert_eq!(*filter.matched.borrow(), [0, 1]);
     }
 }

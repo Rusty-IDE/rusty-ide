@@ -25,7 +25,11 @@ pub struct Standing {
     pub changed: usize,
     /// How many files Git could not merge.
     pub conflicts: usize,
-    /// Commits that the other side does not have.
+    /// The branch tracked by the current branch, when one is configured.
+    pub upstream: Option<String>,
+    /// Whether Git reported valid ahead and behind counts for the upstream.
+    pub ahead_behind_known: bool,
+    /// Commits that the upstream does not have, when the counts are known.
     pub to_push: usize,
     /// Commits that only the other side has, as far as the last fetch told.
     pub to_pull: usize,
@@ -152,10 +156,18 @@ fn read_head<'a>(line: &'a str, commit: &mut &'a str, standing: &mut Standing) {
             standing.head = Head::Commit(short.into());
         }
         Some(("branch.head", name)) => standing.head = Head::Branch(name.into()),
+        Some(("branch.upstream", name)) => standing.upstream = Some(name.into()),
         Some(("branch.ab", numbers)) => {
-            let mut numbers = numbers.split(' ').map(number);
-            standing.to_push = numbers.next().unwrap_or_default();
-            standing.to_pull = numbers.next().unwrap_or_default();
+            let mut numbers = numbers.split_whitespace();
+            let ahead = numbers.next().and_then(|n| n.strip_prefix('+'));
+            let behind = numbers.next().and_then(|n| n.strip_prefix('-'));
+            if let (Some(ahead), Some(behind), None) = (ahead, behind, numbers.next()) {
+                if let (Ok(ahead), Ok(behind)) = (ahead.parse(), behind.parse()) {
+                    standing.to_push = ahead;
+                    standing.to_pull = behind;
+                    standing.ahead_behind_known = true;
+                }
+            }
         }
         _ => {}
     }
@@ -190,11 +202,4 @@ fn listed(list: List, path: &str, change: Change) -> ListedFile {
         before: None,
         change,
     }
-}
-
-/// Without its sign.
-fn number(text: &str) -> usize {
-    text.trim_start_matches(['+', '-'])
-        .parse()
-        .unwrap_or_default()
 }

@@ -198,6 +198,8 @@ async fn git_tells_what_is_to_push_and_to_pull_and_what_does_not_fit() {
     let program = GitProgram::new(None, Threads::current());
     let standing = program.look(&here).await.unwrap();
     assert_eq!((standing.to_push, standing.to_pull), (1, 1));
+    assert_eq!(standing.upstream.as_deref(), Some("origin/main"));
+    assert!(standing.ahead_behind_known);
     git(&here, "merge -q origin/main");
     let standing = program.look(&here).await.unwrap();
     assert_eq!((standing.conflicts, standing.changed), (1, 0));
@@ -241,6 +243,23 @@ async fn downloads_and_hidden_folders_are_left_out_and_the_pick_of_the_user_stay
     find.run(SignsOfLife::default()).await.unwrap();
     assert_eq!(names(&project.repositories().now(), &path), ["one", "two"]);
     assert_eq!(state.now().repository, Some(path.join("two")));
+}
+
+#[test]
+fn upstream_and_ahead_counts_are_only_known_when_git_reports_them() {
+    let in_sync = status::read(b"# branch.upstream upstream/main\0# branch.ab +0 -0\0");
+    assert_eq!(in_sync.upstream.as_deref(), Some("upstream/main"));
+    assert!(in_sync.ahead_behind_known);
+    assert_eq!((in_sync.to_push, in_sync.to_pull), (0, 0));
+
+    for answer in [
+        b"# branch.head main\0".as_slice(),
+        b"# branch.upstream origin/main\0".as_slice(),
+        b"# branch.upstream origin/main\0# branch.ab +bad -0\0".as_slice(),
+        b"# branch.upstream origin/main\0# branch.ab +2 +1\0".as_slice(),
+    ] {
+        assert!(!status::read(answer).ahead_behind_known);
+    }
 }
 
 #[test]

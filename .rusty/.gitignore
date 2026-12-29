@@ -1,0 +1,8 @@
+# Git keeps only what a team shares. Everything else stays on this computer.
+/*
+!/.gitignore
+!/skills/
+!/ways-of-working.md
+!/workflows/
+!/guidelines/
+!/specs/

@@ -20,6 +20,9 @@ pub struct MadeUpGit {
     pub orders: Mutex<Vec<Order>>,
     /// Then `a.txt` has a conflict, and nothing else is changed.
     pub merges: AtomicBool,
+    pub push_succeeds: AtomicBool,
+    pub push_problem: Mutex<Option<String>>,
+    pub upstream: Mutex<Option<(String, usize)>>,
 }
 
 #[async_trait]
@@ -34,7 +37,11 @@ impl Git for MadeUpGit {
                 ..Standing::default()
             });
         }
+        let upstream = self.upstream.lock().unwrap().clone();
         Ok(Standing {
+            upstream: upstream.as_ref().map(|(name, _)| name.clone()),
+            ahead_behind_known: upstream.is_some(),
+            to_push: upstream.map_or(0, |(_, count)| count),
             head: Head::Branch("main".into()),
             files: vec![changed(), new()].into(),
             changed: 2,
@@ -99,7 +106,12 @@ impl Git for MadeUpGit {
 
     async fn run(&self, _: &Path, order: Order) -> Result<(), String> {
         let answer = match &order {
-            Order::Push => Err("The other side is gone.".into()),
+            Order::Push if !self.push_succeeds.load(Ordering::Relaxed) => Err(self
+                .push_problem
+                .lock()
+                .unwrap()
+                .clone()
+                .unwrap_or_else(|| "The other side is gone.".into())),
             _ => Ok(()),
         };
         self.orders.lock().unwrap().push(order);

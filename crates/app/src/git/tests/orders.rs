@@ -232,7 +232,13 @@ async fn commits_go_to_the_other_side_and_come_from_there() {
     let (_keeps, [here, there]) = copies();
     let program = GitProgram::new(None, Threads::current());
     commit(&here, "here.txt", "");
+    let before = program.look(&here).await.unwrap();
+    assert!(before.ahead_behind_known);
+    assert_eq!(before.to_push, 1);
     program.run(&here, Order::Push).await.unwrap();
+    let after = program.look(&here).await.unwrap();
+    assert!(after.ahead_behind_known);
+    assert_eq!(after.to_push, 0);
     commit(&there, "there.txt", "");
     fs::write(there.join("a.txt"), "not committed\n").unwrap();
     program.run(&there, Order::Fetch).await.unwrap();

@@ -129,7 +129,8 @@ fn closing_a_chat_that_works_asks_first(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_title_bar_shows_the_repository_picked_in_the_panel(cx: &mut TestAppContext) {
     let bench = bench();
-    let second = bench.folder.path().join("two").display().to_string();
+    let second = bench.folder.path().join("two");
+    let state = bench.app.state.clone();
     let window = open(bench.app, cx);
     let shown = |cx: &mut TestAppContext| {
         let label = window.update(cx, |_, window, _| {
@@ -139,8 +140,30 @@ fn the_title_bar_shows_the_repository_picked_in_the_panel(cx: &mut TestAppContex
     };
     assert_eq!(shown(cx).as_deref(), Some("one · main"));
     click("Git", window, cx);
-    click(SharedString::from(second), window, cx);
+    click("repository-picker", window, cx);
+    cx.simulate_input(window, "TWO");
+    settle(cx);
+    let confirm = window.update(cx, |_, window, cx| window.press("enter", cx));
+    confirm.unwrap();
+    settle(cx);
     assert_eq!(shown(cx).as_deref(), Some("two · main"));
+    assert_eq!(state.now().repository, Some(second));
+}
+
+#[gpui_kit::test]
+fn searching_repositories_without_a_match_does_not_change_the_selection(cx: &mut TestAppContext) {
+    let bench = bench();
+    let state = bench.app.state.clone();
+    let window = open(bench.app, cx);
+    let selected = state.now().repository;
+    click("Git", window, cx);
+    click("repository-picker", window, cx);
+    cx.simulate_input(window, "no-such-repository");
+    settle(cx);
+    let confirm = window.update(cx, |_, window, cx| window.press("enter", cx));
+    confirm.unwrap();
+    settle(cx);
+    assert_eq!(state.now().repository, selected);
 }
 
 #[gpui_kit::test]

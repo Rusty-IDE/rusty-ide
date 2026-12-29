@@ -5,7 +5,8 @@ use gpui_kit::{
         button::{Button, ButtonVariants as _},
         h_flex,
         input::Textarea,
-        v_flex, Disableable as _, IconName, Sizable as _,
+        tooltip::Tooltip,
+        v_flex, ActiveTheme as _, Disableable as _, IconName, Sizable as _,
     },
     TestSupportExt as _, *,
 };
@@ -99,6 +100,36 @@ impl Work {
             )
     }
 
+    /// How far this branch is ahead of its configured upstream.
+    fn draw_ahead(&self, cx: &App) -> impl IntoElement {
+        let text = match &self.standing {
+            None => "Checking upstream status…".to_owned(),
+            Some(standing) => match (&standing.upstream, standing.ahead_behind_known) {
+                (Some(upstream), true) => {
+                    let count = standing.to_push;
+                    let commits = if count == 1 { "commit" } else { "commits" };
+                    format!("{count} {commits} ahead of {upstream}")
+                }
+                (Some(upstream), false) => format!("Ahead count unavailable for {upstream}"),
+                (None, _) => "No upstream branch; ahead count unavailable".to_owned(),
+            },
+        };
+        div()
+            .id("git-ahead")
+            .test_support()
+            .aria_label(text.clone())
+            .tooltip(|window, cx| {
+                Tooltip::new("Compared with the local upstream reference. Fetch to update it; the push destination may differ.").build(window, cx)
+            })
+            .w_full()
+            .min_w_0()
+            .whitespace_normal()
+            .overflow_hidden()
+            .text_xs()
+            .text_color(cx.theme().muted_foreground)
+            .child(text)
+    }
+
     /// The buttons that need the network.
     fn draw_other_side(&self, cx: &mut Context<Self>) -> [Button; 3] {
         let (to_pull, to_push) = self
@@ -147,6 +178,7 @@ impl Render for Work {
                 Some(unfinished) => self.draw_unfinished(unfinished, cx).into_any_element(),
                 None => self.draw_commit(cx).into_any_element(),
             })
+            .child(self.draw_ahead(cx))
             .child(self.orders.clone());
         v_flex().size_full().child(top).child(self.draw_files(cx))
     }

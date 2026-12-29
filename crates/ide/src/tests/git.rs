@@ -2,7 +2,7 @@
 
 use std::sync::atomic::Ordering;
 
-use gpui_kit::{test::TestWindowExt as _, AnyWindowHandle, TestAppContext};
+use gpui_kit::{px, size, test::TestWindowExt as _, AnyWindowHandle, TestAppContext};
 use rusty_app::{
     chats::ChatId,
     git::{Order, Solution, Undone},
@@ -66,6 +66,101 @@ fn a_file_opens_in_a_tab_and_a_problem_is_shown(cx: &mut TestAppContext) {
     assert!(is_there("put-away-problem", window, cx));
     click("put-away-problem", window, cx);
     assert!(!is_there("put-away-problem", window, cx));
+}
+
+#[gpui_kit::test]
+fn push_shows_the_upstream_count_and_a_dismissible_success(cx: &mut TestAppContext) {
+    let bench = bench();
+    *bench.git.upstream.lock().unwrap() = Some(("origin/main".into(), 2));
+    bench.git.push_succeeds.store(true, Ordering::Relaxed);
+    let git = bench.git.clone();
+    let window = open(bench.app, cx);
+    click("Git", window, cx);
+    let label = |id: &'static str, cx: &mut TestAppContext| {
+        window
+            .update(cx, |_, window, _| {
+                window.find(id).label().map(str::to_owned)
+            })
+            .unwrap()
+    };
+    assert_eq!(
+        label("git-ahead", cx).as_deref(),
+        Some("2 commits ahead of origin/main")
+    );
+    click("push", window, cx);
+    assert_eq!(*git.orders.lock().unwrap(), [Order::Push]);
+    assert_eq!(
+        label("git-news-message", cx).as_deref(),
+        Some("Push completed successfully.")
+    );
+    click("put-away-success", window, cx);
+    assert!(!is_there("git-news-message", window, cx));
+}
+
+#[gpui_kit::test]
+fn an_up_to_date_branch_shows_zero_against_its_actual_upstream(cx: &mut TestAppContext) {
+    let bench = bench();
+    *bench.git.upstream.lock().unwrap() = Some(("other/main".into(), 0));
+    let window = open(bench.app, cx);
+    click("Git", window, cx);
+    let label = window
+        .update(cx, |_, window, _| {
+            window.find("git-ahead").label().map(str::to_owned)
+        })
+        .unwrap();
+    assert_eq!(label.as_deref(), Some("0 commits ahead of other/main"));
+}
+
+#[gpui_kit::test]
+fn push_failure_is_not_reported_as_success_and_upstream_can_be_unknown(cx: &mut TestAppContext) {
+    let window = open(bench().app, cx);
+    click("Git", window, cx);
+    let label = |id: &'static str, cx: &mut TestAppContext| {
+        window
+            .update(cx, |_, window, _| {
+                window.find(id).label().map(str::to_owned)
+            })
+            .unwrap()
+    };
+    assert_eq!(
+        label("git-ahead", cx).as_deref(),
+        Some("No upstream branch; ahead count unavailable")
+    );
+    click("push", window, cx);
+    assert_eq!(
+        label("git-news-message", cx).as_deref(),
+        Some("The other side is gone.")
+    );
+    assert!(!is_there("put-away-success", window, cx));
+    click("put-away-problem", window, cx);
+    assert!(!is_there("git-news-message", window, cx));
+}
+
+#[gpui_kit::test]
+fn long_push_errors_stay_within_the_feedback_area(cx: &mut TestAppContext) {
+    let bench = bench();
+    let error = format!(
+        "Push rejected: {}\n{}",
+        "long diagnostic ".repeat(30),
+        "x".repeat(500)
+    );
+    *bench.git.push_problem.lock().unwrap() = Some(error.clone());
+    let window = open(bench.app, cx);
+    cx.simulate_window_resize(window, size(px(600.), px(700.)));
+    settle(cx);
+    click("Git", window, cx);
+    click("push", window, cx);
+    let (parent, message, label) = window
+        .update(cx, |_, window, _| {
+            let parent = window.find("git-news").bounds();
+            let message = window.find("git-news-message");
+            (parent, message.bounds(), message.label().map(str::to_owned))
+        })
+        .unwrap();
+    assert_eq!(label.as_deref(), Some(error.as_str()));
+    assert!(message.size.width <= parent.size.width);
+    assert!(message.origin.x >= parent.origin.x);
+    assert!(message.origin.x + message.size.width <= parent.origin.x + parent.size.width);
 }
 
 #[gpui_kit::test]

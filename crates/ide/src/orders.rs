@@ -9,7 +9,7 @@ use gpui_kit::{
         button::{Button, ButtonVariants as _},
         h_flex, ActiveTheme as _, IconName, Sizable as _, WindowExt as _,
     },
-    *,
+    TestSupportExt as _, *,
 };
 use rusty_app::{
     git::{carry_out, Order},
@@ -27,6 +27,13 @@ pub struct Orders {
     works: Option<&'static str>,
     /// Why the last thing did not work.
     problem: Option<String>,
+    /// A successful push, until dismissed or another order starts.
+    success: Option<&'static str>,
+}
+
+enum MessageKind {
+    Problem,
+    Success,
 }
 
 /// This was done, without a problem.
@@ -49,6 +56,7 @@ impl Orders {
             shared,
             works: None,
             problem: None,
+            success: None,
         }
     }
 
@@ -63,6 +71,7 @@ impl Orders {
         }
         self.works = Some(what);
         self.problem = None;
+        self.success = None;
         let (project, repository) = (self.project.clone(), self.repository.clone());
         let documents = self.shared.app.documents.clone();
         cx.spawn(async move |orders, cx| {
@@ -70,7 +79,12 @@ impl Orders {
             orders.update(cx, |orders, cx| {
                 orders.works = None;
                 match done {
-                    Ok(()) => cx.emit(Done(order)),
+                    Ok(()) => {
+                        if matches!(order, Order::Push) {
+                            orders.success = Some("Push completed successfully.");
+                        }
+                        cx.emit(Done(order));
+                    }
                     Err(why) => orders.problem = Some(why),
                 }
                 cx.notify();
@@ -122,33 +136,59 @@ impl Orders {
                 })
         });
     }
-}
 
-impl Render for Orders {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let news = div().id("git-news").text_xs();
-        if let Some(what) = self.works {
-            return news.text_color(cx.theme().muted_foreground).child(what);
-        }
-        let Some(why) = self.problem.clone() else {
-            return news;
+    fn draw_message(message: String, kind: MessageKind, cx: &mut Context<Self>) -> Div {
+        let (id, color) = match kind {
+            MessageKind::Problem => ("put-away-problem", cx.theme().danger),
+            MessageKind::Success => ("put-away-success", cx.theme().success),
         };
-        let put_away = Button::new("put-away-problem")
+        let put_away = Button::new(id)
             .ghost()
             .xsmall()
             .icon(IconName::Close)
             .tooltip("Put away")
             .on_click(cx.listener(|orders, _, _, cx| {
                 orders.problem = None;
+                orders.success = None;
                 cx.notify();
             }));
-        let why = h_flex()
+        let text = div()
+            .id("git-news-message")
+            .test_support()
+            .aria_label(message.clone())
+            .flex_1()
+            .min_w_0()
+            .whitespace_normal()
+            .overflow_x_scroll()
+            .child(message);
+        let line = h_flex()
+            .w_full()
+            .min_w_0()
             .items_start()
-            .child(div().flex_1().min_w_0().child(why))
+            .child(text)
             .child(put_away);
+        div().text_color(color).child(line)
+    }
+}
+
+impl Render for Orders {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let news = div()
+            .id("git-news")
+            .test_support()
+            .w_full()
+            .min_w_0()
+            .text_xs();
+        if let Some(what) = self.works {
+            return news.text_color(cx.theme().muted_foreground).child(what);
+        }
+        let (message, kind) = match (&self.problem, self.success) {
+            (Some(why), _) => (why.clone(), MessageKind::Problem),
+            (None, Some(success)) => (success.to_owned(), MessageKind::Success),
+            (None, None) => return news,
+        };
         news.max_h(rems(10.))
             .overflow_y_scroll()
-            .text_color(cx.theme().danger)
-            .child(why)
+            .child(Self::draw_message(message, kind, cx))
     }
 }
