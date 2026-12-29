@@ -23,8 +23,20 @@ sha2.workspace = true
 similar.workspace = true
 tar.workspace = true
 jiff.workspace = true
+rusty-code-analysis.workspace = true
+rusty-code-health.workspace = true
 rusty-core.workspace = true
-serde.workspace = true
+rusty-git-analysis.workspace = true
+rusty-lang-api.workspace = true
+rusty-lang-csharp.workspace = true
+rusty-lang-go.workspace = true
+rusty-lang-java.workspace = true
+rusty-lang-native.workspace = true
+rusty-lang-php.workspace = true
+rusty-lang-python.workspace = true
+rusty-repo-model.workspace = true
+# An analysis shares its measurements with the one before.
+serde = { workspace = true, features = ["rc"] }
 serde_json.workspace = true
 tempfile.workspace = true
 tokio.workspace = true

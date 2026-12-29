@@ -30,10 +30,22 @@ keyring-core = "1"
 # The same version as in GPUI Kit.
 notify = "9"
 rusty-core = { git = "https://github.com/Rusty-IDE/rusty-core" }
+rusty-code-analysis = { git = "https://github.com/Rusty-IDE/rusty-core" }
+rusty-code-health = { git = "https://github.com/Rusty-IDE/rusty-core" }
+rusty-git-analysis = { git = "https://github.com/Rusty-IDE/rusty-core" }
+rusty-lang-api = { git = "https://github.com/Rusty-IDE/rusty-core" }
+rusty-lang-csharp = { git = "https://github.com/Rusty-IDE/rusty-core" }
+rusty-lang-go = { git = "https://github.com/Rusty-IDE/rusty-core" }
+rusty-lang-java = { git = "https://github.com/Rusty-IDE/rusty-core" }
+rusty-lang-native = { git = "https://github.com/Rusty-IDE/rusty-core" }
+rusty-lang-php = { git = "https://github.com/Rusty-IDE/rusty-core" }
+rusty-lang-python = { git = "https://github.com/Rusty-IDE/rusty-core" }
+rusty-repo-model = { git = "https://github.com/Rusty-IDE/rusty-core" }
 # The same version as in the core. It also trusts the certificates that a company added to the computer.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# A number that is read back is exactly the one that was written. The analysis compares itself with the one before.
+serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.10"
 # The same version as in GPUI Kit.
 similar = "2.7"

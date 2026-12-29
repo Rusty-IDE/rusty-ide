@@ -1,0 +1,83 @@
+//! Measures the files: how long and how complex each function is.
+
+use std::{
+    num::NonZero,
+    panic::resume_unwind,
+    path::Path,
+    sync::Arc,
+    thread::{self, ScopedJoinHandle},
+};
+
+use rusty_code_analysis::metrics::{language_of, measure_file, FileMetrics};
+use rusty_repo_model::{
+    repository_intelligence::{
+        content_hash, read_contained_file, RepositorySnapshot, RootRelativePath,
+    },
+    test_files::is_test_file,
+};
+use tokio_util::sync::CancellationToken;
+
+use super::Analysis;
+
+/// Longer files are not written by people.
+const LONGEST: u64 = 2 * 1024 * 1024;
+
+/// A file and its numbers.
+pub struct Measured {
+    pub place: RootRelativePath,
+    /// The same as text.
+    pub path: String,
+    /// Is different when the content is.
+    pub content: String,
+    pub is_test: bool,
+    /// `None` when it could not be read.
+    pub metrics: Option<Arc<FileMetrics>>,
+}
+
+/// Measures all files, by their path. What did not change since the analysis `before` is taken from there.
+pub fn measure(
+    snapshot: &RepositorySnapshot,
+    before: &Analysis,
+    stop: &CancellationToken,
+) -> Vec<Measured> {
+    let files = &snapshot.graph.source_files;
+    let root = Path::new(&snapshot.graph.id.0);
+    // The other half of the computer is for the user.
+    let workers = thread::available_parallelism().map_or(1, NonZero::get);
+    let workers = workers.div_ceil(2);
+    let mut measured = thread::scope(|scope| {
+        let work = |worker| {
+            let mine = files.iter().skip(worker).step_by(workers);
+            let mine = mine.take_while(|_| !stop.is_cancelled());
+            mine.map(|place| measure_one(root, place, before)).collect()
+        };
+        let started: Vec<ScopedJoinHandle<'_, Vec<_>>> = (0..workers)
+            .map(|worker| scope.spawn(move || work(worker)))
+            .collect();
+        // Without the files of a thread that broke, the result would be wrong.
+        let done = started
+            .into_iter()
+            .map(|one| one.join().unwrap_or_else(|why| resume_unwind(why)));
+        done.flatten().collect::<Vec<_>>()
+    });
+    measured.sort_unstable_by(|one, other| one.place.cmp(&other.place));
+    measured
+}
+
+fn measure_one(root: &Path, place: &RootRelativePath, before: &Analysis) -> Measured {
+    let path = place.as_path().display().to_string();
+    let bytes = read_contained_file(root, place.as_path(), LONGEST).unwrap_or_default();
+    let content = content_hash(&bytes);
+    let known = before.file(&path).filter(|file| file.content == content);
+    let metrics = known.and_then(|file| file.metrics.clone()).or_else(|| {
+        let metrics = measure_file(&language_of(&path)?, &path, &bytes);
+        metrics.ok().map(Arc::new)
+    });
+    Measured {
+        is_test: is_test_file(place.as_path()),
+        place: place.clone(),
+        path,
+        content,
+        metrics,
+    }
+}

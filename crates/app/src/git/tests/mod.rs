@@ -1,7 +1,7 @@
 mod branches;
 mod conflicts;
 mod history;
-mod made;
+pub mod made;
 mod orders;
 
 use std::{

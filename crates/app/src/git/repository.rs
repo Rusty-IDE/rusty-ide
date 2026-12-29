@@ -69,6 +69,17 @@ impl Repository {
         files.filter_map(|git| Some(git.parent()?.into())).collect()
     }
 
+    /// Whether this file says which commits its branches have, or where it stands.
+    pub fn is_history(&self, file: &Path) -> bool {
+        let says_it = |folder: &PathBuf| {
+            let file = file.strip_prefix(folder);
+            file.is_ok_and(|file| {
+                file.starts_with("refs/heads") || file.ends_with("packed-refs") || file == "HEAD"
+            })
+        };
+        says_it(&self.git_folder) || says_it(&self.shared_folder)
+    }
+
     /// Whether this is the same place, however it is by now.
     pub(super) fn is_same(&self, other: &Self) -> bool {
         self.folder == other.folder && self.git_folder == other.git_folder

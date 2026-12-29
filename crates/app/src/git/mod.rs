@@ -30,7 +30,7 @@ mod repository;
 mod search;
 mod status;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod unfinished;
 mod with_program;
 

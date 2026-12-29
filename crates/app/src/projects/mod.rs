@@ -23,6 +23,7 @@ use tokio::sync::{broadcast, watch, Mutex};
 
 use self::watch_files::WatchFiles;
 use crate::{
+    analysis::{AnalyseCode, Analyses, FollowCode},
     changes::Changes,
     chats::Chats,
     files::{Changed, Documents, Files, SystemWatcher},
@@ -68,6 +69,7 @@ pub struct Project {
     folder: PathBuf,
     parts: Parts,
     repositories: Repositories,
+    analyses: Analyses,
     /// Tells what changed on the disk.
     disk: broadcast::Sender<Changed>,
 }
@@ -91,6 +93,7 @@ impl Project {
             folder,
             parts,
             repositories: Repositories::default(),
+            analyses: Analyses::default(),
             disk: broadcast::Sender::new(WAITING_CHANGES),
         }
     }
@@ -128,6 +131,11 @@ impl Project {
     /// Its Git repositories. More may come while the process that looks for them works.
     pub fn repositories(&self) -> &Repositories {
         &self.repositories
+    }
+
+    /// How good the code of its repositories is. More may come while the process that analyses them works.
+    pub fn analyses(&self) -> &Analyses {
+        &self.analyses
     }
 
     /// Works with its repositories.
@@ -181,9 +189,23 @@ impl OpenedProjects {
             state: self.needs.state.clone(),
             watcher: Arc::new(SystemWatcher),
         }));
+        self.follow_code(project.clone());
         self.needs.processes.start(Arc::new(FindRepositories {
             project,
             state: self.needs.state.clone(),
+        }));
+    }
+
+    fn follow_code(&self, project: Arc<Project>) {
+        let data = self.needs.platform.data_folder();
+        let state = self.needs.state.clone();
+        let analyse = Arc::new(AnalyseCode::new(project.clone(), state, data.as_deref()));
+        // Nothing waits for it yet, but this ends the one of the project before.
+        self.needs.processes.start(analyse.clone());
+        self.needs.processes.start(Arc::new(FollowCode {
+            analyse,
+            project,
+            processes: self.needs.processes.clone(),
         }));
     }
 }

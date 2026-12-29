@@ -8,7 +8,8 @@ This is the beginning of a new version. It can open a folder and chat with the a
 commands and searches the web. Chats, files and settings are in tabs, beside a panel with the files, the chats and the Git
 repositories of the project. All repositories in the folder are found and kept up to date, on every level. Their changes can be
 staged, committed, pulled and pushed. You can switch, create, merge, rebase and delete branches, and solve conflicts side by
-side. The history shows what each commit changed, and lets you revert it or go back to it. Files can be edited, and there are terminals. It runs only on macOS so far.
+side. The history shows what each commit changed, and lets you revert it or go back to it. Files can be edited, and there are terminals.
+The code of all repositories is analysed in the background, which later shows how good it is and helps the agent. It runs only on macOS so far.
 
 ## Run it
 
@@ -56,6 +57,7 @@ an address or a place such as `src/main.rs:12`.
 | --- | --- |
 | Chats | `.rusty/chats/chats.db` in the project. A `.gitignore` beside it keeps them out of Git |
 | The sign-in of Codex | `codex/auth.json` in the same folder as the settings. A Codex that you installed is not used or changed |
+| The last analysis of each repository | `analyses` in the same folder as the settings. Nothing is written into the repository |
 | The Codex program, if you agreed to download it | `programs` in the same folder as the settings |
 | API keys, and the sign-in of Copilot | The Keychain of macOS, under the name "Rusty IDE keys" |
 | What you chose in the settings | `~/Library/Application Support/Rusty IDE/settings.json` |

@@ -12,7 +12,7 @@ crates/ide        The window. Shows things and passes on what the user does. Kno
 crates/app ◀──┘   What Rusty can do: chats, models, projects, files, terminals, settings, processes.
     │             Knows neither windows nor the system it runs on.
     ▼
-rusty-core        The agent. A project of its own.
+rusty-core        The agent, and the parts that read, measure and score code. A project of its own.
 ```
 
 The arrows are dependencies, and Cargo enforces them: `app` cannot draw because it does not have GPUI, and `ide` cannot
@@ -43,7 +43,7 @@ The window only sees interfaces, so it can be tested with made-up ones, and a be
 | `Watcher` | Hearing which files change, whoever does it | `SystemWatcher` |
 | `Git` | Looking at a repository, showing the lines of a file, its branches, commits and conflicts, and doing what the user wants (`Order`) | `GitProgram`, the Git that the user has installed |
 | `Terminals` | Starting a shell, typing in it, and what to show of it. It has one behaviour, and a real shell is quick enough for tests, so it is no trait | `Terminals`, with `alacritty_terminal` |
-| `Process` | Work in the background | The processes in `startup.rs`, `FindRepositories`, `FollowRepositories`, `WatchFiles`, `ReadLibrary`, and `SignInOnPage` |
+| `Process` | Work in the background | The processes in `startup.rs`, `FindRepositories`, `FollowRepositories`, `WatchFiles`, `ReadLibrary`, `FollowCode`, `AnalyseCode`, and `SignInOnPage` |
 | `Mountable` | What a tab and a panel have in common, in the crate `ide` | See the next two |
 | `Tab` | Something that is shown in a tab, in the crate `ide` | Chat, changes, difference, file, terminal, integrations, skills, workflows, settings and projects |
 | `Panel` | Something that is shown in the sidebar, in the crate `ide` | Files, chats and Git |
@@ -87,8 +87,8 @@ A project cannot have settings of its own yet. That is added with the first opti
 
 ## Work in the background
 
-Everything that goes on by itself is a `Process`: a check at startup, looking for Git repositories, and later the analysis of
-the code. Nobody starts background work any other way, so the user sees all of it in the bar at the bottom, and
+Everything that goes on by itself is a `Process`: a check at startup, looking for Git repositories, and the analysis of the
+code. Nobody starts background work any other way, so the user sees all of it in the bar at the bottom, and
 can stop it or run it again there.
 
 `Processes` looks after them. A process says how long it may be silent, and tells how far it is while it works. One that is
@@ -112,9 +112,10 @@ Then the window opens, and the processes in `startup.rs` run while the user can 
 key store is tried, and the provider of the chosen model is asked for its list of models, which costs nothing. They run at the
 same time and do not know each other. A new check is a new `Process` there.
 
-Opening a project starts four more processes. `FindRepositories` looks for the Git repositories in it, and `FollowRepositories`
+Opening a project starts six more processes. `FindRepositories` looks for the Git repositories in it, and `FollowRepositories`
 keeps all of them up to date. `WatchFiles` notices when its files change.
-`ReadLibrary` keeps the lists of skills and workflows as the files are.
+`ReadLibrary` keeps the lists of skills and workflows as the files are. `FollowCode` notices when a repository has to be analysed,
+and `AnalyseCode` does that.
 
 ## The window
 
@@ -309,6 +310,28 @@ shows the lines of the selected commit. It is read again after every look, 200 c
 Everything that has buttons for a repository gives its orders to `ide/src/orders.rs`. That asks the user where it is needed, and
 shows what Git does or why it did not work.
 
+## Analysis of the code
+
+Every repository of the project is analysed (`app/src/analysis`): each file of code gets a score from 1 to 10, and the reasons for
+it. No model is asked for that, so it costs nothing, and the same code always gets the same score. Nothing in the window shows the
+result yet. Only the bar at the bottom tells that it works.
+
+1. `FollowCode` notices that an analysis is needed: a repository was found, a file of code changed, or there is a new commit. It
+   waits until nothing changed for 3 seconds, but not longer than 30, and lets the repository wait in `Analyses`.
+2. `AnalyseCode` takes what waits, one repository after the other, and the one that the user selected first. When nothing waits any
+   more, it ends. The next change starts it again.
+3. For each repository, the core reads the files, their imports and the last commits. Each file is measured, but only when its
+   content is new. Then all files get their score together, because copies, tests and users of a file are in other files.
+4. The result is in `project.analyses()`, which any part can follow. It is also saved in the folder `analyses` beside the settings. The
+   next start shows that one at once, and then looks at what is different.
+
+When the user stops `AnalyseCode`, no change starts it again. "Again" goes on with what waits, or does everything once more. What
+failed is tried again with the next change.
+
+A project of 1,800 files takes about 6 seconds the first time, and less than one after a change. It uses half of the processors at most.
+
+What a `.gitignore` names is left out, and so is a repository inside of another one, which is analysed for itself.
+
 ## Terminals
 
 The library `alacritty_terminal` starts the shell, understands what programs print, and keeps 10,000 lines. `app/src/terminals`
@@ -377,4 +400,8 @@ What has to be done, as far as we know today:
 - Two tabs side by side are not possible yet.
 - What the user types while the agent runs a command may be listed as a change of the agent.
 - When the system shuts down, there are 200 ms to save. A slow disk may need longer.
+- A folder without Git is not analysed, and neither are worktrees that were not opened as the project.
+- Which files belong together comes from imports only. For Ruby, not even these are known.
+- A program that writes into a folder that Git ignores can start an analysis that finds nothing new.
+- The analysis of a repository that is gone stays on the disk, a few megabytes for a large one.
 - The editor does not complete code, and cannot go to a definition yet.

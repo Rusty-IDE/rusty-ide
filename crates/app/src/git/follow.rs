@@ -15,10 +15,7 @@ use std::{
 
 use async_trait::async_trait;
 use tokio::{
-    sync::{
-        broadcast::{self, error::RecvError},
-        Notify, Semaphore,
-    },
+    sync::{Notify, Semaphore},
     time::sleep,
 };
 use tokio_util::task::AbortOnDropHandle;
@@ -26,7 +23,7 @@ use tokio_util::task::AbortOnDropHandle;
 use crate::{
     files::{Changed, Heard, Watcher},
     processes::{Process, SignsOfLife},
-    projects::Project,
+    projects::{watch_files::next_change, Project},
     state::SharedState,
     threads::blocking,
 };
@@ -65,7 +62,7 @@ impl Process for FollowRepositories {
         loop {
             followed.only(&all.now());
             let changed = tokio::select! {
-                changed = next(&mut disk) => changed?,
+                changed = next_change(&mut disk) => changed?,
                 changed = outside.next() => changed,
                 news = list.changed() => match news {
                     Ok(()) => continue,
@@ -102,15 +99,6 @@ impl FollowRepositories {
         .await?;
         all.select(&self.state);
         Ok(())
-    }
-}
-
-/// What changed next in the project. When some of it was missed, it may be anything.
-async fn next(disk: &mut broadcast::Receiver<Changed>) -> Result<Changed, String> {
-    match disk.recv().await {
-        Ok(changed) => Ok(changed),
-        Err(RecvError::Lagged(_)) => Ok(Changed::Anything),
-        Err(RecvError::Closed) => Err("The project is closed.".into()),
     }
 }
 

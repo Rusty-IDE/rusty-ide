@@ -2,7 +2,7 @@
 //!
 //! # What it does
 //! Runs every [`Process`], looks after it, and tells how it is. This is for work that goes on while the user does something
-//! else: what is checked at startup, looking for Git repositories, and later the analysis of the code.
+//! else: what is checked at startup, looking for Git repositories, and the analysis of the code.
 //!
 //! # State it owns
 //! A line for each process that was started, also after it ended.
@@ -56,6 +56,11 @@ impl SignsOfLife {
     /// Tells the user how far it is, in a few words.
     pub fn tell(&self, how_far: impl Into<String>) {
         self.0.send_replace(how_far.into());
+    }
+
+    /// Shows that it still works, with nothing new for the user.
+    pub fn alive(&self) {
+        self.0.send_modify(|_| {});
     }
 }
 

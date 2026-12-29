@@ -3,6 +3,7 @@
 //! # Where things are
 //! - [`projects`]: opening a folder.
 //! - [`chats`]: the conversations of a project, and the agent at work.
+//! - [`analysis`]: how good its code is.
 //! - [`changes`]: what the agent changed, to keep or undo it.
 //! - [`library`]: its skills and workflows.
 //! - [`files`]: the files of a project, to look at them.
@@ -16,6 +17,7 @@
 //! [`RustyApp`] is all of it. The window sees only the interfaces in it, and [`RustyApp::start`] is the only place that picks
 //! what stands behind them. `ARCHITECTURE.md` says why.
 
+pub mod analysis;
 pub mod changes;
 pub mod chats;
 pub mod files;

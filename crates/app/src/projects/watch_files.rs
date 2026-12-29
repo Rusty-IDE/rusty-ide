@@ -3,9 +3,10 @@
 use std::{sync::Arc, time::Duration};
 
 use async_trait::async_trait;
+use tokio::sync::broadcast::{self, error::RecvError};
 
 use crate::{
-    files::{Documents, Heard, Watcher},
+    files::{Changed, Documents, Heard, Watcher},
     processes::{Process, SignsOfLife},
 };
 
@@ -38,5 +39,14 @@ impl Process for WatchFiles {
             // Perhaps nobody shows the files now.
             self.project.disk.send(changed).ok();
         }
+    }
+}
+
+/// What changed next in a project. When some of it was missed, it may be anything.
+pub async fn next_change(disk: &mut broadcast::Receiver<Changed>) -> Result<Changed, String> {
+    match disk.recv().await {
+        Ok(changed) => Ok(changed),
+        Err(RecvError::Lagged(_)) => Ok(Changed::Anything),
+        Err(RecvError::Closed) => Err("The project is closed.".into()),
     }
 }
