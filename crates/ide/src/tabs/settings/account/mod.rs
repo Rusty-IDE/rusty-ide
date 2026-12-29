@@ -1,0 +1,202 @@
+//! The user's account with one provider: who is signed in, and signing in and out. `view.rs` draws it.
+//!
+//! It knows only the interface [`Account`], and draws what the [`Way`](rusty_app::models::Way) of the account needs.
+
+mod view;
+
+use std::{future::Future, sync::Arc};
+
+use gpui_kit::{
+    component::{
+        input::{InputEvent, InputState},
+        WindowExt as _,
+    },
+    *,
+};
+use rusty_app::{
+    models::{Account, Provider, Who},
+    processes::{Shown, State},
+};
+
+use crate::shared::{follow, Shared};
+
+/// The user signed in or out, or nobody knew before who is signed in.
+pub struct Checked(pub Who);
+
+/// See the module.
+pub struct AccountPart {
+    shared: Shared,
+    provider: &'static Provider,
+    account: Arc<dyn Account>,
+    /// `None` until that is known.
+    who: Option<Who>,
+    key: Entity<InputState>,
+    problem: Option<String>,
+    processes: Entity<Vec<Shown>>,
+    /// Whether a sign-in goes on.
+    signs_in: bool,
+    /// What the user wants. A new wish ends the old one.
+    works: Task<()>,
+    _follows: [Subscription; 3],
+}
+
+impl EventEmitter<Checked> for AccountPart {}
+
+impl AccountPart {
+    pub fn new(
+        shared: Shared,
+        provider: &'static Provider,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let key = cx.new(|cx| {
+            InputState::new(window, cx)
+                .masked(true)
+                .placeholder("A new key replaces the saved one")
+        });
+        let processes = follow(shared.app.processes.shown(), cx);
+        let follows = [
+            cx.observe(&processes, |part, _, cx| part.follow_sign_in(cx)),
+            cx.observe(&shared.state, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&key, window, |part, _, event, window, cx| {
+                if matches!(event, InputEvent::PressEnter { .. }) {
+                    part.save_key(window, cx);
+                }
+            }),
+        ];
+        let mut part = Self {
+            account: shared.app.accounts.of(provider),
+            shared,
+            provider,
+            who: None,
+            key,
+            problem: None,
+            processes,
+            signs_in: false,
+            works: Task::ready(()),
+            _follows: follows,
+        };
+        part.signs_in = part.sign_in_is(&State::Working, cx);
+        part.check(cx);
+        part
+    }
+
+    /// Shows the account with another provider.
+    pub fn show(
+        &mut self,
+        provider: &'static Provider,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.provider = provider;
+        self.account = self.shared.app.accounts.of(provider);
+        self.who = None;
+        self.signs_in = self.sign_in_is(&State::Working, cx);
+        self.clear_key(window, cx);
+        self.check(cx);
+    }
+
+    fn check(&mut self, cx: &mut Context<Self>) {
+        let (accounts, provider) = (self.shared.app.accounts.clone(), self.provider);
+        self.work(async move { accounts.check(provider).await }, cx);
+    }
+
+    fn save_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let key = self.key.read(cx).value().trim().to_owned();
+        if key.is_empty() {
+            return;
+        }
+        self.clear_key(window, cx);
+        let (accounts, provider) = (self.shared.app.accounts.clone(), self.provider);
+        let saved = async move {
+            accounts.save_key(provider, key).await?;
+            Ok(Who::Somebody)
+        };
+        self.work(saved, cx);
+    }
+
+    fn clear_key(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.key.update(cx, |key, cx| key.set_value("", window, cx));
+    }
+
+    fn sign_in(&mut self, cx: &mut Context<Self>) {
+        self.shared.app.accounts.sign_in(self.provider);
+        self.signs_in = true;
+        cx.notify();
+    }
+
+    /// Asks first when that ends something else.
+    fn want_to_sign_out(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(also) = self.account.sign_out_also() else {
+            self.sign_out(cx);
+            return;
+        };
+        let (part, label) = (cx.entity(), self.provider.label);
+        window.open_alert_dialog(cx, move |dialog, _, _| {
+            let part = part.clone();
+            dialog
+                .confirm()
+                .title(format!("Sign out of {label}?"))
+                .description(also)
+                .ok_text("Sign out")
+                .on_ok(move |_, _, cx| {
+                    part.update(cx, |part, cx| part.sign_out(cx));
+                    true
+                })
+        });
+    }
+
+    fn sign_out(&mut self, cx: &mut Context<Self>) {
+        let (accounts, provider) = (self.shared.app.accounts.clone(), self.provider);
+        let signed_out = async move {
+            accounts.sign_out(provider).await?;
+            Ok(Who::Nobody)
+        };
+        self.work(signed_out, cx);
+    }
+
+    /// Does something that ends with who is signed in.
+    fn work(
+        &mut self,
+        work: impl Future<Output = Result<Who, String>> + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        self.problem = None;
+        self.works = cx.spawn(async move |part, cx| {
+            let done = work.await;
+            let shown = part.update(cx, |part, cx| {
+                match done {
+                    Ok(who) => {
+                        part.who = Some(who.clone());
+                        cx.emit(Checked(who));
+                    }
+                    Err(why) => part.problem = Some(why),
+                }
+                cx.notify();
+            });
+            // The dialog may be closed already.
+            drop(shown);
+        });
+        cx.notify();
+    }
+
+    /// Looks again who is signed in when a sign-in ended.
+    fn follow_sign_in(&mut self, cx: &mut Context<Self>) {
+        let signs_in = self.sign_in_is(&State::Working, cx);
+        if self.signs_in && !signs_in {
+            self.check(cx);
+        }
+        self.signs_in = signs_in;
+        cx.notify();
+    }
+
+    fn sign_in_is(&self, state: &State, cx: &App) -> bool {
+        self.sign_in_state(cx) == Some(state)
+    }
+
+    fn sign_in_state<'a>(&self, cx: &'a App) -> Option<&'a State> {
+        let mut all = self.processes.read(cx).iter();
+        let sign_in = all.find(|one| one.name == self.provider.label);
+        sign_in.map(|one| &one.state)
+    }
+}

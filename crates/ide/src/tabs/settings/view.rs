@@ -7,7 +7,7 @@ use gpui_kit::{
             NumberFieldOptions, SettingField, SettingGroup, SettingItem, SettingPage,
             Settings as Pages,
         },
-        IconName, Sizable as _,
+        v_flex, IconName, Sizable as _,
     },
     *,
 };
@@ -70,11 +70,21 @@ impl SettingsPage {
                 .label(label)
                 .on_click(move |_, window, cx| model_picker::open(&shared, window, cx))
         });
+        let company = SettingField::input(
+            self.shows(|settings| settings.providers.company_github.clone().into()),
+            self.changes(|settings, address: SharedString| {
+                settings.providers.company_github = address.trim().into();
+            }),
+        );
         page("Agent", IconName::Bot).group(
-            SettingGroup::new().item(
+            SettingGroup::new().items([
                 SettingItem::new("Model", model)
-                    .description("Answers in every chat. API keys are entered there, too."),
-            ),
+                    .description("Answers in every chat. You sign in to the providers there, too."),
+                SettingItem::new("GitHub of your company", company).description(
+                    "Only for Copilot from a company with its own GitHub, such as mine.ghe.com. \
+                     Start Rusty again after changing it.",
+                ),
+            ]),
         )
     }
 
@@ -90,6 +100,15 @@ impl SettingsPage {
             ),
         )
     }
+}
+
+/// A label above a field in a dialog, with a hint when it is not empty.
+pub(super) fn field(label: &'static str, hint: &str) -> Div {
+    let hint = (!hint.is_empty()).then(|| div().text_xs().opacity(0.7).child(hint.to_owned()));
+    v_flex()
+        .gap_1()
+        .child(div().text_sm().child(label))
+        .children(hint)
 }
 
 fn page(title: &'static str, icon: IconName) -> SettingPage {

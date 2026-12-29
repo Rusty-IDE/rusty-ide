@@ -28,13 +28,16 @@ pub mod state;
 mod tests;
 mod threads;
 
-use std::{path::PathBuf, sync::Arc};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use rusty_core::models::Http;
 
 use self::{
     memory::Memory,
-    models::{ConnectedModels, Models},
+    models::{Accounts, ConnectedModels, Models},
     platform::Platform,
     processes::{Process, Processes},
     projects::{OpenedProjects, Projects},
@@ -55,6 +58,8 @@ pub struct RustyApp {
     pub state: SharedState,
     /// The providers and their models.
     pub models: Arc<dyn Models>,
+    /// Who is signed in, and signing in and out.
+    pub accounts: Accounts,
     /// The folder that is open.
     pub projects: Arc<dyn Projects>,
     /// The work in the background.
@@ -77,41 +82,42 @@ impl RustyApp {
         let data = platform
             .data_folder()
             .ok_or("This user has no folder for settings.")?;
-        let (settings, damaged_settings) = JsonFile::open(data.join("settings.json"));
-        let (memory, damaged_memory) = JsonFile::open(data.join("memory.json"));
-        let settings: Arc<dyn Saved<Settings>> = Arc::new(settings);
-        let memory: Arc<dyn Saved<Memory>> = Arc::new(memory);
-
-        let network = network()?;
-        let models = ConnectedModels::new(network.clone(), platform.key_store(), threads.clone());
-        let models = Arc::new(models);
+        let mut saved = SavedFiles::open(&data);
+        let models = Arc::new(connect(platform.as_ref(), threads, &mut saved)?);
         let processes = Processes::new(threads.clone());
         let state = SharedState::default();
+        let accounts = Accounts::new(
+            models.clone(),
+            processes.clone(),
+            state.clone(),
+            threads.clone(),
+        );
         let projects = OpenedProjects::new(
             models.clone(),
             platform.clone(),
-            memory.clone(),
+            saved.memory.clone(),
             processes.clone(),
             state.clone(),
         );
         let projects: Arc<dyn Projects> = Arc::new(projects);
         let startup = startup::all(&startup::Needs {
-            settings: settings.clone(),
-            memory: memory.clone(),
+            settings: saved.settings.clone(),
+            memory: saved.memory.clone(),
             models: models.clone(),
             projects: projects.clone(),
             keys: platform.key_store(),
             folder,
         });
         Ok(Self {
-            settings,
-            memory,
+            settings: saved.settings,
+            memory: saved.memory,
             state,
+            accounts,
             models,
             projects,
             processes,
             startup,
-            problems: damaged_settings.into_iter().chain(damaged_memory).collect(),
+            problems: saved.problems,
         })
     }
 
@@ -123,7 +129,40 @@ impl RustyApp {
     }
 }
 
-fn network() -> Result<Arc<Http>, String> {
+/// The files of the app itself.
+struct SavedFiles {
+    settings: Arc<dyn Saved<Settings>>,
+    memory: Arc<dyn Saved<Memory>>,
+    /// What is wrong with them, for the user.
+    problems: Vec<String>,
+}
+
+impl SavedFiles {
+    fn open(folder: &Path) -> Self {
+        let (settings, damaged_settings) = JsonFile::open(folder.join("settings.json"));
+        let (memory, damaged_memory) = JsonFile::open(folder.join("memory.json"));
+        let problems = damaged_settings.into_iter().chain(damaged_memory);
+        Self {
+            settings: Arc::new(settings),
+            memory: Arc::new(memory),
+            problems: problems.collect(),
+        }
+    }
+}
+
+fn connect(
+    platform: &dyn Platform,
+    threads: &Threads,
+    saved: &mut SavedFiles,
+) -> Result<ConnectedModels, String> {
     let network = Http::new().map_err(|why| format!("There is no network: {why:?}"))?;
-    Ok(Arc::new(network))
+    let company = saved.settings.now().providers.company_github;
+    let (models, wrong_address) = ConnectedModels::new(
+        Arc::new(network),
+        platform.key_store(),
+        threads.clone(),
+        &company,
+    )?;
+    saved.problems.extend(wrong_address);
+    Ok(models)
 }

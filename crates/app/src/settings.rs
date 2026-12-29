@@ -13,6 +13,8 @@ pub struct Settings {
     pub startup: AtStartup,
     /// The model that answers. `None` until the user picks one.
     pub model: Option<ChosenModel>,
+    /// How providers are reached.
+    pub providers: Providers,
 }
 
 /// How the app looks.
@@ -64,6 +66,15 @@ impl Default for AtStartup {
             open_last_project: true,
         }
     }
+}
+
+/// How providers are reached.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Providers {
+    /// The address of a company's own GitHub, such as `mine.ghe.com`, for Copilot. Empty for `github.com`. It is used from the
+    /// next start on.
+    pub company_github: String,
 }
 
 /// A model the user picked.

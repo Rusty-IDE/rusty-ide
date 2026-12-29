@@ -2,7 +2,7 @@
 
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
 use async_trait::async_trait;
@@ -10,10 +10,13 @@ use rusty_core::protocol::{CredentialError, CredentialName, Credentials, Secret}
 
 use crate::{platform::KeyStore, threads::blocking};
 
-use super::codex_sign_in::CodexSignIn;
+use super::accounts::{CodexSignIn, Who};
 
 /// The name of the sign-in of Codex. No key has such a name.
 pub const CODEX: &str = "sign-in: codex";
+
+/// The name of the sign-in of Copilot.
+pub const COPILOT: &str = "sign-in: copilot";
 
 /// Gives the core what it signs requests with.
 pub struct Keys {
@@ -37,21 +40,34 @@ impl Keys {
         self.store.label()
     }
 
-    pub async fn save(&self, name: CredentialName, key: Secret) -> Result<(), String> {
-        let (store, saved) = (self.store.clone(), (name.clone(), key.clone()));
-        blocking(move || store.write(&saved.0 .0, saved.1.reveal())).await?;
-        self.remember(name, key);
+    /// Whether there is a key or sign-in with this name.
+    pub async fn who(&self, name: &CredentialName) -> Result<Who, String> {
+        match self.get(name).await {
+            Ok(_) => Ok(Who::Somebody),
+            Err(CredentialError::Missing(_)) => Ok(Who::Nobody),
+            Err(problem) => Err(problem.to_string()),
+        }
+    }
+
+    pub async fn save(&self, name: &CredentialName, key: Secret) -> Result<(), String> {
+        let (store, wanted, new) = (self.store.clone(), name.0.clone(), key.clone());
+        blocking(move || store.write(&wanted, new.reveal())).await?;
+        self.read().insert(name.clone(), key);
         Ok(())
     }
 
-    fn remember(&self, name: CredentialName, key: Secret) {
-        let mut read = self.read.lock().unwrap_or_else(PoisonError::into_inner);
-        read.insert(name, key);
+    pub async fn remove(&self, name: &CredentialName) -> Result<(), String> {
+        if name.0 == CODEX {
+            return self.codex.remove().map_err(|problem| problem.to_string());
+        }
+        let (store, wanted) = (self.store.clone(), name.0.clone());
+        blocking(move || store.remove(&wanted)).await?;
+        self.read().remove(name);
+        Ok(())
     }
 
-    fn known(&self, name: &CredentialName) -> Option<Secret> {
-        let read = self.read.lock().unwrap_or_else(PoisonError::into_inner);
-        read.get(name).cloned()
+    fn read(&self) -> MutexGuard<'_, HashMap<CredentialName, Secret>> {
+        self.read.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -61,7 +77,8 @@ impl Credentials for Keys {
         if name.0 == CODEX {
             return self.codex.read(name);
         }
-        if let Some(key) = self.known(name) {
+        let known = self.read().get(name).cloned();
+        if let Some(key) = known {
             return Ok(key);
         }
         let (store, wanted) = (self.store.clone(), name.0.clone());
@@ -69,16 +86,22 @@ impl Credentials for Keys {
         let key = found.map_err(CredentialError::Unavailable)?;
         let key = key.ok_or_else(|| CredentialError::Missing(name.clone()))?;
         let key = Secret::new(key);
-        self.remember(name.clone(), key.clone());
+        self.read().insert(name.clone(), key.clone());
         Ok(key)
     }
 
     /// Only a sign-in renews itself.
     async fn replace(&self, name: &CredentialName, secret: Secret) -> Result<(), CredentialError> {
-        if name.0 == CODEX {
-            return self.codex.save(&secret);
+        match name.0.as_str() {
+            CODEX => self.codex.save(&secret),
+            COPILOT => {
+                let saved = self.save(name, secret).await;
+                saved.map_err(CredentialError::Unavailable)
+            }
+            _ => {
+                let why = "only the user changes a key".into();
+                Err(CredentialError::Unavailable(why))
+            }
         }
-        let why = "only the user changes a key".into();
-        Err(CredentialError::Unavailable(why))
     }
 }

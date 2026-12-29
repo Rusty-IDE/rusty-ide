@@ -3,11 +3,20 @@
 use std::sync::Arc;
 
 use rusty_core::{
-    models::{Codex, Integration, KeyProvider, Transport},
+    models::{Codex, Copilot, Integration, KeyProvider, Transport},
     protocol::{CredentialName, IntegrationName, SystemClock},
 };
 
-use super::keys::{Keys, CODEX};
+use super::{
+    accounts::{Account, CodexAccount, CopilotAccount, KeyAccount},
+    keys::{Keys, CODEX, COPILOT},
+};
+
+/// The public name of Rusty at GitHub. It is no secret.
+const RUSTY_AT_GITHUB: &str = "Ov23lizsRELuLmdWib8K";
+
+/// The GitHub of everyone who has none of their company.
+const GITHUB: &str = "github.com";
 
 /// A provider the user can pick.
 #[derive(Debug, PartialEq, Eq)]
@@ -16,41 +25,22 @@ pub struct Provider {
     pub label: &'static str,
     /// The core's name of it, which is also saved in the settings.
     pub name: &'static str,
-    /// How it knows the user.
-    pub sign_in: SignIn,
-}
-
-/// How a provider knows the user.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SignIn {
-    /// With an API key.
-    Key,
-    /// With the sign-in of the Codex program.
-    Codex,
 }
 
 /// See [`super::Models::providers`].
-pub static PROVIDERS: [Provider; 7] = [
-    Provider {
-        label: "Codex",
-        name: "codex",
-        sign_in: SignIn::Codex,
-    },
-    with_key("OpenRouter", "openrouter"),
-    with_key("OpenAI", "openai"),
-    with_key("Anthropic", "anthropic"),
-    with_key("Mistral", "mistral"),
-    with_key("OpenCode Zen", "opencode"),
-    with_key("OpenCode Go", "opencode-go"),
+pub static PROVIDERS: [Provider; 8] = [
+    provider("Codex", "codex"),
+    provider("GitHub Copilot", "copilot"),
+    provider("OpenRouter", "openrouter"),
+    provider("OpenAI", "openai"),
+    provider("Anthropic", "anthropic"),
+    provider("Mistral", "mistral"),
+    provider("OpenCode Zen", "opencode"),
+    provider("OpenCode Go", "opencode-go"),
 ];
 
-const fn with_key(label: &'static str, name: &'static str) -> Provider {
-    let sign_in = SignIn::Key;
-    Provider {
-        label,
-        name,
-        sign_in,
-    }
+const fn provider(label: &'static str, name: &'static str) -> Provider {
+    Provider { label, name }
 }
 
 impl Provider {
@@ -60,24 +50,51 @@ impl Provider {
 
     /// The name of its key or sign-in, never the secret.
     pub(crate) fn credential(&self) -> CredentialName {
-        CredentialName(match self.sign_in {
-            SignIn::Key => format!("provider: {}", self.name),
-            SignIn::Codex => CODEX.into(),
+        CredentialName(match self.name {
+            "codex" => CODEX.into(),
+            "copilot" => COPILOT.into(),
+            name => format!("provider: {name}"),
         })
     }
 
-    pub(super) fn how_to_sign_in(&self) -> &'static str {
-        match self.sign_in {
-            SignIn::Key => "Enter an API key to see the models.",
-            SignIn::Codex => {
-                "Sign in with the Codex program first: run `codex login` in a terminal."
-            }
+    /// Picks how it knows the user. The core signs in to Copilot.
+    pub(super) fn account(
+        &self,
+        copilot: Arc<dyn Integration>,
+        keys: Arc<Keys>,
+    ) -> Arc<dyn Account> {
+        let credential = self.credential();
+        match self.name {
+            "codex" => Arc::new(CodexAccount { keys, credential }),
+            "copilot" => Arc::new(CopilotAccount {
+                integration: copilot,
+                keys,
+                credential,
+            }),
+            _ => Arc::new(KeyAccount { keys, credential }),
         }
     }
 }
 
+/// GitHub Copilot, for the GitHub of a company or for everyone's when there is none.
+pub fn copilot(
+    network: &Arc<dyn Transport>,
+    keys: &Arc<Keys>,
+    company: &str,
+) -> Result<Arc<dyn Integration>, String> {
+    let host = Some(company.trim()).filter(|host| !host.is_empty());
+    let (host, clock) = (host.unwrap_or(GITHUB), Arc::new(SystemClock));
+    let copilot = Copilot::new(host, RUSTY_AT_GITHUB, network.clone(), keys.clone(), clock);
+    let copilot = copilot.map_err(|problem| format!("GitHub Copilot: {problem}"))?;
+    Ok(Arc::new(copilot))
+}
+
 /// What the core needs to reach them.
-pub fn integrations(network: &Arc<dyn Transport>, keys: &Arc<Keys>) -> Vec<Arc<dyn Integration>> {
+pub fn integrations(
+    network: &Arc<dyn Transport>,
+    keys: &Arc<Keys>,
+    copilot: Arc<dyn Integration>,
+) -> Vec<Arc<dyn Integration>> {
     let with_key = [
         KeyProvider::openrouter,
         KeyProvider::openai,
@@ -88,7 +105,7 @@ pub fn integrations(network: &Arc<dyn Transport>, keys: &Arc<Keys>) -> Vec<Arc<d
     ];
     let with_key = with_key.map(|provider| provider(network.clone(), keys.clone()));
     let codex = Codex::new(network.clone(), keys.clone(), Arc::new(SystemClock));
-    let mut all: Vec<Arc<dyn Integration>> = vec![Arc::new(codex)];
+    let mut all: Vec<Arc<dyn Integration>> = vec![Arc::new(codex), copilot];
     all.extend(with_key.map(|provider| Arc::new(provider) as Arc<dyn Integration>));
     all
 }

@@ -125,3 +125,27 @@ fn the_title_bar_shows_the_repository_picked_in_the_panel(cx: &mut TestAppContex
     click(SharedString::from(second), window, cx);
     assert_eq!(shown(cx).as_deref(), Some("two"));
 }
+
+#[gpui_kit::test]
+fn the_user_signs_in_picks_a_model_and_signs_out(cx: &mut TestAppContext) {
+    let bench = bench();
+    let window = open(bench.app, cx);
+    let is_there = |id: &'static str, cx: &mut TestAppContext| {
+        let found = window.update(cx, |_, window, _| window.try_find(id).is_some());
+        found.unwrap()
+    };
+    click("model", window, cx);
+    click("sign-in", window, cx);
+    assert!(is_there("open-page", cx));
+    bench.provider.entered.notify_one();
+    settle(cx);
+    assert!(!is_there("open-page", cx));
+    click("use-model", window, cx);
+    assert_eq!(bench.settings.now().model.unwrap().name, "small");
+
+    click("model", window, cx);
+    click("sign-out", window, cx);
+    assert!(is_there("sign-out", cx), "the user is asked first");
+    click("ok", window, cx);
+    assert!(!is_there("sign-out", cx));
+}

@@ -1,25 +1,28 @@
-//! Lets the user pick a provider and one of its models, and enter an API key.
+//! Lets the user pick a provider and one of its models. The [account](super::account) with the provider is between the two.
 
 use gpui_kit::{
     component::{
         alert::Alert,
         button::{Button, ButtonVariants as _},
         h_flex,
-        input::{Input, InputContentType, InputEvent, InputState},
         searchable_list::{SearchableListItem, SearchableVec},
         select::{Select, SelectEvent, SelectState},
         spinner::Spinner,
         v_flex, Disableable as _, IndexPath, Sizable as _, WindowExt as _,
     },
-    prelude::FluentBuilder as _,
     *,
 };
 use rusty_app::{
-    models::{OfferedModel, OfferedModels, Provider, SignIn},
+    models::{OfferedModel, OfferedModels, Provider, Who},
     settings::{ChosenModel, Settings},
 };
 
 use crate::shared::Shared;
+
+use super::{
+    account::{AccountPart, Checked},
+    field,
+};
 
 /// Opens it in a dialog. What the user picks becomes the setting.
 pub fn open(shared: &Shared, window: &mut Window, cx: &mut App) {
@@ -34,7 +37,7 @@ struct ModelPicker {
     shared: Shared,
     provider: &'static Provider,
     providers: Entity<SelectState<Vec<SharedString>>>,
-    key: Entity<InputState>,
+    account: Entity<AccountPart>,
     models: Entity<SelectState<SearchableVec<Model>>>,
     state: State,
     /// The question to the provider. A new one ends the old one.
@@ -43,6 +46,8 @@ struct ModelPicker {
 }
 
 enum State {
+    /// The user has to sign in first.
+    Nothing,
     Loading,
     Loaded(Vec<Model>),
     Problem(String),
@@ -76,35 +81,25 @@ impl ModelPicker {
         let labels = all.iter().map(|provider| provider.label.into()).collect();
         let providers =
             cx.new(|cx| SelectState::new(labels, Some(IndexPath::new(place)), window, cx));
-        let key = cx.new(|cx| {
-            InputState::new(window, cx)
-                .masked(true)
-                .placeholder("A new key replaces the saved one")
-        });
+        let account = cx.new(|cx| AccountPart::new(shared.clone(), &all[place], window, cx));
         let models = cx.new(|cx| {
             SelectState::new(SearchableVec::new(Vec::new()), None, window, cx).searchable(true)
         });
         let subscriptions = vec![
             cx.subscribe_in(&providers, window, Self::provider_picked),
-            cx.subscribe_in(&key, window, |picker, _, event, window, cx| {
-                if matches!(event, InputEvent::PressEnter { .. }) {
-                    picker.save_key(window, cx);
-                }
-            }),
+            cx.subscribe_in(&account, window, Self::checked),
             cx.observe(&models, |_, _, cx| cx.notify()),
         ];
-        let mut picker = Self {
+        Self {
             provider: &all[place],
             shared,
             providers,
-            key,
+            account,
             models,
-            state: State::Loading,
+            state: State::Nothing,
             asks: Task::ready(()),
             _subscriptions: subscriptions,
-        };
-        picker.ask(None, window, cx);
-        picker
+        }
     }
 
     fn provider_picked(
@@ -120,36 +115,37 @@ impl ModelPicker {
         let mut all = self.shared.app.models.providers().iter();
         if let Some(provider) = all.find(|provider| provider.label == label.as_ref()) {
             self.provider = provider;
-            self.clear_key(window, cx);
-            self.ask(None, window, cx);
+            self.state = State::Nothing;
+            self.asks = Task::ready(());
+            self.account
+                .update(cx, |account, cx| account.show(provider, window, cx));
+            cx.notify();
         }
     }
 
-    fn save_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let key = self.key.read(cx).value().trim().to_owned();
-        if !key.is_empty() {
-            self.clear_key(window, cx);
-            self.ask(Some(key), window, cx);
+    fn checked(
+        &mut self,
+        _: &Entity<AccountPart>,
+        Checked(who): &Checked,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if *who == Who::Nobody {
+            self.state = State::Nothing;
+            self.asks = Task::ready(());
+            cx.notify();
+        } else {
+            self.ask(window, cx);
         }
     }
 
-    fn clear_key(&self, window: &mut Window, cx: &mut Context<Self>) {
-        self.key.update(cx, |key, cx| key.set_value("", window, cx));
-    }
-
-    /// Asks the provider for its models, after saving the key when there is a new one.
-    fn ask(&mut self, key: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+    /// Asks the provider for its models.
+    fn ask(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.state = State::Loading;
         cx.notify();
         let (models, provider) = (self.shared.app.models.clone(), self.provider);
         self.asks = cx.spawn_in(window, async move |picker, cx| {
-            let answer = async {
-                if let Some(key) = key {
-                    models.save_key(provider, key).await?;
-                }
-                models.list(provider).await
-            };
-            let answer = answer.await;
+            let answer = models.list(provider).await;
             let shown = picker.update_in(cx, |picker, window, cx| {
                 picker.answered(answer, window, cx);
             });
@@ -199,23 +195,9 @@ impl ModelPicker {
         })
     }
 
-    fn draw_key(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let save = cx.listener(|picker, _, window, cx| picker.save_key(window, cx));
-        let place = self.shared.app.models.key_place();
-        field("API key", &format!("It is saved in {place}.")).child(
-            h_flex()
-                .gap_2()
-                .child(
-                    Input::new(&self.key)
-                        .content_type(InputContentType::Password)
-                        .aria_label("API key"),
-                )
-                .child(Button::new("save-key").label("Save").on_click(save)),
-        )
-    }
-
     fn draw_models(&self) -> AnyElement {
         match &self.state {
+            State::Nothing => div().into_any_element(),
             State::Loading => h_flex()
                 .gap_2()
                 .child(Spinner::new().small())
@@ -242,9 +224,7 @@ impl Render for ModelPicker {
         v_flex()
             .gap_4()
             .child(field("Provider", "").child(Select::new(&self.providers)))
-            .when(self.provider.sign_in == SignIn::Key, |all| {
-                all.child(self.draw_key(cx))
-            })
+            .child(self.account.clone())
             .child(self.draw_models())
             .child(
                 h_flex().justify_end().child(
@@ -256,12 +236,4 @@ impl Render for ModelPicker {
                 ),
             )
     }
-}
-
-fn field(label: &'static str, hint: &str) -> Div {
-    let hint = (!hint.is_empty()).then(|| div().text_xs().opacity(0.7).child(hint.to_owned()));
-    v_flex()
-        .gap_1()
-        .child(div().text_sm().child(label))
-        .children(hint)
 }

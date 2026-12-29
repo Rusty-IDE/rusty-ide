@@ -29,4 +29,6 @@ pub trait KeyStore: Send + Sync {
     fn read(&self, name: &str) -> Result<Option<String>, String>;
     /// Saves a key, in place of the old one.
     fn write(&self, name: &str, key: &str) -> Result<(), String>;
+    /// Forgets a key. It is no problem when there is none.
+    fn remove(&self, name: &str) -> Result<(), String>;
 }

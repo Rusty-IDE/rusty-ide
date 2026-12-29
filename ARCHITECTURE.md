@@ -33,10 +33,11 @@ The window only sees interfaces, so it can be tested with made-up ones, and a be
 | --- | --- | --- |
 | `Projects` | Opening a folder | `OpenedProjects` |
 | `Chats` | The chats of a project, and the agent at work | `CoreChats`, with the core |
-| `Models` | Providers, their models, and API keys | `ConnectedModels`, with the core |
+| `Models` | Providers and their models | `ConnectedModels`, with the core |
+| `Account` | Who is signed in to a provider, and signing in and out | `KeyAccount`, `CopilotAccount`, `CodexAccount` |
 | `Saved<Settings>`, `Saved<Memory>` | What the user chose, and what the app remembers | `JsonFile` |
 | `Files` | Looking at the files of a project | `FilesOnDisk` |
-| `Process` | Work in the background | The processes in `startup.rs`, and `FindRepositories` |
+| `Process` | Work in the background | The processes in `startup.rs`, `FindRepositories`, and `SignInOnPage` |
 | `Mountable` | What a tab and a panel have in common, in the crate `ide` | See the next two |
 | `Tab` | Something that is shown in a tab, in the crate `ide` | Chat, file, settings and projects |
 | `Panel` | Something that is shown in the sidebar, in the crate `ide` | Files, chats and Git |
@@ -50,7 +51,7 @@ A few patterns come back everywhere, and are worth knowing:
 
 | Pattern | Where |
 | --- | --- |
-| Strategy: one interface, behaviours to choose from | `Platform`, `KeyStore`, `Models` |
+| Strategy: one interface, behaviours to choose from | `Platform`, `KeyStore`, `Account` |
 | Command: work as a thing that can be started, stopped and run again | `Process`, and `Action` of a tab or panel |
 | Observer: whoever shows something follows it, and is not told what to do | `changes()` in `app`, `follow` in `ide/src/shared.rs` |
 | Factory: one place makes the things, the rest knows the interface | `RustyApp::start`, `ide/src/window/open.rs` |
@@ -67,7 +68,7 @@ see them. An interface inside is added when a second behaviour exists, or when a
 - **Memory** is what the app noticed by itself: the last folders, and where the window was. It is in `memory.json`, so that
   nobody has to look through it to find an option.
 - **Keys** are only in the key store of the system.
-- **State** is what is selected now, such as the Git repository to work with. It is in `app/src/state.rs` and not saved.
+- **State** is what is selected or known now, such as the Git repository to work with, and who is signed in. It is in `app/src/state.rs` and not saved.
 
 Any part of the window may change these, and any part may follow them. That is how parts influence each other without knowing
 each other: the Git panel selects a repository, and the title bar shows it. What only one tab or panel needs stays in it.
@@ -142,11 +143,23 @@ A panel opens nothing itself. It says what the user wants, and the window opens 
 What is in the background is not drawn, but keeps its state and goes on working. A new tab is a folder, a value of `What`, and
 a line in `window/open.rs`. A new panel is a folder and a line there.
 
-## Integrations that need a download
+## Accounts
 
-Some providers, such as Copilot, need a program of their own, their SDK. This is decided, but not built yet: the app asks the
-user first, and downloads it only after a yes. The download is a process, so it can be seen and stopped. Then the user signs in
-in the browser. Rusty never downloads such a program unasked.
+Every provider has an `Account`, in `app/src/models/accounts`. What differs is its `Way`:
+
+| Way | Provider | Where the secret is |
+| --- | --- | --- |
+| `Key`: the user enters an API key | OpenRouter, OpenAI and the others | The key store of the system |
+| `Browser`: the user enters a code on a page of the provider | GitHub Copilot | The key store of the system |
+| `Program`: another program signs in | Codex | The file of the Codex program, which both use |
+
+The window draws what the way needs, and does not ask which provider it is. It goes through `Accounts`, which also tells the
+shared state. A sign-in on a page is a process, so it goes on when the dialog is closed, and can be stopped in the bar at the
+bottom.
+
+The core signs in to Copilot and renews all tokens. No provider needs an SDK to answer. Only signing in to Codex needs its
+program. This is decided, but not built yet: the app asks the user first, and downloads the program only after a yes. The
+download will be a process. Rusty never downloads such a program unasked.
 
 ## Another system
 
@@ -166,6 +179,7 @@ What has to be done, as far as we know today:
 
 ## Known weaknesses
 
+- The address of a company's GitHub is read at the start, so changing it needs a restart.
 - The interfaces return errors as text for the user. That is enough while nothing has to react to a certain error.
 - When the app quits, a run that works breaks off. The core closes it the next time the project is opened.
 - One window, one project. Opening another folder closes the first one, and stops what works in it without asking.

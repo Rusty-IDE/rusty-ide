@@ -50,6 +50,14 @@ impl CodexSignIn {
         saved.map_err(|error| unavailable(&error))
     }
 
+    /// Also signs out the Codex program.
+    pub fn remove(&self) -> Result<(), CredentialError> {
+        match fs::remove_file(self.file()) {
+            Err(error) if error.kind() != ErrorKind::NotFound => Err(unavailable(&error)),
+            _ => Ok(()),
+        }
+    }
+
     fn file(&self) -> PathBuf {
         self.0.join("auth.json")
     }

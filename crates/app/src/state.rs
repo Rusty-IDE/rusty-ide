@@ -1,4 +1,4 @@
-//! What is selected now, for the whole app.
+//! What is selected and known now, for the whole app.
 //!
 //! # What it does
 //! Any part may change it, and any part may follow it. So the Git panel can pick a repository that the title bar shows, without
@@ -11,15 +11,21 @@
 //! # What belongs here
 //! Only what several parts need. What one tab or panel needs alone stays in it.
 
-use std::path::PathBuf;
+use std::{collections::BTreeMap, path::PathBuf};
 
 use tokio::sync::watch;
+
+use crate::models::{Step, Who};
 
 /// See the module.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AppState {
     /// The Git repository the user works with. It is one of the open project.
     pub repository: Option<PathBuf>,
+    /// Who is signed in, by the name of the provider. One that nobody has asked about yet is missing.
+    pub accounts: BTreeMap<&'static str, Who>,
+    /// What the user has to do in the browser, for each sign-in that waits for it.
+    pub sign_ins: BTreeMap<&'static str, Step>,
 }
 
 /// Holds the [`AppState`], and tells everyone who follows it. Cheap to share.

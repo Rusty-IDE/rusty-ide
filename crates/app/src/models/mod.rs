@@ -1,12 +1,12 @@
 //! Where models come from: the providers, and how each of them knows the user.
 //!
-//! `providers.rs` has the list of providers, `keys.rs` keeps the API keys, and `codex_sign_in.rs` reads the sign-in of the
-//! Codex program.
+//! `providers.rs` has the list of providers, `keys.rs` keeps the keys and sign-ins, and `accounts/` says how each provider
+//! knows the user.
 //!
 //! # State it owns
 //! The connections to the providers. All projects share them.
 
-mod codex_sign_in;
+mod accounts;
 mod keys;
 mod providers;
 
@@ -15,13 +15,16 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use rusty_core::{
     models::{Integration, Transport},
-    protocol::{ModelError, Secret},
+    protocol::ModelError,
 };
 
 use crate::{platform::KeyStore, Threads};
 
-pub use self::providers::{Provider, SignIn};
-pub(crate) use self::{codex_sign_in::CodexSignIn, keys::Keys};
+pub(crate) use self::{accounts::CodexSignIn, keys::Keys};
+pub use self::{
+    accounts::{Account, Accounts, InBrowser, Step, TakesKey, Way, Who},
+    providers::Provider,
+};
 
 /// The providers and their models.
 #[async_trait]
@@ -29,14 +32,11 @@ pub trait Models: Send + Sync {
     /// Every provider, in the order to show them. There is at least one.
     fn providers(&self) -> &'static [Provider];
 
-    /// Where a new key is kept, for the user.
-    fn key_place(&self) -> &'static str;
+    /// The user's account with a provider.
+    fn account(&self, provider: &Provider) -> Arc<dyn Account>;
 
     /// Asks a provider which models the user can use.
     async fn list(&self, provider: &'static Provider) -> Result<OfferedModels, String>;
-
-    /// Saves the API key of a provider, in place of the old one.
-    async fn save_key(&self, provider: &'static Provider, key: String) -> Result<(), String>;
 
     /// The provider with this name. An older or newer version of the app may have saved one that this one does not know.
     fn provider(&self, name: &str) -> Result<&'static Provider, String> {
@@ -69,23 +69,41 @@ pub struct ConnectedModels {
     pub(crate) network: Arc<dyn Transport>,
     pub(crate) keys: Arc<Keys>,
     pub(crate) integrations: Vec<Arc<dyn Integration>>,
+    copilot: Arc<dyn Integration>,
     pub(crate) threads: Threads,
 }
 
 impl ConnectedModels {
-    /// With the sign-in of Codex that this user has.
-    pub fn new(network: Arc<dyn Transport>, store: Arc<dyn KeyStore>, threads: Threads) -> Self {
-        Self::with(network, Keys::new(store, CodexSignIn::default()), threads)
+    /// With the sign-in of Codex that this user has. `company` is the address of a company's own GitHub, or empty. When it is
+    /// wrong, everyone's is used, and the second value tells the user.
+    pub fn new(
+        network: Arc<dyn Transport>,
+        store: Arc<dyn KeyStore>,
+        threads: Threads,
+        company: &str,
+    ) -> Result<(Self, Option<String>), String> {
+        let keys = Arc::new(Keys::new(store, CodexSignIn::default()));
+        let with = |company| Self::with(network.clone(), keys.clone(), threads.clone(), company);
+        match with(company) {
+            Ok(models) => Ok((models, None)),
+            Err(why) => Ok((with("")?, Some(why))),
+        }
     }
 
-    pub(crate) fn with(network: Arc<dyn Transport>, keys: Keys, threads: Threads) -> Self {
-        let keys = Arc::new(keys);
-        Self {
-            integrations: providers::integrations(&network, &keys),
+    pub(crate) fn with(
+        network: Arc<dyn Transport>,
+        keys: Arc<Keys>,
+        threads: Threads,
+        company: &str,
+    ) -> Result<Self, String> {
+        let copilot = providers::copilot(&network, &keys, company)?;
+        Ok(Self {
+            integrations: providers::integrations(&network, &keys, copilot.clone()),
+            copilot,
             network,
             keys,
             threads,
-        }
+        })
     }
 }
 
@@ -95,8 +113,8 @@ impl Models for ConnectedModels {
         &providers::PROVIDERS
     }
 
-    fn key_place(&self) -> &'static str {
-        self.keys.place()
+    fn account(&self, provider: &Provider) -> Arc<dyn Account> {
+        provider.account(self.copilot.clone(), self.keys.clone())
     }
 
     async fn list(&self, provider: &'static Provider) -> Result<OfferedModels, String> {
@@ -104,10 +122,11 @@ impl Models for ConnectedModels {
         let mut all = self.integrations.iter();
         let integration = all.find(|one| *one.name() == name).cloned();
         let integration = integration.ok_or("The core does not know this provider.")?;
+        let account = self.account(provider);
         let asked = async move {
             let list = integration.list_models(&provider.credential()).await;
             list.map_err(|problem| match problem {
-                ModelError::SignInNeeded => provider.how_to_sign_in().into(),
+                ModelError::SignInNeeded => account.way().hint(),
                 other => other.to_string(),
             })
         };
@@ -120,11 +139,5 @@ impl Models for ConnectedModels {
             models: models.collect(),
             suggested: list.suggested.map(|name| name.0),
         })
-    }
-
-    async fn save_key(&self, provider: &'static Provider, key: String) -> Result<(), String> {
-        let keys = self.keys.clone();
-        let saved = async move { keys.save(provider.credential(), Secret::new(key)).await };
-        self.threads.run(saved).await
     }
 }

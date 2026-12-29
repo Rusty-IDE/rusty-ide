@@ -27,6 +27,7 @@ fn app(bench: &Bench) -> RustyApp {
         memory: bench.memory.clone(),
         state: Default::default(),
         models: bench.models.clone(),
+        accounts: bench.accounts.clone(),
         projects: bench.projects.clone(),
         processes: Processes::new(Threads::current()),
         startup: vec![],

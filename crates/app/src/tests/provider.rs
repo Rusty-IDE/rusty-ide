@@ -24,7 +24,7 @@ use uuid::Uuid;
 use crate::{
     chats::{ChatId, Heard, Message, News, Request},
     memory::Memory,
-    models::{CodexSignIn, ConnectedModels, Keys, Models, Provider},
+    models::{Accounts, CodexSignIn, ConnectedModels, Keys, Models, Provider},
     platform::{KeyStore, Platform},
     processes::Processes,
     projects::{OpenedProjects, Place, Project, Projects},
@@ -46,6 +46,8 @@ pub struct MadeUp {
     turns: Mutex<VecDeque<Turn>>,
     pub bodies: Mutex<Vec<Value>>,
     pub signed: Mutex<Vec<String>>,
+    /// The user entered the code of a sign-in.
+    pub entered: Notify,
 }
 
 impl MadeUp {
@@ -54,6 +56,7 @@ impl MadeUp {
             turns: Mutex::new(turns.into()),
             bodies: Mutex::default(),
             signed: Mutex::default(),
+            entered: Notify::default(),
         }
     }
 }
@@ -96,13 +99,24 @@ impl Transport for MadeUp {
         Ok(Box::new(Frames(vec![answer].into())))
     }
 
-    async fn fetch(&self, _: WireRequest, _: &AuthHeaders) -> Result<Value, WireFailure> {
+    async fn fetch(&self, request: WireRequest, _: &AuthHeaders) -> Result<Value, WireFailure> {
+        if request.url.ends_with("/user") {
+            return Ok(json!({ "login": "octocat" }));
+        }
         let model = |id: &str| json!({ "id": id, "name": id, "context_length": 100_000, "supported_parameters": ["tools"] });
         Ok(json!({ "data": [model("large"), model("small")] }))
     }
 
-    async fn exchange(&self, _: &str, _: Vec<(String, Secret)>) -> Result<Secret, WireFailure> {
-        Err(WireFailure::TimedOut)
+    /// Signs in as soon as the test says that the user entered the code.
+    async fn exchange(&self, url: &str, _: Vec<(String, Secret)>) -> Result<Secret, WireFailure> {
+        let answer = if url.ends_with("/device/code") {
+            let page = "https://github.com/login/device";
+            json!({ "device_code": "d", "user_code": "AB-12", "verification_uri": page, "expires_in": 900 })
+        } else {
+            self.entered.notified().await;
+            json!({ "access_token": "a-token" })
+        };
+        Ok(Secret::new(answer.to_string()))
     }
 }
 
@@ -137,6 +151,11 @@ impl KeyStore for Drawer {
         self.0.lock().unwrap().insert(name.into(), key.into());
         Ok(())
     }
+
+    fn remove(&self, name: &str) -> Result<(), String> {
+        self.0.lock().unwrap().remove(name);
+        Ok(())
+    }
 }
 
 impl Platform for Drawer {
@@ -158,6 +177,7 @@ pub struct Bench {
     pub provider: Arc<MadeUp>,
     pub drawer: Drawer,
     pub models: Arc<ConnectedModels>,
+    pub accounts: Accounts,
     pub projects: Arc<OpenedProjects>,
     pub memory: Arc<dyn Saved<Memory>>,
     pub project: Arc<Project>,
@@ -167,15 +187,26 @@ pub struct Bench {
     pub folder: TempDir,
 }
 
+fn connected(provider: &Arc<MadeUp>, drawer: &Drawer, folder: &TempDir) -> Arc<ConnectedModels> {
+    let codex = CodexSignIn::at(&folder.path().join("codex"));
+    let keys = Arc::new(Keys::new(drawer.key_store(), codex));
+    let models = ConnectedModels::with(provider.clone(), keys, Threads::current(), "");
+    Arc::new(models.unwrap())
+}
+
+fn accounts(models: &Arc<ConnectedModels>) -> Accounts {
+    let threads = Threads::current();
+    let processes = Processes::new(threads.clone());
+    Accounts::new(models.clone(), processes, SharedState::default(), threads)
+}
+
 /// With a saved key, and a model that does this.
 pub async fn bench(turns: Vec<Turn>) -> Bench {
     let provider = Arc::new(MadeUp::new(turns));
     let folder = tempfile::tempdir().unwrap();
     let drawer = Drawer::default();
-    let codex = CodexSignIn::at(&folder.path().join("codex"));
-    let keys = Keys::new(drawer.key_store(), codex);
-    let models = ConnectedModels::with(provider.clone(), keys, Threads::current());
-    let models = Arc::new(models);
+    let models = connected(&provider, &drawer, &folder);
+    let accounts = accounts(&models);
     let memory: Arc<dyn Saved<Memory>> =
         Arc::new(JsonFile::open(folder.path().join("memory.json")).0);
     let platform = Arc::new(drawer.clone());
@@ -183,21 +214,22 @@ pub async fn bench(turns: Vec<Turn>) -> Bench {
         models.clone(),
         platform,
         memory.clone(),
-        Processes::new(Threads::current()),
-        SharedState::default(),
+        accounts.processes.clone(),
+        accounts.state.clone(),
     ));
     projects.open(folder.path().into()).await.unwrap();
     let Place::Project(project) = projects.place().borrow().clone() else {
         panic!("it is open")
     };
     let openrouter = models.provider("openrouter").unwrap();
-    let saved = models.save_key(openrouter, "a-key".into());
+    let saved = accounts.save_key(openrouter, "a-key".into());
     saved.await.unwrap();
     let (tell, heard) = channel(8);
     Bench {
         provider,
         drawer,
         models,
+        accounts,
         projects,
         memory,
         project,

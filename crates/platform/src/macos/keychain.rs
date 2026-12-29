@@ -34,8 +34,19 @@ impl KeyStore for Keychain {
 
     fn write(&self, name: &str, key: &str) -> Result<(), String> {
         let written = entry(name)?.set_password(key);
-        written.map_err(|problem| format!("the Keychain could not be changed: {problem}"))
+        written.map_err(|problem| not_changed(&problem))
     }
+
+    fn remove(&self, name: &str) -> Result<(), String> {
+        match entry(name)?.delete_credential() {
+            Ok(()) | Err(Error::NoEntry) => Ok(()),
+            Err(problem) => Err(not_changed(&problem)),
+        }
+    }
+}
+
+fn not_changed(problem: &Error) -> String {
+    format!("the Keychain could not be changed: {problem}")
 }
 
 fn entry(name: &str) -> Result<Entry, String> {

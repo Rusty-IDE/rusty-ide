@@ -2,7 +2,10 @@
 
 use std::{
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
     time::Duration,
 };
 
@@ -12,7 +15,9 @@ use rusty_app::{
     chats::{ChatId, Chats, Heard, Message, SavedChat, Transcript},
     files::{Entry, Files},
     memory::Memory,
-    models::{Models, OfferedModels, Provider, SignIn},
+    models::{
+        Account, Accounts, InBrowser, Models, OfferedModel, OfferedModels, Provider, Step, Way, Who,
+    },
     processes::{Process, Processes, SignsOfLife},
     projects::{repositories::FindRepositories, Place, Project, Projects},
     saved::JsonFile,
@@ -20,7 +25,7 @@ use rusty_app::{
     state::SharedState,
     RustyApp, Threads,
 };
-use tokio::sync::{mpsc::Sender, watch};
+use tokio::sync::{mpsc::Sender, watch, Notify};
 
 use crate::{theme, window::MainWindow};
 
@@ -46,12 +51,55 @@ impl Chats for Notebook {
     fn stop(&self, _: ChatId) {}
 }
 
-struct OneProvider;
+/// One provider, where the user signs in with a code.
+#[derive(Clone, Default)]
+pub struct OneProvider {
+    is_signed_in: Arc<AtomicBool>,
+    /// The user entered the code.
+    pub entered: Arc<Notify>,
+}
+
+#[async_trait]
+impl Account for OneProvider {
+    fn way(&self) -> Way<'_> {
+        Way::Browser(self)
+    }
+
+    async fn who(&self) -> Result<Who, String> {
+        let is_signed_in = self.is_signed_in.load(Ordering::SeqCst);
+        Ok(if is_signed_in {
+            Who::Named("octocat".into())
+        } else {
+            Who::Nobody
+        })
+    }
+
+    async fn sign_out(&self) -> Result<(), String> {
+        self.is_signed_in.store(false, Ordering::SeqCst);
+        Ok(())
+    }
+
+    fn sign_out_also(&self) -> Option<&'static str> {
+        Some("Something else ends, too.")
+    }
+}
+
+#[async_trait]
+impl InBrowser for OneProvider {
+    async fn sign_in(&self, show: &(dyn Fn(Step) + Send + Sync)) -> Result<String, String> {
+        show(Step {
+            page: "https://made.up/device".into(),
+            code: "AB-12".into(),
+        });
+        self.entered.notified().await;
+        self.is_signed_in.store(true, Ordering::SeqCst);
+        Ok("octocat".into())
+    }
+}
 
 static PROVIDER: [Provider; 1] = [Provider {
     label: "Made up",
     name: "made-up",
-    sign_in: SignIn::Key,
 }];
 
 #[async_trait]
@@ -60,16 +108,18 @@ impl Models for OneProvider {
         &PROVIDER
     }
 
-    fn key_place(&self) -> &'static str {
-        "a drawer"
+    fn account(&self, _: &Provider) -> Arc<dyn Account> {
+        Arc::new(self.clone())
     }
 
     async fn list(&self, _: &'static Provider) -> Result<OfferedModels, String> {
-        Ok(OfferedModels::default())
-    }
-
-    async fn save_key(&self, _: &'static Provider, _: String) -> Result<(), String> {
-        Ok(())
+        Ok(OfferedModels {
+            models: vec![OfferedModel {
+                name: "small".into(),
+                label: "Small".into(),
+            }],
+            suggested: Some("small".into()),
+        })
     }
 }
 
@@ -127,6 +177,7 @@ pub struct Bench {
     pub said: Arc<Notebook>,
     pub memory: Arc<JsonFile<Memory>>,
     pub settings: Arc<JsonFile<Settings>>,
+    pub provider: OneProvider,
     pub app: RustyApp,
     pub folder: tempfile::TempDir,
 }
@@ -146,13 +197,18 @@ pub fn bench() -> Bench {
     };
     let memory = Arc::new(JsonFile::open(folder.path().join("memory.json")).0);
     let settings = Arc::new(JsonFile::<Settings>::open(folder.path().join("settings.json")).0);
+    let provider = OneProvider::default();
+    let models = Arc::new(provider.clone());
+    let threads = Threads::new().unwrap();
+    let processes = Processes::new(threads.clone());
     let app = RustyApp {
+        accounts: Accounts::new(models.clone(), processes.clone(), state.clone(), threads),
         settings: settings.clone(),
         memory: memory.clone(),
         state,
-        models: Arc::new(OneProvider),
+        models,
         projects: Arc::new(AlwaysOpen(watch::Sender::new(Place::Project(project)))),
-        processes: Processes::new(Threads::new().unwrap()),
+        processes,
         startup: vec![Arc::new(Broken), Arc::new(find_repositories)],
         problems: vec!["a problem".into()],
     };
@@ -160,6 +216,7 @@ pub fn bench() -> Bench {
         said,
         memory,
         settings,
+        provider,
         app,
         folder,
     }
