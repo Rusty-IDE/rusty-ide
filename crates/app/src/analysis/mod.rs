@@ -7,6 +7,8 @@
 //!
 //! `follow.rs` notices when an analysis is needed, and `process.rs` does what waits, one repository after the other.
 //!
+//! `health/` says what the result means for the user.
+//!
 //! # State it owns
 //! None. [`Analyses`] belong to the project, and `keep.rs` has the last one of each repository on the disk.
 //!
@@ -28,6 +30,7 @@ mod analyser;
 mod analyses;
 mod connections;
 mod follow;
+mod health;
 mod judge;
 mod keep;
 mod languages;
@@ -46,7 +49,8 @@ use serde::{Deserialize, Serialize};
 pub use self::{
     analyses::{Analyses, Done},
     follow::FollowCode,
-    process::AnalyseCode,
+    health::{ask_to_fix, name_of_kind, Band, Filter, FolderHealth, Health, Issue, Kind, Severity},
+    process::{AnalyseCode, ANALYSIS},
 };
 
 /// Is raised when [`Analysis`] is written differently.

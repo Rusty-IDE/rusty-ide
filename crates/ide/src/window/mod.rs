@@ -3,7 +3,7 @@
 //! # What it does
 //! Draws the title bar, the rail (`rail.rs`), the [sidebar](crate::sidebar) beside the [tabs](crate::tabs), what went
 //! wrong (`notices.rs`) and the
-//! bar at the bottom with the work in the background (`processes.rs`). `bottom.rs` is the place of the terminals. `open.rs` makes the tabs and panels, `leave.rs` asks before
+//! bar at the bottom with the work in the background (`processes.rs`). `bottom.rs` is the place of the terminals. `open.rs` opens the tabs and panels, `make.rs` makes the tabs, `leave.rs` asks before
 //! something is lost, and `place.rs` remembers where the window was.
 //!
 //! # State it owns
@@ -11,6 +11,7 @@
 
 mod bottom;
 mod leave;
+mod make;
 mod notices;
 mod open;
 pub mod place;

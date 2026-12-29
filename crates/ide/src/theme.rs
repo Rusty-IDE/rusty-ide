@@ -139,6 +139,11 @@ pub fn goal_icon() -> Icon {
     Icon::default().data(include_bytes!("../assets/target.svg"))
 }
 
+/// How good the code is, also of Lucide.
+pub fn health_icon() -> Icon {
+    Icon::default().data(include_bytes!("../assets/heart-pulse.svg"))
+}
+
 /// The integrations, also of Lucide.
 pub fn integrations_icon() -> Icon {
     Icon::default().data(include_bytes!("../assets/cpu.svg"))

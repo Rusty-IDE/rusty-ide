@@ -16,6 +16,8 @@ pub enum What {
     Projects,
     Settings,
     Integrations,
+    /// How good the code is.
+    CodeHealth,
     /// The skills or the workflows.
     Library(Kind),
     Chat(ChatId),

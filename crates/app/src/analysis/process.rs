@@ -23,6 +23,9 @@ use super::{
     Analysis,
 };
 
+/// How the user sees the process.
+pub const ANALYSIS: &str = "Code analysis";
+
 /// The process. It ends when none waits any more.
 pub struct AnalyseCode {
     project: Arc<Project>,
@@ -94,7 +97,7 @@ impl AnalyseCode {
 #[async_trait]
 impl Process for AnalyseCode {
     fn name(&self) -> &'static str {
-        "Code analysis"
+        ANALYSIS
     }
 
     fn patience(&self) -> Option<Duration> {

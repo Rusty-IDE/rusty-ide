@@ -3,6 +3,7 @@
 mod computer;
 mod files;
 mod git;
+mod health;
 mod integrations;
 mod made_up;
 mod made_up_git;

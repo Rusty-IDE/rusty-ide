@@ -9,6 +9,7 @@ use std::{
 use async_trait::async_trait;
 use gpui_kit::{AnyWindowHandle, AppContext as _, TestAppContext};
 use rusty_app::{
+    analysis::{AnalyseCode, FollowCode},
     files::{Documents, Files, SystemWatcher},
     git::{FindRepositories, FollowRepositories},
     library::{Library, ReadLibrary},
@@ -97,7 +98,11 @@ fn project(
     ))
 }
 
-fn startup(project: &Arc<Project>, state: &SharedState) -> Vec<Arc<dyn Process>> {
+fn startup(
+    project: &Arc<Project>,
+    state: &SharedState,
+    processes: &Processes,
+) -> Vec<Arc<dyn Process>> {
     let find_repositories = FindRepositories {
         project: project.clone(),
         state: state.clone(),
@@ -111,11 +116,17 @@ fn startup(project: &Arc<Project>, state: &SharedState) -> Vec<Arc<dyn Process>>
         project: project.clone(),
         state: state.clone(),
     };
+    let follow_code = FollowCode {
+        project: project.clone(),
+        processes: processes.clone(),
+        analyse: Arc::new(AnalyseCode::new(project.clone(), state.clone(), None)),
+    };
     vec![
         Arc::new(Broken),
         Arc::new(find_repositories),
         Arc::new(follow_repositories),
         Arc::new(read_library),
+        Arc::new(follow_code),
     ]
 }
 
@@ -128,12 +139,12 @@ pub fn bench() -> Bench {
     let files = files(&threads);
     let git = Arc::new(MadeUpGit::default());
     let project = project(folder.path(), files.clone(), &said, &decisions, &git);
-    let startup = startup(&project, &state);
     let memory = Arc::new(JsonFile::open(folder.path().join("memory.json")).0);
     let settings = Arc::new(JsonFile::<Settings>::open(folder.path().join("settings.json")).0);
     let provider = OneProvider::new(settings.clone());
     let models = Arc::new(provider.clone());
     let processes = Processes::new(threads.clone());
+    let startup = startup(&project, &state, &processes);
     let app = RustyApp {
         terminals: terminals(),
         documents: Documents::new(files, threads.clone()),

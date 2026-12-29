@@ -127,6 +127,13 @@ impl Chat {
         cx.notify();
     }
 
+    /// Puts a text into the field, as if the user had written it.
+    pub fn write(&self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let text = text.to_owned();
+        self.text
+            .update(cx, |field, cx| field.set_value(text, window, cx));
+    }
+
     /// Shows what was saved of the chat.
     pub fn load(&self, cx: &mut Context<Self>) {
         let (id, chats) = (self.id, self.chats.clone());

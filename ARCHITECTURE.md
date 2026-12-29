@@ -45,7 +45,7 @@ The window only sees interfaces, so it can be tested with made-up ones, and a be
 | `Terminals` | Starting a shell, typing in it, and what to show of it. It has one behaviour, and a real shell is quick enough for tests, so it is no trait | `Terminals`, with `alacritty_terminal` |
 | `Process` | Work in the background | The processes in `startup.rs`, `FindRepositories`, `FollowRepositories`, `WatchFiles`, `ReadLibrary`, `FollowCode`, `AnalyseCode`, and `SignInOnPage` |
 | `Mountable` | What a tab and a panel have in common, in the crate `ide` | See the next two |
-| `Tab` | Something that is shown in a tab, in the crate `ide` | Chat, changes, difference, file, terminal, integrations, skills, workflows, settings and projects |
+| `Tab` | Something that is shown in a tab, in the crate `ide` | Chat, changes, difference, file, terminal, Code Health, integrations, skills, workflows, settings and projects |
 | `Panel` | Something that is shown in the sidebar, in the crate `ide` | Files, chats and Git |
 | `Platform`, `KeyStore` | What differs per system | `macos` in the crate `platform` |
 
@@ -60,7 +60,7 @@ A few patterns come back everywhere, and are worth knowing:
 | Strategy: one interface, behaviours to choose from | `Platform`, `KeyStore`, `Account` |
 | Command: work as a thing that can be started, stopped and run again | `Process`, `Order` for Git, and `Action` of a tab or panel |
 | Observer: whoever shows something follows it, and is not told what to do | `changes()` in `app`, `follow` in `ide/src/shared.rs` |
-| Factory: one place makes the things, the rest knows the interface | `RustyApp::start`, `ide/src/window/open.rs` |
+| Factory: one place makes the things, the rest knows the interface | `RustyApp::start`, `ide/src/window/make.rs` |
 
 A feature has one interface, for those who use it from outside. The parts inside a feature have none, because nobody else can
 see them. An interface inside is added when a second behaviour exists, or when a test needs a made-up one.
@@ -123,10 +123,10 @@ The window has two places in which things are mounted, and each place knows only
 
 ```text
 crates/ide/src
-  window/            the frame: rail, title, bar at the bottom. `open.rs` makes the tabs and panels
+  window/            the frame: rail, title, bar at the bottom. `make.rs` makes the tabs, `open.rs` opens them
                      `bottom.rs` = the place of the terminals, below the others
   tabs/              tab.rs = what a tab is     space/ = where they are open
-    changes/  chat/  difference/  file/  integrations/  library/  projects/  settings/  terminal/
+    changes/  chat/  difference/  file/  health/  integrations/  library/  projects/  settings/  terminal/
   mountable.rs       what a tab and a panel have in common
   lines.rs           shows changed lines, for the tabs that have some
   sidebar/           panel.rs = what a panel is     mod.rs = where one is shown
@@ -158,7 +158,7 @@ A panel opens nothing itself. It says what the user wants, and the window opens 
 `Panel` adds a `name` for the rail, and `read_again` for when the agent may have changed something.
 
 What is in the background is not drawn, but keeps its state and goes on working. A new tab is a folder, a value of `What`, and
-a line in `window/open.rs`. A new panel is a folder and a line there.
+a line in `window/make.rs`. A new panel is a folder and a line in `window/open.rs`.
 
 There are two places for tabs, both a `Tabs`: the large one, and the one at the bottom for terminals. `window/open.rs` decides
 where a tab goes.
@@ -313,8 +313,8 @@ shows what Git does or why it did not work.
 ## Analysis of the code
 
 Every repository of the project is analysed (`app/src/analysis`): each file of code gets a score from 1 to 10, and the reasons for
-it. No model is asked for that, so it costs nothing, and the same code always gets the same score. Nothing in the window shows the
-result yet. Only the bar at the bottom tells that it works.
+it. No model is asked for that, so it costs nothing, and the same code always gets the same score. The bar at the
+bottom tells that it works.
 
 1. `FollowCode` notices that an analysis is needed: a repository was found, a file of code changed, or there is a new commit. It
    waits until nothing changed for 3 seconds, but not longer than 30, and lets the repository wait in `Analyses`.
@@ -329,6 +329,16 @@ When the user stops `AnalyseCode`, no change starts it again. "Again" goes on wi
 failed is tried again with the next change.
 
 A project of 1,800 files takes about 6 seconds the first time, and less than one after a change. It uses half of the processors at most.
+
+### What the user sees of it
+
+The Code Health tab (`ide/src/tabs/health`) shows the selected repository. `Health` in `app/src/analysis/health` makes what it
+shows out of an analysis: the score of everything, the kinds of issues, the folders, and the files that fit a `Filter`. The tab
+makes it once for every analysis, not whenever it is drawn.
+
+A file that is selected says what is wrong with it and what helps. That advice is written in `advice.rs`, one for each kind of
+issue, and a test sees to it that none is missing. "Improve with the agent" writes these into a new chat with the skill
+`refactor`. The user sends it, so nothing is spent and nothing changes by a click alone.
 
 What a `.gitignore` names is left out, and so is a repository inside of another one, which is analysed for itself.
 
