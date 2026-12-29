@@ -26,8 +26,10 @@ use crate::{
     memory::Memory,
     models::{CodexSignIn, ConnectedModels, Keys, Models, Provider},
     platform::{KeyStore, Platform},
+    processes::Processes,
     projects::{OpenedProjects, Place, Project, Projects},
     saved::{JsonFile, Saved},
+    state::SharedState,
     Threads,
 };
 
@@ -181,6 +183,8 @@ pub async fn bench(turns: Vec<Turn>) -> Bench {
         models.clone(),
         platform,
         memory.clone(),
+        Processes::new(Threads::current()),
+        SharedState::default(),
     ));
     projects.open(folder.path().into()).await.unwrap();
     let Place::Project(project) = projects.place().borrow().clone() else {

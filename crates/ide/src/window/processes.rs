@@ -1,0 +1,83 @@
+//! Shows the work in the background: in the bar at the bottom, and as a list when the user clicks there.
+
+use gpui_kit::{
+    component::{
+        button::{Button, ButtonVariants as _},
+        h_flex,
+        popover::Popover,
+        v_flex, ActiveTheme as _, Sizable as _,
+    },
+    *,
+};
+use rusty_app::processes::{Processes, Shown, State};
+
+use crate::shared::heading;
+
+use super::MainWindow;
+
+impl MainWindow {
+    pub(super) fn draw_processes(&self, cx: &App) -> impl IntoElement {
+        let all = self.processes.read(cx).clone();
+        let working = all.iter().filter(|one| one.state == State::Working);
+        let working: Vec<_> = working.map(|one| one.name).collect();
+        let failed = all.iter().any(|one| matches!(one.state, State::Failed(_)));
+        let label = match (working.is_empty(), failed) {
+            (false, _) => format!("Working: {}", working.join(", ")),
+            (true, true) => "Something failed".into(),
+            (true, false) => "Ready".into(),
+        };
+        let button = Button::new("processes")
+            .ghost()
+            .xsmall()
+            .loading(!working.is_empty())
+            .label(label);
+        let processes = self.shared.app.processes.clone();
+        Popover::new("process-list")
+            .anchor(Anchor::BottomLeft)
+            .trigger(button)
+            .content(move |_, _, cx| {
+                let lines = all.iter().map(|one| draw_line(one, &processes, cx));
+                v_flex()
+                    .w(rems(26.))
+                    .gap_2()
+                    .child(heading("In the background", cx))
+                    .children(lines.collect::<Vec<_>>())
+            })
+    }
+}
+
+fn draw_line(one: &Shown, processes: &Processes, cx: &App) -> AnyElement {
+    let (name, theme) = (one.name, cx.theme());
+    let (state, color) = match &one.state {
+        State::Working => ("working".into(), theme.primary),
+        State::Done => ("done".into(), theme.success),
+        State::Stopped => ("stopped".into(), theme.muted_foreground),
+        State::Failed(why) => (why.clone(), theme.danger),
+    };
+    let processes = processes.clone();
+    let button = Button::new(name).ghost().xsmall();
+    let button = if one.state == State::Working {
+        button
+            .label("Stop")
+            .on_click(move |_, _, _| processes.stop(name))
+    } else {
+        button
+            .label("Again")
+            .on_click(move |_, _, _| processes.again(name))
+    };
+    let facts = h_flex()
+        .gap_2()
+        .text_xs()
+        .child(div().min_w_0().text_color(color).child(state))
+        .child(
+            div()
+                .text_color(theme.muted_foreground)
+                .child(one.how_far.clone()),
+        );
+    h_flex()
+        .gap_3()
+        .text_sm()
+        .child(v_flex().flex_1().min_w_0().child(name).child(facts))
+        .child(button)
+        .into_any_element()
+}

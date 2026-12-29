@@ -5,7 +5,8 @@ A desktop app in which an AI agent works on your code. It is written in Rust, it
 [rusty-core](https://github.com/Rusty-IDE/rusty-core).
 
 This is the beginning of a new version. It can open a folder and chat with the agent, which reads and changes files, runs
-commands and searches the web. It has no editor, terminal or settings page yet, and it runs only on macOS so far.
+commands and searches the web. Chats, files and settings are in tabs, beside a panel with the files, the chats and the Git
+repositories of the project. It has no editor or terminal yet, and it runs only on macOS so far.
 
 ## Run it
 
@@ -16,7 +17,7 @@ cargo run
 cargo run -- path/to/a/project
 ```
 
-The first build takes a few minutes. Then pick a model under the text field: from Codex, when you are signed in with the
+The first build takes a few minutes. Then pick a model above the chat: from Codex, when you are signed in with the
 Codex program, or from OpenRouter, OpenAI, Anthropic, Mistral or OpenCode with an API key.
 
 ## What is saved, and where
@@ -25,16 +26,17 @@ Codex program, or from OpenRouter, OpenAI, Anthropic, Mistral or OpenCode with a
 | --- | --- |
 | Chats | `.rusty/chats/chats.db` in the project. A `.gitignore` beside it keeps them out of Git |
 | API keys | The Keychain of macOS, under the name "Rusty IDE keys" |
-| The last folders and the model | `~/Library/Application Support/Rusty IDE/settings.json` |
+| What you chose in the settings | `~/Library/Application Support/Rusty IDE/settings.json` |
+| The last folders, and where the window was | `memory.json` in the same folder |
 
 ## The code
 
-`src/main.rs` says where things are. The rule behind it: the core decides, and the window shows.
+[ARCHITECTURE.md](ARCHITECTURE.md) says where things are, and why.
 
 ```sh
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace
 cargo deny check   # needs `cargo install cargo-deny`
 ```
 
@@ -49,3 +51,5 @@ To look at the window from a script, build it with `--features driver` and set `
 ## License
 
 MIT or Apache-2.0, as you like.
+
+The icons `files.svg` and `git-branch.svg` are from [Lucide](https://lucide.dev), under its [license](crates/ide/assets/LICENSE-LUCIDE).

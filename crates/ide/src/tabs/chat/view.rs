@@ -1,0 +1,31 @@
+//! Draws a chat.
+
+use gpui_kit::{
+    component::{alert::Alert, v_flex, ActiveTheme as _},
+    *,
+};
+
+use super::Chat;
+
+impl Render for Chat {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        v_flex()
+            .size_full()
+            .min_w_0()
+            .bg(cx.theme().background)
+            .child(self.draw_top(cx))
+            .child(self.draw_items(cx))
+            .child(
+                v_flex()
+                    .w_full()
+                    .max_w(rems(52.))
+                    .mx_auto()
+                    .px_4()
+                    .pb_4()
+                    .gap_3()
+                    .children(self.problem.clone().map(|why| Alert::error("problem", why)))
+                    .children(self.draw_request(cx))
+                    .child(self.draw_composer(cx)),
+            )
+    }
+}

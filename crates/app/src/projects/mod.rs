@@ -1,6 +1,7 @@
 //! Opening a folder as a project.
 //!
-//! `open.rs` puts the core together for a folder, and `rusty_folder.rs` takes care of its folder `.rusty`.
+//! `open.rs` puts the core together for a folder, `rusty_folder.rs` takes care of its folder `.rusty`, and `repositories.rs`
+//! looks for Git repositories in it.
 //!
 //! # State it owns
 //! Which project is open. The rest of the app follows it.
@@ -9,6 +10,7 @@
 //! The window does not hold the open project itself, because it is not the only one that opens one: the startup does, too.
 
 mod open;
+pub mod repositories;
 mod rusty_folder;
 
 use std::{
@@ -19,9 +21,10 @@ use std::{
 use async_trait::async_trait;
 use tokio::sync::{watch, Mutex};
 
+use self::repositories::FindRepositories;
 use crate::{
-    chats::Chats, memory::Memory, models::ConnectedModels, platform::Platform, saved::Saved,
-    threads::blocking,
+    chats::Chats, files::Files, memory::Memory, models::ConnectedModels, platform::Platform,
+    processes::Processes, saved::Saved, state::SharedState, threads::blocking,
 };
 
 /// Opens projects. One is open at a time.
@@ -50,12 +53,20 @@ pub enum Place {
 pub struct Project {
     folder: PathBuf,
     chats: Arc<dyn Chats>,
+    files: Arc<dyn Files>,
+    /// The folders with a Git repository, as far as they are found.
+    repositories: watch::Sender<Vec<PathBuf>>,
 }
 
 impl Project {
-    /// A folder with its chats.
-    pub fn new(folder: PathBuf, chats: Arc<dyn Chats>) -> Self {
-        Self { folder, chats }
+    /// A folder with its chats and files.
+    pub fn new(folder: PathBuf, chats: Arc<dyn Chats>, files: Arc<dyn Files>) -> Self {
+        Self {
+            folder,
+            chats,
+            files,
+            repositories: watch::Sender::default(),
+        }
     }
 
     /// Where it is.
@@ -67,6 +78,16 @@ impl Project {
     pub fn chats(&self) -> &Arc<dyn Chats> {
         &self.chats
     }
+
+    /// Its files.
+    pub fn files(&self) -> &Arc<dyn Files> {
+        &self.files
+    }
+
+    /// Its Git repositories. More may come while the process that looks for them works.
+    pub fn repositories(&self) -> watch::Receiver<Vec<PathBuf>> {
+        self.repositories.subscribe()
+    }
 }
 
 /// The real one, with a core for each project.
@@ -74,6 +95,8 @@ pub struct OpenedProjects {
     models: Arc<ConnectedModels>,
     platform: Arc<dyn Platform>,
     memory: Arc<dyn Saved<Memory>>,
+    processes: Processes,
+    state: SharedState,
     place: watch::Sender<Place>,
     /// One folder after the other. The last one stays.
     opening: Mutex<()>,
@@ -85,11 +108,15 @@ impl OpenedProjects {
         models: Arc<ConnectedModels>,
         platform: Arc<dyn Platform>,
         memory: Arc<dyn Saved<Memory>>,
+        processes: Processes,
+        state: SharedState,
     ) -> Self {
         Self {
             models,
             platform,
             memory,
+            processes,
+            state,
             place: watch::Sender::default(),
             opening: Mutex::default(),
         }
@@ -117,7 +144,14 @@ impl Projects for OpenedProjects {
         });
         match self.models.threads.run(opened).await {
             Ok(project) => {
-                self.place.send_replace(Place::Project(project.into()));
+                let project = Arc::new(project);
+                // It was one of the project before.
+                self.state.change(|state| state.repository = None);
+                self.place.send_replace(Place::Project(project.clone()));
+                self.processes.start(Arc::new(FindRepositories {
+                    project,
+                    state: self.state.clone(),
+                }));
                 let edit = Box::new(|memory: &mut Memory| memory.opened(&folder));
                 self.memory.change(edit)
             }

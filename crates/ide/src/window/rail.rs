@@ -1,15 +1,39 @@
-//! Draws the narrow bar on the left with a button for each page.
+//! Draws the narrow bar on the left. The upper buttons show a panel or hide it, and the lower ones open a tab.
 
 use gpui_kit::{
     component::{tooltip::Tooltip, v_flex, ActiveTheme as _, Icon, IconName},
-    prelude::FluentBuilder as _,
-    *,
+    prelude::FluentBuilder,
+    TestSupportExt as _, *,
 };
 
-use super::{MainWindow, Page};
+use crate::tabs::What;
+
+use super::MainWindow;
 
 impl MainWindow {
     pub(super) fn draw_rail(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let panels = self.sidebar.read(cx).buttons(cx).into_iter().enumerate();
+        let panels = panels.map(|(place, (name, icon, is_shown))| {
+            let toggle = cx.listener(move |main, _, _, cx| {
+                main.sidebar
+                    .update(cx, |sidebar, cx| sidebar.toggle(place, cx));
+            });
+            draw_button(name, icon, cx)
+                .aria_selected(is_shown)
+                .when(is_shown, |button| {
+                    button
+                        .bg(cx.theme().sidebar_accent)
+                        .text_color(cx.theme().primary)
+                })
+                .on_click(toggle)
+        });
+        let panels: Vec<_> = panels.collect();
+        let opens = |what: What, name, icon| {
+            let open = cx.listener(move |main, _, window, cx| main.open(what.clone(), window, cx));
+            draw_button(name, Icon::new(icon), cx).on_click(open)
+        };
+        let projects = opens(What::Projects, "Projects", IconName::FolderOpen);
+        let settings = opens(What::Settings, "Settings", IconName::Settings);
         v_flex()
             .w(rems(3.))
             .flex_none()
@@ -19,36 +43,31 @@ impl MainWindow {
             .bg(cx.theme().status_bar)
             .border_r_1()
             .border_color(cx.theme().border)
-            .child(self.draw_button(Page::Start, "Open folder", IconName::FolderOpen, cx))
-            .child(self.draw_button(Page::Project, "Agent", IconName::Bot, cx))
+            .children(panels)
             .child(div().flex_1())
-            .child(self.draw_button(Page::Settings, "Settings", IconName::Settings, cx))
+            .child(projects)
+            .child(settings)
     }
+}
 
-    fn draw_button(
-        &self,
-        page: Page,
-        label: &'static str,
-        icon: IconName,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let is_shown = self.page == page;
-        let theme = cx.theme();
-        let (hover, selected, primary) = (theme.accent, theme.sidebar_accent, theme.primary);
-        div()
-            .id(label)
-            .role(Role::Button)
-            .aria_label(label)
-            .aria_selected(is_shown)
-            .tab_index(0)
-            .p_2()
-            .rounded(theme.radius)
-            .cursor_pointer()
-            .text_color(theme.muted_foreground)
-            .hover(|button| button.bg(hover))
-            .when(is_shown, |button| button.bg(selected).text_color(primary))
-            .tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
-            .on_click(cx.listener(move |main, _, _, cx| main.show(page, cx)))
-            .child(Icon::new(icon))
-    }
+fn draw_button(
+    label: &'static str,
+    icon: Icon,
+    cx: &App,
+) -> impl StatefulInteractiveElement + Styled + FluentBuilder + IntoElement + use<> {
+    let theme = cx.theme();
+    let hover = theme.accent;
+    div()
+        .id(label)
+        .test_support()
+        .role(Role::Button)
+        .aria_label(label)
+        .tab_index(0)
+        .p_2()
+        .rounded(theme.radius)
+        .cursor_pointer()
+        .text_color(theme.muted_foreground)
+        .hover(|button| button.bg(hover))
+        .tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
+        .child(icon)
 }

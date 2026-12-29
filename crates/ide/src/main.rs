@@ -1,19 +1,19 @@
 //! The window of Rusty IDE.
 //!
 //! # Where things are
-//! - [`window`]: the frame around everything: the title bar, the pages to pick, and what went wrong.
-//! - [`project`]: the page of an open project, with the list of its chats.
-//! - [`chat`]: one conversation.
-//! - [`settings`]: the settings page, and picking a model.
+//! - [`window`]: the frame around everything. It opens the tabs and the panels.
+//! - [`tabs`]: what a tab is, the place for them, and a folder for each kind.
+//! - [`sidebar`]: the same for the panels beside the tabs.
+//! - [`mountable`]: what tabs and panels have in common.
 //! - [`theme`]: the colours. [`shared`]: what several of these need.
 //!
 //! What Rusty can do is in the crate `rusty-app`. This one only shows it and passes on what the user does.
 //! `ARCHITECTURE.md` says why.
 
-mod chat;
-mod project;
-mod settings;
+mod mountable;
 mod shared;
+mod sidebar;
+mod tabs;
 #[cfg(test)]
 mod tests;
 mod theme;
@@ -27,7 +27,7 @@ use rusty_platform::this_computer;
 
 use crate::window::MainWindow;
 
-actions!(rusty, [Quit]);
+actions!(rusty, [Quit, CloseTab]);
 
 /// The first argument of the program can be a folder, which is then opened.
 fn main() -> ExitCode {
@@ -54,9 +54,11 @@ fn open_window(app: RustyApp, cx: &mut App) {
     cx.on_action(|_: &Quit, cx| cx.quit());
     // The main key of the system: `cmd` on a Mac, and `ctrl` elsewhere.
     let quit = KeyBinding::load("secondary-q", Box::new(Quit), None, false, None, cx);
-    cx.bind_keys(quit);
+    let close = KeyBinding::load("secondary-w", Box::new(CloseTab), None, false, None, cx);
+    cx.bind_keys(quit.into_iter().chain(close));
     cx.set_menus(vec![
-        Menu::new("Rusty IDE").items([MenuItem::action("Quit Rusty IDE", Quit)])
+        Menu::new("Rusty IDE").items([MenuItem::action("Quit Rusty IDE", Quit)]),
+        Menu::new("Window").items([MenuItem::action("Close tab", CloseTab)]),
     ]);
     // The one window is the app.
     cx.on_window_closed(|cx, _| cx.quit()).detach();

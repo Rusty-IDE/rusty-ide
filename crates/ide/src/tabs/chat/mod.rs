@@ -1,8 +1,9 @@
 //! One conversation with the agent.
 //!
 //! # What it does
-//! Shows a [`Conversation`], which knows everything that is said and done, and passes on what the user does. `items.rs` draws the
-//! list, `composer.rs` the text field and the bar above, and `requests.rs` what the agent asks.
+//! Shows a [`Conversation`], which knows everything that is said and done, and passes on what the user does. `tab.rs`
+//! says what it is as a tab, and `view.rs` draws it: with `items.rs` for the list, `composer.rs` for the text field and the bar
+//! above, and `requests.rs` for what the agent asks.
 //!
 //! # State it owns
 //! Only what is about showing it: the text the user is writing, and which outputs are open.
@@ -10,6 +11,8 @@
 mod composer;
 mod items;
 mod requests;
+mod tab;
+mod view;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -18,11 +21,9 @@ use std::{
 
 use gpui_kit::{
     component::{
-        alert::Alert,
         input::{InputEvent, TextareaState},
         message_scroller::MessageScrollerState,
         text::TextViewState,
-        v_flex, ActiveTheme as _,
     },
     *,
 };
@@ -67,7 +68,6 @@ impl Chat {
                 .submit_on_enter(true)
                 .placeholder("Message the agent…")
         });
-        text.update(cx, |text, cx| text.focus(window, cx));
         let list = cx.new(|cx| MessageScrollerState::new(0, cx));
         let subscriptions = vec![
             cx.subscribe_in(&text, window, |chat, _, event, window, cx| {
@@ -94,11 +94,6 @@ impl Chat {
             _listens: Self::listen(heard, window, cx),
             _subscriptions: subscriptions,
         }
-    }
-
-    /// What is said and done in it.
-    pub fn conversation(&self) -> &Conversation {
-        &self.conversation
     }
 
     /// Shows what was saved of the chat.
@@ -207,28 +202,5 @@ impl Chat {
     fn measure(&self, place: usize, cx: &mut Context<Self>) {
         self.list
             .update(cx, |list, cx| list.remeasure_items(place..place + 1, cx));
-    }
-}
-
-impl Render for Chat {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        v_flex()
-            .size_full()
-            .min_w_0()
-            .bg(cx.theme().background)
-            .child(self.draw_top(cx))
-            .child(self.draw_items(cx))
-            .child(
-                v_flex()
-                    .w_full()
-                    .max_w(rems(52.))
-                    .mx_auto()
-                    .px_4()
-                    .pb_4()
-                    .gap_3()
-                    .children(self.problem.clone().map(|why| Alert::error("problem", why)))
-                    .children(self.draw_request(cx))
-                    .child(self.draw_composer(cx)),
-            )
     }
 }

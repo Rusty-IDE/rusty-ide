@@ -4,10 +4,11 @@ use tempfile::TempDir;
 
 use crate::{
     platform::Platform as _,
+    processes::SignsOfLife,
     projects::{Place, Projects as _},
     saved::JsonFile,
     settings::{ChosenModel, Settings},
-    startup::steps::{self, Needs},
+    startup::{self, Needs},
 };
 
 use super::{bench, Bench};
@@ -38,10 +39,11 @@ fn needs(bench: Bench) -> (TempDir, Needs) {
 }
 
 #[tokio::test]
-async fn the_steps_of_the_app_open_the_last_project_and_ask_the_provider() {
+async fn the_startup_opens_the_last_project_and_asks_the_provider() {
     let (_folder, needs) = needs(bench(vec![]).await);
-    for step in steps::all(&needs) {
-        assert_eq!(step.run().await, Ok(()), "{}", step.name());
+    for process in startup::all(&needs) {
+        let ended = process.run(SignsOfLife::default()).await;
+        assert_eq!(ended, Ok(()), "{}", process.name());
     }
     // There is no key for this one.
     let model = ChosenModel {
@@ -51,7 +53,7 @@ async fn the_steps_of_the_app_open_the_last_project_and_ask_the_provider() {
     };
     let edit = |settings: &mut Settings| settings.model = Some(model);
     needs.settings.change(Box::new(edit)).unwrap();
-    let ask_provider = steps::all(&needs).pop().unwrap();
-    let why = ask_provider.run().await.unwrap_err();
+    let ask_provider = startup::all(&needs).pop().unwrap();
+    let why = ask_provider.run(SignsOfLife::default()).await.unwrap_err();
     assert_eq!(why, "Mistral: Enter an API key to see the models.");
 }

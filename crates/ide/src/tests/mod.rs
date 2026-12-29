@@ -1,0 +1,127 @@
+//! The window with a made-up app.
+
+mod made_up;
+
+use std::time::Duration;
+
+use gpui_kit::{
+    px, size, test::TestWindowExt as _, AnyWindowHandle, ElementId, SharedString, TestAppContext,
+};
+use rusty_app::{
+    saved::{JsonFile, Saved as _},
+    settings::{ChosenModel, Settings},
+};
+
+use self::made_up::{bench, open, settle};
+
+fn choose_a_model(settings: &JsonFile<Settings>) {
+    let model = ChosenModel {
+        provider: "made-up".into(),
+        name: "large".into(),
+        label: "Large".into(),
+    };
+    let edit = |settings: &mut Settings| settings.model = Some(model);
+    settings.change(Box::new(edit)).unwrap();
+}
+
+/// Writes a message, and sends it.
+fn write(window: AnyWindowHandle, cx: &mut TestAppContext) {
+    cx.simulate_input(window, "hello");
+    let sent = window.update(cx, |_, window, cx| window.press("enter", cx));
+    sent.unwrap();
+    settle(cx);
+}
+
+#[gpui_kit::test]
+fn a_message_goes_to_the_chosen_model(cx: &mut TestAppContext) {
+    let bench = bench();
+    let window = open(bench.app, cx);
+    // Without a model nothing is sent, and the text stays.
+    write(window, cx);
+    assert!(bench.said.0.lock().unwrap().is_empty());
+    choose_a_model(&bench.settings);
+    settle(cx);
+    write(window, cx);
+    assert_eq!(*bench.said.0.lock().unwrap(), ["hellohello to large"]);
+}
+
+#[gpui_kit::test]
+fn problems_are_shown_until_they_are_put_away(cx: &mut TestAppContext) {
+    let window = open(bench().app, cx);
+    let problem = ElementId::from(("problem", 0_usize));
+    let step = ElementId::from(SharedString::from("put-away-Broken"));
+    for id in [problem, step] {
+        click(id.clone(), window, cx);
+        let is_there = window.update(cx, |_, window, _| window.try_find(id).is_some());
+        assert!(!is_there.unwrap());
+    }
+}
+
+#[gpui_kit::test]
+fn the_window_remembers_its_place(cx: &mut TestAppContext) {
+    let bench = bench();
+    let window = open(bench.app, cx);
+    cx.simulate_window_resize(window, size(px(900.), px(700.)));
+    settle(cx);
+    assert_eq!(bench.memory.now().window, None, "it may still move");
+    cx.executor().advance_clock(Duration::from_secs(1));
+    settle(cx);
+    let place = bench.memory.now().window.unwrap();
+    assert_eq!((place.width, place.height), (900., 700.));
+}
+
+/// The numbers of the open tabs that can be closed.
+fn open_tabs(window: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<usize> {
+    let found = window.update(cx, |_, window, _| {
+        let numbers = (0..10).filter(|number| window.try_find(("close-tab", *number)).is_some());
+        numbers.collect()
+    });
+    found.unwrap()
+}
+
+fn click(id: impl Into<ElementId>, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    let clicked = window.update(cx, |_, window, cx| window.click(id, cx));
+    clicked.unwrap();
+    settle(cx);
+}
+
+#[gpui_kit::test]
+fn a_thing_has_one_tab_and_a_tab_can_be_closed(cx: &mut TestAppContext) {
+    let window = open(bench().app, cx);
+    // The new chat took the place of the page with the projects.
+    assert_eq!(open_tabs(window, cx), [2]);
+    click("Settings", window, cx);
+    click("Settings", window, cx);
+    assert_eq!(open_tabs(window, cx), [2, 3]);
+    click(("close-tab", 3_usize), window, cx);
+    assert_eq!(open_tabs(window, cx), [2]);
+}
+
+#[gpui_kit::test]
+fn closing_a_chat_that_works_asks_first(cx: &mut TestAppContext) {
+    let bench = bench();
+    choose_a_model(&bench.settings);
+    let window = open(bench.app, cx);
+    write(window, cx);
+    click(("close-tab", 2_usize), window, cx);
+    assert_eq!(open_tabs(window, cx), [2]);
+    click("ok", window, cx);
+    assert!(open_tabs(window, cx).is_empty());
+}
+
+#[gpui_kit::test]
+fn the_title_bar_shows_the_repository_picked_in_the_panel(cx: &mut TestAppContext) {
+    let bench = bench();
+    let second = bench.folder.path().join("two").display().to_string();
+    let window = open(bench.app, cx);
+    let shown = |cx: &mut TestAppContext| {
+        let label = window.update(cx, |_, window, _| {
+            window.find("repository").label().map(str::to_owned)
+        });
+        label.unwrap()
+    };
+    assert_eq!(shown(cx).as_deref(), Some("one"));
+    click("Git", window, cx);
+    click(SharedString::from(second), window, cx);
+    assert_eq!(shown(cx).as_deref(), Some("two"));
+}

@@ -5,9 +5,9 @@ use tokio::sync::mpsc::Receiver;
 
 use crate::{
     chats::{Change, ChatId, Conversation, Heard, Item},
+    processes::Processes,
     saved::{JsonFile, Saved},
     settings::{ChosenModel, Settings},
-    startup::Startup,
     RustyApp, Threads,
 };
 
@@ -25,9 +25,11 @@ fn app(bench: &Bench) -> RustyApp {
     RustyApp {
         settings: Arc::new(settings),
         memory: bench.memory.clone(),
+        state: Default::default(),
         models: bench.models.clone(),
         projects: bench.projects.clone(),
-        startup: Startup::new(vec![], Threads::current()),
+        processes: Processes::new(Threads::current()),
+        startup: vec![],
         problems: vec![],
     }
 }

@@ -1,9 +1,9 @@
-//! The colours, which are those of the first Rusty. They are in `assets/theme.json`, a dark and a light set.
+//! The colours and pictures. The colours are those of the first Rusty. They are in `assets/theme.json`, a dark and a light set.
 
 use std::sync::{Arc, LazyLock};
 
 use gpui_kit::{
-    component::{Theme, ThemeMode, ThemeRegistry},
+    component::{Icon, Theme, ThemeMode, ThemeRegistry},
     *,
 };
 use rusty_app::settings::{self, Appearance};
@@ -57,4 +57,14 @@ pub fn logo(cx: &App) -> Img {
         &LOGO_ON_LIGHT
     };
     img(Arc::clone(logo))
+}
+
+/// Several files. GPUI Kit has this one of [Lucide](https://lucide.dev), but not in the app.
+pub fn files_icon() -> Icon {
+    Icon::default().data(include_bytes!("../assets/files.svg"))
+}
+
+/// A branch of Git, also of Lucide.
+pub fn git_icon() -> Icon {
+    Icon::default().data(include_bytes!("../assets/git-branch.svg"))
 }

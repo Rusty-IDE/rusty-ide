@@ -9,7 +9,7 @@ crates/ide        The window. Shows things and passes on what the user does. Kno
     │
     ├──▶ crates/platform   What differs between macOS, Linux and Windows.
     ▼         │
-crates/app ◀──┘   What Rusty can do: chats, models, projects, settings, startup.
+crates/app ◀──┘   What Rusty can do: chats, models, projects, files, settings, processes.
     │             Knows neither windows nor the system it runs on.
     ▼
 rusty-core        The agent. A project of its own.
@@ -35,39 +35,118 @@ The window only sees interfaces, so it can be tested with made-up ones, and a be
 | `Chats` | The chats of a project, and the agent at work | `CoreChats`, with the core |
 | `Models` | Providers, their models, and API keys | `ConnectedModels`, with the core |
 | `Saved<Settings>`, `Saved<Memory>` | What the user chose, and what the app remembers | `JsonFile` |
-| `Step` | One thing to do at startup | The files in `startup/steps.rs` |
+| `Files` | Looking at the files of a project | `FilesOnDisk` |
+| `Process` | Work in the background | The processes in `startup.rs`, and `FindRepositories` |
+| `Mountable` | What a tab and a panel have in common, in the crate `ide` | See the next two |
+| `Tab` | Something that is shown in a tab, in the crate `ide` | Chat, file, settings and projects |
+| `Panel` | Something that is shown in the sidebar, in the crate `ide` | Files, chats and Git |
 | `Platform`, `KeyStore` | What differs per system | `macos` in the crate `platform` |
+
+Things that can be grouped share one interface, and what uses them is built on that interface alone. So a new tab, panel,
+process or provider is added beside the others, and nothing else changes. Before writing a second thing of a kind, look for
+what it has in common with the first.
+
+A few patterns come back everywhere, and are worth knowing:
+
+| Pattern | Where |
+| --- | --- |
+| Strategy: one interface, behaviours to choose from | `Platform`, `KeyStore`, `Models` |
+| Command: work as a thing that can be started, stopped and run again | `Process`, and `Action` of a tab or panel |
+| Observer: whoever shows something follows it, and is not told what to do | `changes()` in `app`, `follow` in `ide/src/shared.rs` |
+| Factory: one place makes the things, the rest knows the interface | `RustyApp::start`, `ide/src/window/open.rs` |
 
 A feature has one interface, for those who use it from outside. The parts inside a feature have none, because nobody else can
 see them. An interface inside is added when a second behaviour exists, or when a test needs a made-up one.
 
 `crates/app/src/lib.rs` is the only place that picks the behaviours.
 
-## Settings
+## Settings, memory and state
 
 - **Settings** are what the user chose. They are in one file, `settings.json`, with a section per feature. A new option is a
   field with a default in `app/src/settings.rs`, and a line on the settings page.
 - **Memory** is what the app noticed by itself: the last folders, and where the window was. It is in `memory.json`, so that
   nobody has to look through it to find an option.
 - **Keys** are only in the key store of the system.
+- **State** is what is selected now, such as the Git repository to work with. It is in `app/src/state.rs` and not saved.
 
-Every change goes through `Saved::change`, which saves it and tells everyone who shows it. A damaged file is set aside and the
-user is told. It is never overwritten.
+Any part of the window may change these, and any part may follow them. That is how parts influence each other without knowing
+each other: the Git panel selects a repository, and the title bar shows it. What only one tab or panel needs stays in it.
+
+Every change of settings and memory goes through `Saved::change`, which saves it and tells everyone who shows it. A damaged
+file is set aside and the user is told. It is never overwritten.
 
 A project cannot have settings of its own yet. That is added with the first option that needs it.
+
+## Work in the background
+
+Everything that goes on by itself is a `Process`: a check at startup, looking for Git repositories, and later the analysis of
+the code or a download. Nobody starts background work any other way, so the user sees all of it in the bar at the bottom, and
+can stop it or run it again there.
+
+`Processes` looks after them. A process says how long it may be silent, and tells how far it is while it works. One that is
+silent for longer is ended. One that fails or breaks shows why above the tabs, with a button to try again. There is one process
+of each name: starting it again replaces the one before.
+
+A run of the agent is no process. It belongs to its chat, which shows and stops it.
 
 ## Startup
 
 What the window cannot do without comes first: the settings, the threads and the network. This takes no noticeable time and
 does not wait for anyone.
 
-Then the window opens, and the steps run while the user can already work: the last project is opened, the key store is tried,
-and the provider of the chosen model is asked for its list of models, which costs nothing. The steps run at the same time and
-do not know each other. Each has a time limit. When one fails, the window says why and offers to try again, and only what
-failed runs again.
+Then the window opens, and the processes in `startup.rs` run while the user can already work: the last project is opened, the
+key store is tried, and the provider of the chosen model is asked for its list of models, which costs nothing. They run at the
+same time and do not know each other. A new check is a new `Process` there.
 
-A new check is a new `Step` and a line in `startup/steps.rs`. When a step first needs another one to be done before it, that is
-the moment to add an order. It is not there yet.
+Opening a project starts one more process, which looks for the Git repositories in it. They can be inside each other, and
+ignored by the one around them.
+
+## The window
+
+The window has two places in which things are mounted, and each place knows only an interface:
+
+```text
+crates/ide/src
+  window/            the frame: rail, title, bar at the bottom. `open.rs` makes the tabs and panels
+  tabs/              tab.rs = what a tab is     space/ = where they are open
+    chat/  file/  projects/  settings/
+  mountable.rs       what a tab and a panel have in common
+  sidebar/           panel.rs = what a panel is     mod.rs = where one is shown
+    files/  chats/  git/
+```
+
+Each tab and each panel has a folder of its own, always with the same files: `mod.rs` has the state and the logic, `tab.rs` or
+`panel.rs` fills in the interface, and `view.rs` draws. A bigger one has more files for its parts.
+
+A panel opens nothing itself. It says what the user wants, and the window opens it.
+
+`Mountable` is what each tab and each panel fills in:
+
+| Part | What for |
+| --- | --- |
+| `title`, `icon` | How it is called |
+| `actions` | What only this kind can do. A tab has them in its menu, and a panel in the line above it |
+| `mount`, `unmount` | It was put in its place, and is taken away |
+
+`Tab` adds what is only true for tabs. `What` says what a tab shows, and opening the same thing again goes to the tab it has:
+
+| Part | What for |
+| --- | --- |
+| `features` | Whether it can be closed, and whether there may be a second one |
+| `state` | Quiet, working, or waiting for the user. It colours the icon |
+| `loses` | What is lost when it is closed. The user is asked first |
+| `shown` | It came to the front |
+
+`Panel` adds a `name` for the rail, and `read_again` for when the agent may have changed something.
+
+What is in the background is not drawn, but keeps its state and goes on working. A new tab is a folder, a value of `What`, and
+a line in `window/open.rs`. A new panel is a folder and a line there.
+
+## Integrations that need a download
+
+Some providers, such as Copilot, need a program of their own, their SDK. This is decided, but not built yet: the app asks the
+user first, and downloads it only after a yes. The download is a process, so it can be seen and stopped. Then the user signs in
+in the browser. Rusty never downloads such a program unasked.
 
 ## Another system
 
@@ -89,4 +168,6 @@ What has to be done, as far as we know today:
 
 - The interfaces return errors as text for the user. That is enough while nothing has to react to a certain error.
 - When the app quits, a run that works breaks off. The core closes it the next time the project is opened.
-- One window, one project. Opening another folder closes the first one, and stops what works in it.
+- One window, one project. Opening another folder closes the first one, and stops what works in it without asking.
+- There is one strip of tabs. Two tabs side by side are not possible yet.
+- Files can be read but not written, and the tree does not notice what other programs change.

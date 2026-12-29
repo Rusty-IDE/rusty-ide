@@ -11,7 +11,7 @@ use gpui_kit::{
     *,
 };
 
-use crate::settings::model_picker;
+use crate::tabs::{settings::model_picker, State, Tab as _};
 
 use super::Chat;
 
@@ -21,18 +21,16 @@ impl Chat {
         let model = self.shared.settings.read(cx).model.as_ref();
         let model = model.map_or("Pick a model".into(), |model| model.label.clone());
         let pick = cx.listener(|chat, _, window, cx| model_picker::open(&chat.shared, window, cx));
-        let state = if self.conversation.asks().is_some() {
-            div()
+        let state = match self.state(cx) {
+            State::Asks => div()
                 .text_color(cx.theme().warning)
                 .child("Waits for your answer")
-                .into_any_element()
-        } else if self.conversation.is_working() {
-            ShimmerText::new("Working…").into_any_element()
-        } else {
-            "Ready".into_any_element()
+                .into_any_element(),
+            State::Working => ShimmerText::new("Working…").into_any_element(),
+            State::Quiet => "Ready".into_any_element(),
         };
         h_flex()
-            .h(rems(2.75))
+            .h(rems(2.25))
             .flex_none()
             .px_4()
             .justify_between()

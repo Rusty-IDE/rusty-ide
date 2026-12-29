@@ -12,6 +12,7 @@ use rusty_core::{
 
 use crate::{
     chats::{CoreChats, User},
+    files::FilesOnDisk,
     models::ConnectedModels,
     platform::Platform,
 };
@@ -45,6 +46,7 @@ pub fn project(
     let integrations = models.integrations.iter().cloned();
     let builder = integrations.fold(builder.tools(Arc::new(web)), CoreBuilder::integration);
     let core = builder.build().map_err(|e| e.to_string())?;
+    let files = FilesOnDisk(models.threads.clone());
     let chats = CoreChats::new(core, user, models.threads.clone());
-    Ok(Project::new(folder, Arc::new(chats)))
+    Ok(Project::new(folder, Arc::new(chats), Arc::new(files)))
 }

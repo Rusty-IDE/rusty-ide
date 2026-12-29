@@ -1,20 +1,27 @@
-//! The steps, and the list of them. A new one is written here and added to [`all`].
+//! What is done and checked when the app starts.
+//!
+//! Each of these is a [`Process`] like any other. They run at the same time once the window is there, and none needs another
+//! one. A new one is written here and added to [`all`].
 
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 
 use crate::{
-    memory::Memory, models::Models, platform::KeyStore, projects::Projects, saved::Saved,
-    settings::Settings, threads::blocking,
+    memory::Memory,
+    models::Models,
+    platform::KeyStore,
+    processes::{Process, SignsOfLife},
+    projects::Projects,
+    saved::Saved,
+    settings::Settings,
+    threads::blocking,
 };
-
-use super::Step;
 
 /// The user may be asked to unlock the keys first.
 const WHILE_THE_USER_IS_ASKED: Duration = Duration::from_secs(60);
 
-/// What the steps work with.
+/// What the processes work with.
 pub struct Needs {
     pub settings: Arc<dyn Saved<Settings>>,
     pub memory: Arc<dyn Saved<Memory>>,
@@ -25,8 +32,8 @@ pub struct Needs {
     pub folder: Option<PathBuf>,
 }
 
-/// Every step.
-pub fn all(needs: &Needs) -> Vec<Arc<dyn Step>> {
+/// Everything to start.
+pub fn all(needs: &Needs) -> Vec<Arc<dyn Process>> {
     vec![
         Arc::new(OpenProject {
             folder: needs.folder.clone().or_else(|| last_project(needs)),
@@ -53,17 +60,17 @@ struct OpenProject {
 }
 
 #[async_trait]
-impl Step for OpenProject {
+impl Process for OpenProject {
     fn name(&self) -> &'static str {
         "Last project"
     }
 
     /// The user's shell is asked where programs are.
-    fn limit(&self) -> Duration {
+    fn patience(&self) -> Duration {
         Duration::from_secs(30)
     }
 
-    async fn run(&self) -> Result<(), String> {
+    async fn run(&self, _: SignsOfLife) -> Result<(), String> {
         match &self.folder {
             Some(folder) => self.projects.open(folder.clone()).await,
             None => Ok(()),
@@ -75,16 +82,16 @@ impl Step for OpenProject {
 struct TryKeyStore(Arc<dyn KeyStore>);
 
 #[async_trait]
-impl Step for TryKeyStore {
+impl Process for TryKeyStore {
     fn name(&self) -> &'static str {
         "Key store"
     }
 
-    fn limit(&self) -> Duration {
+    fn patience(&self) -> Duration {
         WHILE_THE_USER_IS_ASKED
     }
 
-    async fn run(&self) -> Result<(), String> {
+    async fn run(&self, _: SignsOfLife) -> Result<(), String> {
         let store = self.0.clone();
         blocking(move || store.check()).await
     }
@@ -97,16 +104,16 @@ struct ReachProvider {
 }
 
 #[async_trait]
-impl Step for ReachProvider {
+impl Process for ReachProvider {
     fn name(&self) -> &'static str {
         "Provider"
     }
 
-    fn limit(&self) -> Duration {
+    fn patience(&self) -> Duration {
         WHILE_THE_USER_IS_ASKED
     }
 
-    async fn run(&self) -> Result<(), String> {
+    async fn run(&self, _: SignsOfLife) -> Result<(), String> {
         let Some(model) = self.settings.now().model else {
             return Ok(());
         };

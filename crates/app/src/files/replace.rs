@@ -1,4 +1,4 @@
-//! Writing files safely.
+//! Writes a file safely.
 
 use std::{
     io::{self, Write},

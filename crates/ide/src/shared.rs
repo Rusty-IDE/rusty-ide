@@ -1,9 +1,9 @@
 //! What several parts of the window need.
 
-use std::sync::Arc;
+use std::{path::Path, sync::Arc};
 
 use gpui_kit::{component::ActiveTheme as _, *};
-use rusty_app::{settings::Settings, RustyApp};
+use rusty_app::{settings::Settings, state::AppState, RustyApp};
 use tokio::sync::watch;
 
 /// The app, and what every part of the window can show of it. Cheap to share.
@@ -12,6 +12,8 @@ pub struct Shared {
     pub app: Arc<RustyApp>,
     /// What the user chose. Change it with [`Shared::change_settings`].
     pub settings: Entity<Settings>,
+    /// What is selected now. Change it with `app.state`.
+    pub state: Entity<AppState>,
     /// What went wrong and the user has not put away yet.
     pub problems: Entity<Vec<String>>,
 }
@@ -20,6 +22,7 @@ impl Shared {
     pub fn new(app: RustyApp, cx: &mut App) -> Self {
         Self {
             settings: follow(app.settings.changes(), cx),
+            state: follow(app.state.changes(), cx),
             problems: cx.new(|_| app.problems.clone()),
             app: Arc::new(app),
         }
@@ -71,4 +74,10 @@ pub fn heading(text: impl Into<SharedString>, cx: &App) -> Div {
         .font_weight(FontWeight::BOLD)
         .text_color(cx.theme().muted_foreground)
         .child(text.to_uppercase())
+}
+
+/// The last part of a path.
+pub fn name_of(path: &Path) -> String {
+    let name = path.file_name().unwrap_or(path.as_os_str());
+    name.to_string_lossy().into_owned()
 }
