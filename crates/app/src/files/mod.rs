@@ -24,17 +24,17 @@ use async_trait::async_trait;
 
 use crate::{platform::Platform, threads::blocking, Threads};
 
-pub(crate) use self::replace::replace_file;
 pub use self::{
     documents::{Documents, Editing, Shown, State},
     heard::Heard,
     text::{edits, moved},
     watch::{Changed, SystemWatcher, Tell, Watcher},
 };
-use self::{
-    replace::replace_with,
-    text::{edited, written, LineEnds},
+pub(crate) use self::{
+    replace::replace_file,
+    text::{edited, written},
 };
+use self::{replace::replace_with, text::LineEnds};
 
 /// A bigger file would hold up the window.
 const BIGGEST: u64 = 4 * 1024 * 1024;

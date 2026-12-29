@@ -76,6 +76,37 @@ impl Program {
         arguments: &[&str],
         input: &[u8],
     ) -> Result<Answer, String> {
+        let output = self.output(what_for, repository, arguments, input).await?;
+        let remarks = String::from_utf8_lossy(&output.stderr).into_owned();
+        if output.status.success() {
+            return Ok(Answer {
+                text: output.stdout,
+                remarks,
+            });
+        }
+        Err(for_the_user(
+            &(remarks + &String::from_utf8_lossy(&output.stdout)),
+        ))
+    }
+
+    /// Runs a command that looks, and answers with the number of conflicts beside the text. That is no error.
+    pub async fn count(&self, repository: &Path, arguments: &[&str]) -> Result<String, String> {
+        let output = self
+            .output(For::Looking, repository, arguments, &[])
+            .await?;
+        match output.status.code() {
+            Some(0..=127) => Ok(String::from_utf8_lossy(&output.stdout).into_owned()),
+            _ => Err(for_the_user(&String::from_utf8_lossy(&output.stderr))),
+        }
+    }
+
+    async fn output(
+        &self,
+        what_for: For,
+        repository: &Path,
+        arguments: &[&str],
+        input: &[u8],
+    ) -> Result<Output, String> {
         if self.is_missing.get().is_some() {
             return Err(MISSING.into());
         }
@@ -90,20 +121,13 @@ impl Program {
         })?;
         let output = timeout(what_for.patience(), talk(git, input)).await;
         let output = output.map_err(|_| "Git takes too long, so it was stopped.")??;
-        let remarks = String::from_utf8_lossy(&output.stderr).into_owned();
-        if output.status.success() {
-            return Ok(Answer {
-                text: output.stdout,
-                remarks,
-            });
-        }
         // This is what a Mac without the developer tools has instead of Git.
-        if remarks.contains("xcode-select") {
+        let is_stub = !output.status.success()
+            && String::from_utf8_lossy(&output.stderr).contains("xcode-select");
+        if is_stub {
             return Err(self.missing());
         }
-        Err(for_the_user(
-            &(remarks + &String::from_utf8_lossy(&output.stdout)),
-        ))
+        Ok(output)
     }
 
     fn missing(&self) -> String {

@@ -1,7 +1,7 @@
 //! What the buttons do.
 
 use gpui_kit::{component::WindowExt as _, *};
-use rusty_app::git::{carry_out, List, ListedFile, Order};
+use rusty_app::git::{carry_out, Branch, List, ListedFile, Order};
 
 use super::Work;
 
@@ -42,21 +42,71 @@ impl Work {
         }
     }
 
-    /// Files change under the agent, so the user is asked while it works.
-    pub(super) fn pull(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Does something that changes files. The agent does not expect that, so the user is asked while it works.
+    pub(super) fn change_files(
+        &mut self,
+        what: &'static str,
+        order: Order,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.shared.state.read(cx).working.is_empty() {
-            self.give("Pulling…", Order::Pull, window, cx);
+            self.give(what, order, window, cx);
             return;
         }
         let question = Question {
-            title: "Pull while the agent works?".into(),
+            title: "Do this while the agent works?".into(),
             about: "Files may change that it has read already.",
-            yes: "Pull",
+            yes: "Do it",
         };
-        let pull = |work: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
-            work.give("Pulling…", Order::Pull, window, cx);
+        ask(question, (what, order), window, cx);
+    }
+
+    pub(super) fn rebase(&mut self, onto: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let question = Question {
+            title: format!("Rebase {} onto {onto}?", self.head()),
+            about: "Its commits are made anew on top of the others. Do not do this when somebody else has them already.",
+            yes: "Rebase",
         };
-        ask(question, pull, window, cx);
+        ask(
+            question,
+            ("Rebasing…", Order::Rebase(onto.into())),
+            window,
+            cx,
+        );
+    }
+
+    pub(super) fn delete_branch(
+        &mut self,
+        branch: Branch,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let question = Question {
+            title: format!("Delete the branch {}?", branch.name),
+            about: if branch.has_more {
+                "It has commits that the current branch does not have. They are lost, unless another branch has them."
+            } else {
+                "The current branch has all its commits."
+            },
+            yes: "Delete",
+        };
+        ask(
+            question,
+            ("Deleting…", Order::Delete(branch.name)),
+            window,
+            cx,
+        );
+    }
+
+    /// Makes everything as it was before what is unfinished.
+    pub(super) fn give_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let question = Question {
+            title: "Give up?".into(),
+            about: "Everything is as it was before. The conflicts that you have solved are lost.",
+            yes: "Give up",
+        };
+        ask(question, ("Giving up…", Order::GiveUp), window, cx);
     }
 
     pub(super) fn want_to_discard(
@@ -81,10 +131,7 @@ impl Work {
                 yes: "Discard",
             }
         };
-        let discard = move |work: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
-            work.give("Discarding…", Order::Discard(files.clone()), window, cx);
-        };
-        ask(question, discard, window, cx);
+        ask(question, ("Discarding…", Order::Discard(files)), window, cx);
     }
 
     /// Has something done, one thing after the other. It goes on when another repository is selected meanwhile.
@@ -120,22 +167,23 @@ impl Work {
     }
 }
 
+/// Gives the order when the user says yes.
 fn ask(
     question: Question,
-    then: impl Fn(&mut Work, &mut Window, &mut Context<Work>) + Clone + 'static,
+    (what, order): (&'static str, Order),
     window: &mut Window,
     cx: &mut Context<Work>,
 ) {
     let work = cx.entity();
     window.open_alert_dialog(cx, move |dialog, _, _| {
-        let (work, then) = (work.clone(), then.clone());
+        let (work, order) = (work.clone(), order.clone());
         dialog
             .confirm()
             .title(question.title.clone())
             .description(question.about)
             .ok_text(question.yes)
             .on_ok(move |_, window, cx| {
-                work.update(cx, |work, cx| then(work, window, cx));
+                work.update(cx, |work, cx| work.give(what, order.clone(), window, cx));
                 true
             })
     });

@@ -1,4 +1,4 @@
-//! Draws what is above the files: the message, and the buttons for the whole repository.
+//! Draws what is above the files: the branch, the message, what is unfinished, and the buttons for the whole repository.
 
 use gpui_kit::{
     component::{
@@ -9,13 +9,59 @@ use gpui_kit::{
     },
     TestSupportExt as _, *,
 };
-use rusty_app::git::Order;
+use rusty_app::git::{List, Order, Unfinished};
 
 use crate::theme;
 
-use super::Work;
+use super::{branches, Work};
 
 impl Work {
+    fn draw_branch(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        Button::new("branches")
+            .ghost()
+            .small()
+            .icon(theme::git_icon())
+            .label(self.head().to_owned())
+            .dropdown_caret(true)
+            .tooltip("Branches: switch, create, merge, rebase and delete")
+            .disabled(self.works.is_some())
+            .on_click(cx.listener(|_, _, window, cx| branches::open(&cx.entity(), window, cx)))
+    }
+
+    /// Instead of the commit. Git makes that one itself when everything is solved.
+    fn draw_unfinished(&self, unfinished: Unfinished, cx: &mut Context<Self>) -> impl IntoElement {
+        let conflicts = self.files(|list| list == List::Conflicts);
+        let news = match conflicts.len() {
+            0 => "All conflicts are solved.".into(),
+            1 => "1 file has conflicts.".into(),
+            many => format!("{many} files have conflicts."),
+        };
+        let give_up = Button::new("give-up")
+            .small()
+            .label("Give up…")
+            .disabled(self.works.is_some())
+            .on_click(cx.listener(|work, _, window, cx| work.give_up(window, cx)));
+        let next = match conflicts.into_iter().next() {
+            Some(file) => Button::new("resolve")
+                .label("Resolve")
+                .on_click(cx.listener(move |work, _, _, cx| cx.emit(work.tab_of(&file)))),
+            None => Button::new("finish").label("Finish").on_click(cx.listener(
+                |work, _, window, cx| {
+                    work.change_files("Finishing…", Order::Finish, window, cx);
+                },
+            )),
+        };
+        let next = next.primary().small().flex_1();
+        let next = next.disabled(self.works.is_some());
+        v_flex()
+            .id("unfinished")
+            .test_support()
+            .gap_2()
+            .text_sm()
+            .child(format!("The {} is not finished. {news}", unfinished.name()))
+            .child(h_flex().gap_1().child(next).child(give_up))
+    }
+
     fn draw_commit(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let label = match self.unstaged_to_commit().len() {
             0 => "Commit".into(),
@@ -65,7 +111,9 @@ impl Work {
             }));
         let pull = button("pull", "Pull: take over what is new on the other side")
             .icon(IconName::ArrowDown)
-            .on_click(cx.listener(|work, _, window, cx| work.pull(window, cx)));
+            .on_click(cx.listener(|work, _, window, cx| {
+                work.change_files("Pulling…", Order::Pull, window, cx);
+            }));
         let push = button("push", "Push: send your commits to the other side")
             .icon(IconName::ArrowUp)
             .on_click(cx.listener(|work, _, window, cx| {
@@ -106,10 +154,15 @@ impl Work {
 
 impl Render for Work {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let unfinished = self.standing.as_ref().and_then(|one| one.unfinished);
         let top = v_flex()
             .p_2()
             .gap_2()
-            .child(self.draw_commit(cx))
+            .child(h_flex().child(self.draw_branch(cx)))
+            .child(match unfinished {
+                Some(unfinished) => self.draw_unfinished(unfinished, cx).into_any_element(),
+                None => self.draw_commit(cx).into_any_element(),
+            })
             .children(self.draw_news(cx));
         v_flex().size_full().child(top).child(self.draw_files(cx))
     }

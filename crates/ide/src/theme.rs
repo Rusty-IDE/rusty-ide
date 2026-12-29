@@ -84,6 +84,21 @@ pub fn git_icon() -> Icon {
     Icon::default().data(include_bytes!("../assets/git-branch.svg"))
 }
 
+/// To put branches together, also of Lucide.
+pub fn merge_icon() -> Icon {
+    Icon::default().data(include_bytes!("../assets/git-merge.svg"))
+}
+
+/// To put commits on top of others, also of Lucide.
+pub fn rebase_icon() -> Icon {
+    Icon::default().data(include_bytes!("../assets/layers.svg"))
+}
+
+/// What does not fit together, also of Lucide.
+pub fn conflict_icon() -> Icon {
+    Icon::default().data(include_bytes!("../assets/git-merge-conflict.svg"))
+}
+
 /// To look what is new on the other side of Git, also of Lucide.
 pub fn fetch_icon() -> Icon {
     Icon::default().data(include_bytes!("../assets/cloud-download.svg"))
@@ -97,6 +112,11 @@ pub fn minus_icon() -> Icon {
 /// To undo something, also of Lucide.
 pub fn undo_icon() -> Icon {
     Icon::default().data(include_bytes!("../assets/undo-2.svg"))
+}
+
+/// To delete something, also of Lucide.
+pub fn trash_icon() -> Icon {
+    Icon::default().data(include_bytes!("../assets/trash.svg"))
 }
 
 /// Skills, also of Lucide.

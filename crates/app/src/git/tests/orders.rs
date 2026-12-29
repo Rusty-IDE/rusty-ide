@@ -71,7 +71,7 @@ impl Work {
     }
 }
 
-fn is(list: List, path: &str, change: Change) -> (List, String, Change) {
+pub fn is(list: List, path: &str, change: Change) -> (List, String, Change) {
     (list, path.into(), change)
 }
 

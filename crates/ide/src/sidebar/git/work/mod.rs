@@ -1,8 +1,9 @@
 //! The changes of the selected repository, and what can be done with them.
 //!
 //! Each repository has one of these, also while another one is selected. So its message stays, and what Git does there goes on.
-//! `orders.rs` has what the buttons do, and `view.rs` and `files.rs` draw it.
+//! `orders.rs` has what the buttons do, `branches.rs` the dialog with the branches, and `view.rs` and `files.rs` draw the rest.
 
+mod branches;
 mod files;
 mod orders;
 mod view;
@@ -101,6 +102,13 @@ impl Work {
     fn files(&self, wanted: impl Fn(List) -> bool) -> Vec<ListedFile> {
         let files = self.standing.iter().flat_map(|standing| &*standing.files);
         files.filter(|file| wanted(file.list)).cloned().collect()
+    }
+
+    /// The current branch, or commit.
+    fn head(&self) -> &str {
+        self.standing
+            .as_ref()
+            .map_or("", |standing| standing.head.label())
     }
 
     fn message(&self, cx: &App) -> String {

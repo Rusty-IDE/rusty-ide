@@ -4,7 +4,7 @@
 //! A project is a folder, which often holds several repositories. All of them are found (`search.rs`) and kept in one list
 //! (`repositories.rs`). `find.rs` fills it when the project is opened, and `follow.rs` keeps every one of them up to date, not
 //! only the selected one. `order.rs` is what the user can have done, `with_program.rs` does it with the Git program
-//! (`program.rs`), and `status.rs` understands what that says about a repository.
+//! (`program.rs`), with `branches.rs`, `unfinished.rs` and `conflicts.rs` for these. `status.rs` understands what that says about a repository.
 //!
 //! # State it owns
 //! None. The list belongs to the project, and the selected repository is in the shared state.
@@ -17,9 +17,12 @@
 //! - What is around the opened folder is found, but not when it is the home folder of the user: it holds too much to look at
 //!   again and again.
 
+mod branches;
+mod conflicts;
 mod find;
 mod follow;
 mod order;
+mod parts;
 mod program;
 mod repositories;
 mod repository;
@@ -27,6 +30,7 @@ mod search;
 mod status;
 #[cfg(test)]
 mod tests;
+mod unfinished;
 mod with_program;
 
 use std::path::Path;
@@ -34,12 +38,16 @@ use std::path::Path;
 use async_trait::async_trait;
 
 pub use self::{
+    branches::Branch,
+    conflicts::{Conflict, Side, Solution},
     find::FindRepositories,
     follow::FollowRepositories,
     order::{carry_out, Order},
-    repositories::{grouped, Looked, Repositories},
+    parts::{joined, Part},
+    repositories::{grouped, Looks, Repositories},
     repository::{Kind, Repository},
     status::{Change, Head, List, ListedFile, Standing},
+    unfinished::Unfinished,
 };
 pub(crate) use with_program::GitProgram;
 
@@ -51,6 +59,12 @@ pub trait Git: Send + Sync {
 
     /// The lines that are different in a file, as Git writes them down.
     async fn lines(&self, repository: &Path, file: &ListedFile) -> Result<String, String>;
+
+    /// Its branches, also those of the other side.
+    async fn branches(&self, repository: &Path) -> Result<Vec<Branch>, String>;
+
+    /// What does not fit together in a file. `None` when that is solved.
+    async fn conflict(&self, repository: &Path, path: &str) -> Result<Option<Conflict>, String>;
 
     /// Does something. It goes on when nobody waits for it any more.
     async fn run(&self, repository: &Path, order: Order) -> Result<(), String>;

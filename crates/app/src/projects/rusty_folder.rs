@@ -14,8 +14,15 @@ const IGNORED: &str = "\
 !/specs/
 ";
 
-/// Writes the ignore file of the folder when there is none. One that exists belongs to the user.
+/// Writes the ignore files when there are none. Those that exist belong to the user.
+///
+/// The one for the folder can be missing on another branch, or be thrown away. Then Git would take the open chats for new files and
+/// put them aside. So they have one of their own, which is always there.
 pub fn keep_chats_out_of_git(project: &Path) -> io::Result<()> {
+    let of_chats = project.join(".rusty/chats/.gitignore");
+    if !of_chats.exists() {
+        fs::write(of_chats, "*\n")?;
+    }
     let file = project.join(".rusty/.gitignore");
     if file.exists() {
         return Ok(());

@@ -14,7 +14,8 @@ use crate::{changes::patch, threads::blocking, Threads};
 
 use super::{
     program::{Answer, For, Program},
-    status, Git, List, ListedFile, Order, Standing,
+    repository::Repository,
+    status, Branch, Conflict, Git, List, ListedFile, Order, Standing, Unfinished,
 };
 
 /// More than this is not shown.
@@ -38,7 +39,7 @@ const DIFF: [&str; 6] = [
 /// See the module. Cheap to share.
 #[derive(Clone)]
 pub struct GitProgram {
-    program: Arc<Program>,
+    pub(super) program: Arc<Program>,
     /// An order goes on when nobody waits for it any more. Stopping in the middle could damage the repository.
     threads: Threads,
 }
@@ -97,6 +98,29 @@ impl GitProgram {
             Order::Fetch => self.work(repository, &["fetch"], &[]).await.map(drop),
             Order::Pull => self.pull(repository).await,
             Order::Push => self.push(repository).await,
+            other => self.obey_about_branches(repository, other).await,
+        }
+    }
+
+    async fn obey_about_branches(&self, repository: &Path, order: Order) -> Result<(), String> {
+        let work = async |arguments: &[&str]| self.work(repository, arguments, &[]).await.map(drop);
+        match order {
+            Order::Switch(branch) => self.switch(repository, &branch).await,
+            Order::Create(name) => work(&["switch", "--create", &name]).await,
+            Order::Delete(name) => work(&["branch", "--delete", "--force", &name]).await,
+            Order::Merge(name) => {
+                let merge = ["merge", "--autostash", "--no-edit", &name];
+                self.combine(repository, &merge).await
+            }
+            Order::Rebase(name) => {
+                let rebase = ["rebase", "--autostash", &name];
+                self.combine(repository, &rebase).await
+            }
+            Order::Solve { path, solution } => self.solve(repository, path, solution).await,
+            Order::Finish => self.finish(repository).await,
+            Order::GiveUp => self.give_up(repository).await,
+            // The others were done already.
+            _ => Ok(()),
         }
     }
 
@@ -114,36 +138,6 @@ impl GitProgram {
         Ok(())
     }
 
-    /// Unless the user has set something else, it merges: that changes no commit, and each conflict comes up once. What is not
-    /// committed is put aside meanwhile.
-    async fn pull(&self, repository: &Path) -> Result<(), String> {
-        let head = status::read(&self.status(repository).await?.text).head;
-        let of_branch = format!("branch.{}.rebase", head.label());
-        let mut pull = vec!["pull", "--autostash", "--no-edit"];
-        let is_set = self.has(repository, "pull.rebase").await
-            || self.has(repository, "pull.ff").await
-            || self.has(repository, &of_branch).await;
-        if !is_set {
-            pull.push("--no-rebase");
-        }
-        match self.work(repository, &pull, &[]).await {
-            Err(why) if why.contains("CONFLICT") => {
-                Err("Some files could not be merged. They are listed as conflicts.".into())
-            }
-            Ok(answer) if answer.remarks.contains("autostash resulted in conflicts") => Err(
-                "What you had not committed does not fit to what is new. Git also keeps it in its stash.".into(),
-            ),
-            other => other.map(drop),
-        }
-    }
-
-    /// Whether the user has set this.
-    async fn has(&self, repository: &Path, setting: &str) -> bool {
-        let arguments = ["config", "--get", setting];
-        let answer = self.program.run(For::Looking, repository, &arguments, &[]);
-        answer.await.is_ok()
-    }
-
     async fn push(&self, repository: &Path) -> Result<(), String> {
         match self.work(repository, &["push"], &[]).await {
             Err(why) if why.contains("has no upstream branch") => {}
@@ -158,7 +152,7 @@ impl GitProgram {
         self.work(repository, &push, &[]).await.map(drop)
     }
 
-    async fn work(
+    pub(super) async fn work(
         &self,
         repository: &Path,
         arguments: &[&str],
@@ -168,10 +162,17 @@ impl GitProgram {
         run.await
     }
 
-    async fn status(&self, repository: &Path) -> Result<Answer, String> {
+    pub(super) async fn standing(&self, repository: &Path) -> Result<Standing, String> {
         let arguments = &status::ARGUMENTS;
         let run = self.program.run(For::Looking, repository, arguments, &[]);
-        run.await
+        let mut standing = status::read(&run.await?.text);
+        let folder = repository.to_owned();
+        let unfinished = blocking(move || {
+            let git = Repository::at(&folder).map(|one| one.git_folder);
+            Ok(git.and_then(|git| Unfinished::find(&git)))
+        });
+        standing.unfinished = unfinished.await?;
+        Ok(standing)
     }
 }
 
@@ -192,8 +193,7 @@ fn new_file(name: &str, path: &Path) -> Result<String, String> {
 #[async_trait]
 impl Git for GitProgram {
     async fn look(&self, repository: &Path) -> Result<Standing, String> {
-        let answer = self.status(repository).await?;
-        Ok(status::read(&answer.text))
+        self.standing(repository).await
     }
 
     async fn lines(&self, repository: &Path, file: &ListedFile) -> Result<String, String> {
@@ -206,5 +206,17 @@ impl Git for GitProgram {
         let (git, repository) = (self.clone(), PathBuf::from(repository));
         let obey = async move { git.obey(&repository, order).await };
         self.threads.run(obey).await
+    }
+
+    async fn branches(&self, repository: &Path) -> Result<Vec<Branch>, String> {
+        let (git, repository) = (self.clone(), PathBuf::from(repository));
+        let list = async move { git.list_branches(&repository).await };
+        self.threads.run(list).await
+    }
+
+    async fn conflict(&self, repository: &Path, path: &str) -> Result<Option<Conflict>, String> {
+        let (git, repository, path) = (self.clone(), PathBuf::from(repository), path.to_owned());
+        let find = async move { git.find_conflict(&repository, &path).await };
+        self.threads.run(find).await
     }
 }

@@ -2,6 +2,8 @@
 
 use std::sync::Arc;
 
+use super::Unfinished;
+
 /// Asks for what [`read`] understands. The format never changes with the version or the language, and each entry ends with a
 /// zero, so every file name is possible. What is changed inside of a submodule is shown there.
 pub const ARGUMENTS: [&str; 6] = [
@@ -27,6 +29,8 @@ pub struct Standing {
     pub to_push: usize,
     /// Commits that only the other side has, as far as the last fetch told.
     pub to_pull: usize,
+    /// What waits to be finished. The folder of Git says so, and not its status.
+    pub unfinished: Option<Unfinished>,
 }
 
 /// Where the repository stands.

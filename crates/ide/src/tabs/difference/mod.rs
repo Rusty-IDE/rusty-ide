@@ -4,7 +4,7 @@
 //!
 //! # State it owns
 //! The lines it shows. It reads them again whenever someone looked at the repository, because a file can change without any change
-//! in the lists.
+//! in the lists. A file with a conflict has another tab.
 
 mod tab;
 mod view;
@@ -53,9 +53,8 @@ impl Difference {
 
     fn follow(file: &FileInGit, project: &Arc<Project>, cx: &Context<Self>) -> Task<()> {
         let (file, project) = (file.clone(), project.clone());
-        let mut looks = project.repositories().looks();
+        let mut looks = project.repositories().looks_at(&file.repository);
         cx.spawn(async move |tab, cx| loop {
-            let seen = looks.borrow_and_update().get(&file.repository).copied();
             let patch = match find(&file, &project) {
                 Some(listed) => project.git().lines(&file.repository, &listed).await,
                 None => Ok(String::new()),
@@ -63,8 +62,7 @@ impl Difference {
             if tab.update(cx, |tab, cx| tab.show(patch, cx)).is_err() {
                 return;
             }
-            let is_new = looks.wait_for(|all| all.get(&file.repository).copied() != seen);
-            if is_new.await.is_err() {
+            if looks.next().await.is_none() {
                 return;
             }
         })

@@ -4,7 +4,7 @@ use std::path::Path;
 
 use crate::{files::Documents, projects::Project};
 
-use super::{List, ListedFile};
+use super::{Branch, List, ListedFile, Solution};
 
 /// Something to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,12 +26,31 @@ pub enum Order {
     Pull,
     /// Sends the commits. The other side gets the branch when it does not have it.
     Push,
+    /// Goes to a branch. What is not committed waits on the old one until the user comes back.
+    Switch(Branch),
+    /// Makes a branch here, and goes to it. What is not committed comes along.
+    Create(String),
+    /// Deletes a branch that is here, whether or not its commits are anywhere else.
+    Delete(String),
+    /// Puts another branch into the current one.
+    Merge(String),
+    /// Puts the commits of the current branch on top of another one.
+    Rebase(String),
+    /// Ends the conflict in a file.
+    Solve { path: String, solution: Solution },
+    /// Goes on with what is unfinished, when all conflicts are solved.
+    Finish,
+    /// Makes everything as it was before that.
+    GiveUp,
 }
 
 impl Order {
     /// Whether it matters what is in the files.
     fn needs_files(&self) -> bool {
-        !matches!(self, Self::Unstage(_) | Self::Fetch | Self::Push)
+        !matches!(
+            self,
+            Self::Unstage(_) | Self::Fetch | Self::Push | Self::Create(_) | Self::Delete(_)
+        )
     }
 }
 

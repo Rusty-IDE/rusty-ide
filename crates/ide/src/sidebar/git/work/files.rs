@@ -72,15 +72,26 @@ impl Work {
             )
     }
 
+    /// Where the user sees what is with this file.
+    pub(super) fn tab_of(&self, file: &ListedFile) -> OpenTab {
+        let is_conflict = file.list == List::Conflicts;
+        let file = FileInGit {
+            repository: self.repository.clone(),
+            list: file.list,
+            path: file.path.clone(),
+        };
+        OpenTab(if is_conflict {
+            What::Conflict(file)
+        } else {
+            What::Difference(file)
+        })
+    }
+
     fn draw_file(&self, file: &ListedFile, cx: &Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let hover = theme.accent;
         let id = SharedString::from(format!("{:?} {}", file.list, file.path));
-        let what = What::Difference(FileInGit {
-            repository: self.repository.clone(),
-            list: file.list,
-            path: file.path.clone(),
-        });
+        let listed = file.clone();
         let these = vec![file.clone()];
         let buttons = self.draw_buttons(id.clone(), file.list, move |_| these.clone(), cx);
         h_flex()
@@ -97,7 +108,7 @@ impl Work {
             .rounded(theme.radius)
             .cursor_pointer()
             .hover(|line| line.bg(hover))
-            .on_click(cx.listener(move |_, _, _, cx| cx.emit(OpenTab(what.clone()))))
+            .on_click(cx.listener(move |work, _, _, cx| cx.emit(work.tab_of(&listed))))
             .child(draw_name(file, cx))
             .child(
                 buttons

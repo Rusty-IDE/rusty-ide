@@ -16,7 +16,8 @@ use crate::{
     tabs::{
         changes::ChangesTab,
         chat::{Chat, ChatListChanged, ShowChanges},
-        difference::{Difference, FileInGit},
+        conflict::ConflictTab,
+        difference::Difference,
         file::FileTab,
         integrations::IntegrationsPage,
         library::{Kind, LibraryPage, Wanted},
@@ -133,29 +134,24 @@ impl MainWindow {
                 Rc::new(cx.new(|cx| FileTab::new(path.clone(), shared, window, cx)))
             }
             What::Terminal(folder) => Rc::new(self.make_terminal(folder.clone(), window, cx)),
-            What::Difference(file) => Rc::new(self.make_difference(file.clone(), window, cx)?),
+            What::Difference(file) => {
+                let project = &self.open.as_ref()?.project;
+                let tab = cx.new(|cx| Difference::new(file.clone(), project, cx));
+                open_what_it_wants(&tab, window, cx);
+                Rc::new(tab)
+            }
+            What::Conflict(file) => {
+                let project = &self.open.as_ref()?.project;
+                let tab = cx.new(|cx| ConflictTab::new(file.clone(), project, shared, cx));
+                open_what_it_wants(&tab, window, cx);
+                Rc::new(tab)
+            }
             What::Changes(chat) => {
                 let project = &self.open.as_ref()?.project;
                 Rc::new(cx.new(|cx| ChangesTab::new(*chat, project, shared, cx)))
             }
             What::Chat(id) => Rc::new(self.make_chat(*id, self.open.as_ref()?, window, cx)),
         })
-    }
-
-    fn make_difference(
-        &self,
-        file: FileInGit,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Option<Entity<Difference>> {
-        let project = &self.open.as_ref()?.project;
-        let tab = cx.new(|cx| Difference::new(file, project, cx));
-        let edit = cx.subscribe_in(&tab, window, |main, _, wanted: &OpenTab, window, cx| {
-            main.open(wanted.0.clone(), window, cx);
-        });
-        // It lives as long as the tab.
-        edit.detach();
-        Some(tab)
     }
 
     fn make_library(
@@ -252,4 +248,17 @@ impl MainWindow {
         show.detach();
         chat
     }
+}
+
+/// Opens a tab whenever this one asks for it.
+fn open_what_it_wants<T: EventEmitter<OpenTab>>(
+    tab: &Entity<T>,
+    window: &mut Window,
+    cx: &mut Context<MainWindow>,
+) {
+    let wanted = cx.subscribe_in(tab, window, |main, _, wanted: &OpenTab, window, cx| {
+        main.open(wanted.0.clone(), window, cx);
+    });
+    // It lives as long as the tab.
+    wanted.detach();
 }

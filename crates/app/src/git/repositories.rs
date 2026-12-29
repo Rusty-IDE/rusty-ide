@@ -19,7 +19,26 @@ pub struct Repositories {
 }
 
 /// How often each repository was looked at, by its folder.
-pub type Looked = BTreeMap<PathBuf, u64>;
+type Looked = BTreeMap<PathBuf, u64>;
+
+/// The looks at one repository.
+pub struct Looks {
+    looks: watch::Receiver<Looked>,
+    repository: PathBuf,
+    seen: Option<u64>,
+}
+
+impl Looks {
+    /// Waits for the next one, also when it was meanwhile. `None` when there will be no more.
+    pub async fn next(&mut self) -> Option<()> {
+        let now = |all: &Looked| all.get(&self.repository).copied();
+        let seen = self.seen;
+        let is_new = self.looks.wait_for(|all| now(all) != seen).await;
+        let new = is_new.ok().and_then(|all| now(&all));
+        self.seen = new;
+        new.map(drop)
+    }
+}
 
 impl Repositories {
     /// How it is now.
@@ -32,9 +51,15 @@ impl Repositories {
         self.list.subscribe()
     }
 
-    /// Tells that a repository was looked at. Its files may be different then, even when the list is the same.
-    pub fn looks(&self) -> watch::Receiver<Looked> {
-        self.looks.subscribe()
+    /// Tells about every look at this repository. Its files may be different then, even when the list is the same.
+    pub fn looks_at(&self, repository: &Path) -> Looks {
+        let looks = self.looks.subscribe();
+        let seen = looks.borrow().get(repository).copied();
+        Looks {
+            looks,
+            repository: repository.into(),
+            seen,
+        }
     }
 
     /// Adds the repository in this folder, when there is one that is not known yet.

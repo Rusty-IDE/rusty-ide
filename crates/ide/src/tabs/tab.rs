@@ -24,6 +24,8 @@ pub enum What {
     File(PathBuf),
     /// What is different in a file of a Git repository.
     Difference(FileInGit),
+    /// What does not fit together in a file of a Git repository.
+    Conflict(FileInGit),
     /// A shell that starts in this folder. Each one is another terminal.
     Terminal(PathBuf),
 }

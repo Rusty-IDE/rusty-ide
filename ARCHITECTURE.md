@@ -41,7 +41,7 @@ The window only sees interfaces, so it can be tested with made-up ones, and a be
 | `Programs` | Programs of others, downloaded when the user agrees | `ProgramsOnDisk` |
 | `Files` | The files of a project on the disk: looking, saving, making, renaming and deleting | `FilesOnDisk` |
 | `Watcher` | Hearing which files change, whoever does it | `SystemWatcher` |
-| `Git` | Looking at a repository, showing the lines of a file, and doing what the user wants (`Order`) | `GitProgram`, the Git that the user has installed |
+| `Git` | Looking at a repository, showing the lines of a file, its branches and conflicts, and doing what the user wants (`Order`) | `GitProgram`, the Git that the user has installed |
 | `Terminals` | Starting a shell, typing in it, and what to show of it. It has one behaviour, and a real shell is quick enough for tests, so it is no trait | `Terminals`, with `alacritty_terminal` |
 | `Process` | Work in the background | The processes in `startup.rs`, `FindRepositories`, `FollowRepositories`, `WatchFiles`, `ReadLibrary`, and `SignInOnPage` |
 | `Mountable` | What a tab and a panel have in common, in the crate `ide` | See the next two |
@@ -280,7 +280,21 @@ the next commit. Each repository keeps its own message. A click on a file opens 
 - An order goes on when its panel is gone, because stopping Git in the middle could damage the repository.
 - Git cannot ask for a password. It uses what is saved, such as in the Keychain or the SSH agent, and otherwise says what is
   missing.
+- **What is not committed stays with its branch.** Before a switch it goes into the stash of Git, under a name with the branch, and
+  it comes back with the branch. The first Rusty used the same names. When it does not fit any more, it stays in the stash. A new
+  branch takes it along instead.
+- An unfinished merge, rebase, cherry-pick or revert is read from the files that Git leaves behind. So it does not matter whether
+  Rusty or a terminal has begun it. It takes the place of the commit, with buttons to resolve, finish and give up.
+- While the agent works, everything that changes files under it asks first. So do a rebase, deleting a branch and giving up.
 - A repository inside of another one is never listed there as a new file, so it cannot be deleted by accident.
+
+A file with a conflict opens in a tab of its own (`tabs/conflict`). Rusty does not read the marks that Git puts into the file. It
+takes the versions of both sides from Git and lets Git merge them again, with marks that no text can have. That gives a list of
+parts: those that fit, and those that differ. For each of these the user takes yours, theirs or both, and can edit the result. Then
+the whole text is written and staged. A file that is no text, or that one side has deleted, is taken as a whole.
+
+- "Yours" is always the work of the user. In a rebase Git means the opposite, and `conflicts.rs` turns it around.
+- What was picked is only in the tab until the file is marked as solved. Closing the tab asks first.
 
 ## Terminals
 
@@ -331,6 +345,10 @@ What has to be done, as far as we know today:
 ## Known weaknesses
 
 - Git has to be 2.26 or newer (2020). An older one refuses to stage and to discard, and the panel shows why.
+- Branches of the other side can be used but not deleted, and there is no forced push. So a rebased branch that was pushed before
+  needs a terminal.
+- The parts that fit are shown once for all three columns, and only the result of a conflict can be edited. The rest of the file can
+  be edited afterwards.
 - A home folder that is a Git repository is not found around a project, because all of it would have to be watched.
 - What Auto mode allowed is in the chat only until it is closed. The core has it in its log of the run.
 - A model that was picked before Rusty knew efforts, or whose provider offers others now, has to be picked again to choose them.
