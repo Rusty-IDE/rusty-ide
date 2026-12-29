@@ -18,7 +18,7 @@ use super::{
     connected::ConnectedCore,
     recipe::{message, recipe},
     user::User,
-    ChatId, Chats, Heard, Loaded, Message, Mode, Request, SavedChat, Transcript, Work,
+    ChatId, Chats, Heard, Loaded, Message, Mode, Request, SavedChat, Steer, Transcript, Work,
 };
 
 /// How the mode of a chat is called in its settings.
@@ -30,6 +30,8 @@ pub enum News {
     Update(Update),
     /// The user has to answer.
     Asked(Request),
+    /// Auto mode answered for the user. This says what.
+    AutoAnswered(String),
     /// What the chat works on now.
     Works(Work),
     /// The run could not start, for this reason.
@@ -104,12 +106,21 @@ impl Chats for CoreChats {
         });
     }
 
-    fn stop(&self, chat: ChatId) {
+    fn steer(&self, chat: ChatId, how: Steer) {
         let core = self.core.clone();
         self.threads.start(async move {
-            if let Some(run) = working(&core, chat).await {
-                run.cancel();
-            }
+            let Some(run) = working(&core, chat).await else {
+                return;
+            };
+            // A run that ended in this moment needs no steering.
+            let _ended = match how {
+                Steer::Stop => {
+                    run.cancel();
+                    Ok(())
+                }
+                Steer::Pause => run.pause().await,
+                Steer::GoOn => run.resume().await,
+            };
         });
     }
 }

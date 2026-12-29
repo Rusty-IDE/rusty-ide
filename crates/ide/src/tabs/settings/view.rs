@@ -13,7 +13,7 @@ use gpui_kit::{
 };
 use rusty_app::settings::{Appearance, Theme};
 
-use crate::tabs::integrations::picker;
+use crate::{auto_mode, tabs::integrations::picker};
 
 use super::SettingsPage;
 
@@ -72,6 +72,8 @@ impl SettingsPage {
                 .label(label)
                 .on_click(move |_, window, cx| picker::open(&shared, window, cx))
         });
+        let shared = self.shared.clone();
+        let auto_mode = SettingField::render(move |_, _, cx| auto_mode::switch(&shared, cx));
         let company = SettingField::input(
             self.shows(|settings| settings.providers.company_github.clone().into()),
             self.changes(|settings, address: SharedString| {
@@ -82,6 +84,10 @@ impl SettingsPage {
             SettingGroup::new().items([
                 SettingItem::new("Model", model)
                     .description("Answers in every chat. You sign in to the providers there, too."),
+                SettingItem::new("Auto mode", auto_mode).description(
+                    "The agent works in every chat without asking you, also when a command \
+                     deletes or publishes something.",
+                ),
                 SettingItem::new("GitHub of your company", company).description(
                     "Only for Copilot from a company with its own GitHub, such as mine.ghe.com. \
                      Start Rusty again after changing it.",

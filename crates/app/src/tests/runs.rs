@@ -4,6 +4,8 @@ use rusty_core::protocol::{Entry, RunOutcome, SavedEntry, ToolOutcome};
 use serde_json::json;
 use tokio::sync::Notify;
 
+use crate::chats::Steer;
+
 use super::{bench, Turn};
 
 /// A command the agent may not run without asking.
@@ -89,7 +91,7 @@ async fn a_run_can_be_stopped_while_it_asks() {
     let mut bench = bench(vec![risky()]).await;
     bench.say("make a file");
     let request = bench.asks().await;
-    bench.project.chats().stop(bench.chat);
+    bench.project.chats().steer(bench.chat, Steer::Stop);
     assert_eq!(bench.ends().await.0, RunOutcome::Cancelled);
     assert!(!request.is_open());
 }

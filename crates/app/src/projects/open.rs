@@ -20,6 +20,8 @@ use crate::{
     library::{Library, Skills, Workflows},
     models::ConnectedModels,
     platform::Platform,
+    saved::Saved,
+    settings::Settings,
     state::SharedState,
     Threads,
 };
@@ -32,6 +34,7 @@ pub fn project(
     models: &ConnectedModels,
     platform: Arc<dyn Platform>,
     state: SharedState,
+    settings: Arc<dyn Saved<Settings>>,
 ) -> Result<Project, String> {
     if !folder.is_dir() {
         return Err(format!("{} is no folder.", folder.display()));
@@ -41,7 +44,7 @@ pub fn project(
     rusty_folder::keep_chats_out_of_git(&folder).map_err(|e| e.to_string())?;
     let search_path = platform.search_path();
     let workspace = WorkspaceFolder::new(&folder, search_path).map_err(|e| e.to_string())?;
-    let user = Arc::new(User::default());
+    let user = Arc::new(User::new(settings));
     let builder = CoreBuilder::new(
         user.clone(),
         models.keys.clone(),

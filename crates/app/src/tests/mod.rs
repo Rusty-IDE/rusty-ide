@@ -1,4 +1,5 @@
 mod accounts;
+mod auto_mode;
 mod changes;
 mod codex_program;
 mod conversation;
@@ -8,6 +9,7 @@ mod projects;
 mod provider;
 mod runs;
 mod saved;
+mod steering;
 mod work;
 
 pub use drawer::Drawer;

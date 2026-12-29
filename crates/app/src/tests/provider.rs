@@ -105,7 +105,7 @@ impl Transport for MadeUp {
         if request.url.ends_with("/user") {
             return Ok(json!({ "login": "octocat" }));
         }
-        let model = |id: &str| json!({ "id": id, "name": id, "context_length": 100_000, "supported_parameters": ["tools"] });
+        let model = |id: &str| json!({ "id": id, "name": id, "context_length": 100_000, "supported_parameters": ["tools", "reasoning"] });
         Ok(json!({ "data": [model("large"), model("small")] }))
     }
 
@@ -202,6 +202,7 @@ pub async fn bench(turns: Vec<Turn>) -> Bench {
         models: models.clone(),
         platform: Arc::new(drawer.clone()),
         memory: memory.clone(),
+        settings: settings.clone(),
         processes: accounts.processes.clone(),
         state: accounts.state.clone(),
         documents: documents.clone(),
@@ -257,6 +258,7 @@ impl Bench {
             text: text.into(),
             provider,
             model: "large".into(),
+            effort: None,
             wish,
         };
         self.project.chats().say(message, self.tell.clone());
@@ -272,7 +274,7 @@ impl Bench {
         loop {
             match self.hears().await {
                 News::Asked(request) => return request,
-                News::Update(_) | News::Works(_) => {}
+                News::Update(_) | News::Works(_) | News::AutoAnswered(_) => {}
                 News::NotStarted(why) => panic!("{why}"),
                 News::Over(outcome, _) => panic!("{outcome:?}"),
             }
@@ -284,7 +286,7 @@ impl Bench {
         loop {
             match self.hears().await {
                 News::Over(outcome, chat) => return (outcome, chat.unwrap().entries),
-                News::Update(_) | News::Works(_) => {}
+                News::Update(_) | News::Works(_) | News::AutoAnswered(_) => {}
                 News::NotStarted(why) => panic!("{why}"),
                 News::Asked(request) => panic!("{:?}", request.ask()),
             }

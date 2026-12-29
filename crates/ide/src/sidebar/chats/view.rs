@@ -71,6 +71,7 @@ impl ChatList {
         let (text, color) = match state {
             State::Asks => ("asks you", cx.theme().warning),
             State::Working => ("working", cx.theme().primary),
+            State::Paused => ("paused", cx.theme().muted_foreground),
             State::Quiet => return None,
         };
         Some(div().text_color(color).child(text))

@@ -174,6 +174,19 @@ chat reads it again when something in it changed. The plan above the message fie
 
 A step that has neither a command that proves it nor a question for the user is shown as not proven.
 
+## Steering a run
+
+`Chats::steer` stops, pauses and resumes. The core ends the current step before it holds, so a long command or a helper agent
+ends first. `Conversation::pace` tells the window what to show. A run needs a moment to start, and what the user wants until
+then is kept and done as soon as the run is there.
+
+## Auto mode
+
+The core asks the app whether something may be done, and `User` either shows it or lets Auto mode answer. What Auto mode may
+answer is only in `chats/auto_mode.rs`. It allows everything once, also what deletes or publishes, and never the step of a
+workflow with `ask me`. The core refuses that as well. Turning it on answers what already waits, and turning it off counts from
+the next question on. The agent is told that the user has not seen a question.
+
 ## Skills and workflows
 
 Both are Markdown files, in `.rusty/skills` and `.rusty/workflows` of the project. There is no form for them: the page lists
@@ -288,6 +301,9 @@ What has to be done, as far as we know today:
 
 ## Known weaknesses
 
+- What Auto mode allowed is in the chat only until it is closed. The core has it in its log of the run.
+- A model that was picked before Rusty knew efforts, or whose provider offers others now, has to be picked again to choose them.
+- The efforts of a server of the user are not known, so none can be picked.
 - OpenRouter lists its models to everyone, so a wrong key is only noticed with the first message.
 - A server that needs headers of its own, besides a key, cannot be described yet.
 - The address of a company's GitHub is read at the start, so changing it needs a restart.

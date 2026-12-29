@@ -10,8 +10,8 @@ use crate::{models::Models, saved::Saved, settings::Settings, state::SharedState
 use super::{
     command::{self, Kind},
     user::Reply,
-    Ask, Change, ChatId, Chats, GoalWish, Heard, Item, Loaded, Message, News, Request, Transcript,
-    Wish, Work,
+    Ask, Change, ChatId, Chats, GoalWish, Heard, Item, Loaded, Message, News, Request, Steer,
+    Transcript, Wish, Work,
 };
 
 /// How much a run may tell before it waits for the window.
@@ -29,9 +29,24 @@ pub struct Conversation {
     work: Work,
     transcript: Transcript,
     requests: Vec<Request>,
-    is_working: bool,
+    pace: Pace,
+    /// Whether the run is there. Before that it cannot be steered.
+    is_started: bool,
+    /// What the user wanted before the run was there.
+    early: Option<Steer>,
     /// Where the runs of this chat tell what happens.
     tell: Sender<Heard>,
+}
+
+/// Whether the agent works, for the user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pace {
+    Quiet,
+    Working,
+    /// It ends the current step, and holds then.
+    Pausing,
+    /// It holds until the user lets it go on.
+    Paused,
 }
 
 impl Conversation {
@@ -48,7 +63,9 @@ impl Conversation {
             work: Work::default(),
             transcript: Transcript::default(),
             requests: Vec::new(),
-            is_working: false,
+            pace: Pace::Quiet,
+            is_started: false,
+            early: None,
             tell,
         };
         (conversation, heard)
@@ -59,9 +76,14 @@ impl Conversation {
         self.transcript.items()
     }
 
-    /// Whether the agent works.
+    /// Whether the agent works, or holds in the middle of its work.
     pub fn is_working(&self) -> bool {
-        self.is_working
+        self.pace != Pace::Quiet
+    }
+
+    /// Whether the agent works, and whether it holds.
+    pub fn pace(&self) -> Pace {
+        self.pace
     }
 
     /// What the agent works on.
@@ -115,17 +137,22 @@ impl Conversation {
             text: text.clone(),
             provider,
             model: model.name,
+            effort: model.effort,
             wish,
         };
         self.chats.say(message, self.tell.clone());
-        self.is_working = true;
+        if !self.is_working() {
+            self.pace = Pace::Working;
+            self.is_started = false;
+            self.early = None;
+        }
         Ok(vec![self.transcript.add(Item::User(text))])
     }
 
     /// What the message is without a command, and what the user wants with it.
     fn understood(&self, text: String) -> Result<(String, Wish), String> {
         let command = command::read(&text)?;
-        if self.is_working {
+        if self.is_working() {
             // It joins the run, which goes on as it began.
             return match command {
                 Some(_) => Err("Wait until the agent is done, or stop it first.".into()),
@@ -164,8 +191,29 @@ impl Conversation {
     }
 
     /// Stops the agent. The end is heard a little later.
-    pub fn stop(&self) {
-        self.chats.stop(self.id);
+    pub fn stop(&mut self) {
+        self.steer(Steer::Stop);
+    }
+
+    /// Lets the agent end its current step, and holds it then.
+    pub fn pause(&mut self) {
+        self.pace = Pace::Pausing;
+        self.steer(Steer::Pause);
+    }
+
+    /// Lets the agent go on.
+    pub fn go_on(&mut self) {
+        self.pace = Pace::Working;
+        self.steer(Steer::GoOn);
+    }
+
+    /// A run needs a moment to start. What the user wants until then is done as soon as it is there, and stopping counts most.
+    fn steer(&mut self, how: Steer) {
+        if self.is_started {
+            self.chats.steer(self.id, how);
+        } else if self.early != Some(Steer::Stop) {
+            self.early = Some(how);
+        }
     }
 
     /// Something happened.
@@ -176,6 +224,7 @@ impl Conversation {
                 self.requests.push(request);
                 vec![]
             }
+            News::AutoAnswered(note) => vec![self.transcript.add(Item::Note(note))],
             News::Works(work) => {
                 // The run took in what the user wished for.
                 self.wish = self.wish.only_mode();
@@ -183,11 +232,11 @@ impl Conversation {
                 vec![]
             }
             News::NotStarted(why) => {
-                self.is_working = false;
+                self.pace = Pace::Quiet;
                 vec![self.transcript.add(Item::Problem(why))]
             }
             News::Over(outcome, saved) => {
-                self.is_working = false;
+                self.pace = Pace::Quiet;
                 let mut entries = vec![];
                 if let Some(mut saved) = saved {
                     entries = take(&mut saved.entries);
@@ -209,7 +258,15 @@ impl Conversation {
         };
         match event {
             // From now on the chat is saved.
-            RunEvent::LetIn(_) => changes.push(Change::ChatList),
+            RunEvent::LetIn(_) => {
+                changes.push(Change::ChatList);
+                self.is_started = true;
+                if let Some(how) = self.early.take() {
+                    self.steer(how);
+                }
+            }
+            RunEvent::Paused => self.pace = Pace::Paused,
+            RunEvent::Resumed => self.pace = Pace::Working,
             RunEvent::MessagesReturned(messages) => {
                 let note =
                     "The run ended before it read your last message. It is back in the text field.";

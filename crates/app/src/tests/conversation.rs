@@ -20,6 +20,7 @@ pub fn app(bench: &Bench) -> RustyApp {
         provider: "openrouter".into(),
         name: "large".into(),
         label: "Large".into(),
+        ..ChosenModel::default()
     };
     let edit = |settings: &mut Settings| settings.model = Some(model);
     settings.change(Box::new(edit)).unwrap();

@@ -2,8 +2,8 @@
 //!
 //! # What it does
 //! Shows a [`Conversation`], which knows everything that is said and done, and passes on what the user does. `tab.rs`
-//! says what it is as a tab, and `view.rs` draws it: with `items.rs` for the list, `composer.rs` for the text field and the bar
-//! above, `pickers.rs` for what is in that bar, `commands.rs` for what fits a "/", `plan.rs` and `goal.rs` for how far the work
+//! says what it is as a tab, and `view.rs` draws it: with `items.rs` for the list, `composer.rs` for the text field, `top.rs`
+//! for the bar above, `pickers.rs` for what is in that bar, `commands.rs` for what fits a "/", `plan.rs` and `goal.rs` for how far the work
 //! is, `requests.rs` for what the agent asks, and `changes.rs` for what it changed.
 //!
 //! # State it owns
@@ -18,6 +18,7 @@ mod pickers;
 mod plan;
 mod requests;
 mod tab;
+mod top;
 mod view;
 
 use std::{

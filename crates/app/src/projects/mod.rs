@@ -33,6 +33,7 @@ use crate::{
     platform::Platform,
     processes::Processes,
     saved::Saved,
+    settings::Settings,
     state::SharedState,
     threads::blocking,
 };
@@ -144,6 +145,7 @@ pub struct Needs {
     pub models: Arc<ConnectedModels>,
     pub platform: Arc<dyn Platform>,
     pub memory: Arc<dyn Saved<Memory>>,
+    pub settings: Arc<dyn Saved<Settings>>,
     pub processes: Processes,
     pub state: SharedState,
     pub documents: Documents,
@@ -192,10 +194,10 @@ impl Projects for OpenedProjects {
         }
         let before = self.place.send_replace(Place::Opening(folder.clone()));
         let (models, platform) = (self.needs.models.clone(), self.needs.platform.clone());
-        let state = self.needs.state.clone();
+        let (state, settings) = (self.needs.state.clone(), self.needs.settings.clone());
         let opened = blocking({
             let folder = folder.clone();
-            move || open::project(folder, &models, platform, state)
+            move || open::project(folder, &models, platform, state, settings)
         });
         match self.needs.models.threads.run(opened).await {
             Ok(project) => {

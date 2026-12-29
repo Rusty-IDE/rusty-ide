@@ -106,6 +106,7 @@ impl RustyApp {
             models: models.clone(),
             platform: platform.clone(),
             memory: saved.memory.clone(),
+            settings: saved.settings.clone(),
             processes: processes.clone(),
             state: state.clone(),
             documents: documents.clone(),

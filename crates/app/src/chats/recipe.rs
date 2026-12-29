@@ -21,7 +21,7 @@ pub fn recipe(said: &Message) -> Recipe {
         integration: said.provider.integration(),
         model: ModelName(said.model.clone()),
         credential: said.provider.credential(),
-        effort: None,
+        effort: said.effort,
     });
     let Wish {
         mode,

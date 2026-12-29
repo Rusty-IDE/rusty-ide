@@ -11,7 +11,7 @@ use super::{
     open_tabs, write,
 };
 
-fn pick(menu: &'static str, item: usize, window: AnyWindowHandle, cx: &mut TestAppContext) {
+pub fn pick(menu: &'static str, item: usize, window: AnyWindowHandle, cx: &mut TestAppContext) {
     click(menu, window, cx);
     let item = ElementId::from(item);
     let picked = window.update(cx, |_, window, cx| {

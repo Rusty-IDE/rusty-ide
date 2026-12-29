@@ -5,7 +5,7 @@ use std::{path::PathBuf, sync::Mutex};
 use async_trait::async_trait;
 use rusty_app::{
     changes::Changes,
-    chats::{ChatId, Chats, Heard, Loaded, Message, SavedChat, Wish},
+    chats::{ChatId, Chats, Heard, Loaded, Message, SavedChat, Steer, Wish},
     library::{Item, Listed, Origin, Shelf},
     state::SharedState,
 };
@@ -36,7 +36,7 @@ impl Chats for Notebook {
         self.2.lock().unwrap().push(message.wish);
     }
 
-    fn stop(&self, _: ChatId) {}
+    fn steer(&self, _: ChatId, _: Steer) {}
 }
 
 /// Takes away what is kept or undone, and remembers it.

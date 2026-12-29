@@ -4,7 +4,7 @@ use gpui_kit::{
     component::{Icon, IconName},
     *,
 };
-use rusty_app::chats::Item;
+use rusty_app::chats::{Item, Pace};
 
 use crate::{
     mountable::{Action, Mountable},
@@ -45,10 +45,12 @@ impl Tab for Chat {
     fn state(&self, _: &App) -> State {
         if self.conversation.asks().is_some() {
             State::Asks
-        } else if self.conversation.is_working() {
-            State::Working
         } else {
-            State::Quiet
+            match self.conversation.pace() {
+                Pace::Quiet => State::Quiet,
+                Pace::Working | Pace::Pausing => State::Working,
+                Pace::Paused => State::Paused,
+            }
         }
     }
 

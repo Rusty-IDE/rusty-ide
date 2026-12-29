@@ -243,6 +243,7 @@ fn a_removed_server_takes_the_chosen_model_with_it() {
         provider: one.clone(),
         name: "large".into(),
         label: "Large".into(),
+        ..ChosenModel::default()
     });
     settings.remove_server(&two);
     assert!(settings.model.is_some());

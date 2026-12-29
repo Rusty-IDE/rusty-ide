@@ -50,6 +50,7 @@ async fn the_startup_opens_the_last_project_and_asks_the_provider() {
         provider: "mistral".into(),
         name: "m".into(),
         label: "M".into(),
+        ..ChosenModel::default()
     };
     let edit = |settings: &mut Settings| settings.model = Some(model);
     needs.settings.change(Box::new(edit)).unwrap();

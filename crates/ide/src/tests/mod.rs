@@ -6,6 +6,7 @@ mod integrations;
 mod made_up;
 mod made_up_project;
 mod made_up_provider;
+mod steering;
 mod terminals;
 mod work;
 
@@ -27,6 +28,7 @@ fn choose_a_model(settings: &JsonFile<Settings>) {
         provider: "made-up".into(),
         name: "large".into(),
         label: "Large".into(),
+        ..ChosenModel::default()
     };
     let edit = |settings: &mut Settings| settings.model = Some(model);
     settings.change(Box::new(edit)).unwrap();

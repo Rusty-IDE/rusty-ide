@@ -91,6 +91,8 @@ impl Default for Features {
 pub enum State {
     Quiet,
     Working,
+    /// It holds until the user lets it go on.
+    Paused,
     /// It waits for the user.
     Asks,
 }

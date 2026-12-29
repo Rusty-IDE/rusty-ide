@@ -222,7 +222,9 @@ impl ToolUse {
 }
 
 /// The arguments that say best what a tool works on.
-const TELLING: [&str; 7] = ["path", "file", "request", "query", "pattern", "url", "task"];
+const TELLING: [&str; 8] = [
+    "path", "file", "request", "query", "pattern", "url", "task", "question",
+];
 
 /// How many characters of the arguments are shown.
 const LONGEST_ABOUT: usize = 120;

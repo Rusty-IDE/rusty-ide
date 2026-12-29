@@ -25,6 +25,9 @@ use crate::{
     platform::Platform, programs::ProgramsOnDisk, saved::Saved, settings::Settings, Threads,
 };
 
+/// How hard a model thinks. The core's own, because the app adds nothing to it.
+pub use rusty_core::protocol::Effort;
+
 pub use self::{
     accounts::{Account, Accounts, InBrowser, Step, TakesKey, Way, Who},
     own_server::{OwnServer, ServerKind, Speaks, SERVER_KINDS},
@@ -76,6 +79,8 @@ pub struct OfferedModel {
     pub name: String,
     /// Its name for people.
     pub label: String,
+    /// How hard it can think, from little to much. Empty when that cannot be chosen.
+    pub efforts: Vec<Effort>,
 }
 
 /// The real ones, reached by the core.
@@ -204,6 +209,7 @@ impl From<ModelList> for OfferedModels {
         let models = list.models.into_iter().map(|model| OfferedModel {
             name: model.name.0,
             label: model.label,
+            efforts: model.efforts,
         });
         Self {
             models: models.collect(),
@@ -219,6 +225,7 @@ impl OfferedModels {
             let model = OfferedModel {
                 name: name.into(),
                 label: name.into(),
+                efforts: Vec::new(),
             };
             self.models.insert(0, model);
         }

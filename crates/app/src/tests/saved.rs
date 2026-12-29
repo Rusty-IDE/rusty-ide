@@ -19,6 +19,7 @@ fn a_change_is_there_the_next_time_and_told_at_once() {
             provider: "codex".into(),
             name: "m".into(),
             label: "M".into(),
+            ..ChosenModel::default()
         });
     };
     settings.change(Box::new(edit)).unwrap();

@@ -1,8 +1,9 @@
-//! Asks the user on behalf of the core.
+//! Asks the user on behalf of the core, or lets Auto mode answer.
 
 use std::{
     collections::HashMap,
-    sync::{Mutex, PoisonError},
+    future::pending,
+    sync::{Arc, Mutex, PoisonError},
 };
 
 use async_trait::async_trait;
@@ -12,7 +13,9 @@ use rusty_core::protocol::{
 };
 use tokio::sync::{mpsc::Sender, oneshot};
 
-use super::{Ask, Heard, News};
+use crate::{saved::Saved, settings::Settings};
+
+use super::{auto_mode::AutoAnswer, Ask, Heard, News};
 
 /// Something the agent waits for the user to answer. It is no longer needed when [`Request::is_open`] says so, for example
 /// because the run was stopped. Dropping it means that there is no answer.
@@ -46,12 +49,20 @@ impl Request {
 }
 
 /// The user, who reads the chats.
-#[derive(Default)]
 pub struct User {
+    settings: Arc<dyn Saved<Settings>>,
     chats: Mutex<HashMap<ConversationId, Sender<Heard>>>,
 }
 
 impl User {
+    /// Nobody reads a chat yet. The settings say whether Auto mode is on.
+    pub fn new(settings: Arc<dyn Saved<Settings>>) -> Self {
+        Self {
+            settings,
+            chats: Mutex::default(),
+        }
+    }
+
     /// Shows questions about this chat there from now on.
     pub fn reads(&self, chat: ConversationId, there: Sender<Heard>) {
         let mut chats = self.chats.lock().unwrap_or_else(PoisonError::into_inner);
@@ -63,11 +74,40 @@ impl User {
         chats.get(&chat).cloned()
     }
 
-    async fn asks(&self, ask: Ask, scope: &RunScope) -> Option<Reply> {
-        let chat = self.reader(scope.conversation)?;
+    /// The answer of the user, or of Auto mode when it has one. Turning Auto mode on also answers what already waits.
+    async fn answers(
+        &self,
+        ask: Ask,
+        auto: Option<AutoAnswer>,
+        scope: &RunScope,
+    ) -> Option<(Reply, AnsweredBy)> {
+        let chat = self.reader(scope.conversation);
+        tokio::select! {
+            biased;
+            () = self.auto_mode_is_on(), if auto.is_some() => {}
+            reply = Self::asks(ask, chat.as_ref(), scope) => return Some((reply?, AnsweredBy::User)),
+        }
+        let auto = auto?;
+        if let Some(chat) = chat {
+            // It counts too when nobody looks.
+            drop(chat.send(Heard(News::AutoAnswered(auto.note))).await);
+        }
+        Some((auto.reply, AnsweredBy::AutoMode))
+    }
+
+    /// Waits until it is.
+    async fn auto_mode_is_on(&self) {
+        let mut settings = self.settings.changes();
+        if settings.wait_for(|now| now.auto_mode).await.is_err() {
+            // The app quits, so nobody turns it on any more.
+            pending().await
+        }
+    }
+
+    async fn asks(ask: Ask, chat: Option<&Sender<Heard>>, scope: &RunScope) -> Option<Reply> {
         let (answer, answered) = oneshot::channel();
         let request = Request { ask, answer };
-        chat.send(Heard(News::Asked(request))).await.ok()?;
+        chat?.send(Heard(News::Asked(request))).await.ok()?;
         tokio::select! {
             reply = answered => reply.ok(),
             () = scope.cancel.cancelled() => None,
@@ -82,12 +122,11 @@ impl AskUser for User {
     }
 
     async fn ask(&self, question: Question, scope: &RunScope) -> Option<Answer> {
-        match self.asks(Ask::question(question), scope).await? {
-            Reply::Text(text) => Some(Answer {
-                text,
-                by: AnsweredBy::User,
-            }),
-            Reply::Approval(_) => None,
+        let auto = AutoAnswer::question(&question);
+        let answer = self.answers(Ask::question(question), Some(auto), scope);
+        match answer.await? {
+            (Reply::Text(text), by) => Some(Answer { text, by }),
+            (Reply::Approval(_), _) => None,
         }
     }
 }
@@ -95,15 +134,15 @@ impl AskUser for User {
 #[async_trait]
 impl Host for User {
     async fn approve(&self, request: &ApprovalRequest, scope: &RunScope) -> ApprovalAnswer {
-        let approval = match self.asks(Ask::approval(request), scope).await {
-            Some(Reply::Approval(approval)) => approval,
+        let auto = AutoAnswer::approval(request);
+        let answer = self.answers(Ask::approval(request), auto, scope).await;
+        let nobody = || Reply::Approval(Approval::Refused(Some(Reason::new("nobody answered"))));
+        let (reply, by) = answer.unwrap_or_else(|| (nobody(), AnsweredBy::User));
+        let approval = match reply {
+            Reply::Approval(approval) => approval,
             // The user wrote what is wrong.
-            Some(Reply::Text(why)) => Approval::Refused(Some(Reason(why))),
-            None => Approval::Refused(Some(Reason::new("nobody answered"))),
+            Reply::Text(why) => Approval::Refused(Some(Reason(why))),
         };
-        ApprovalAnswer {
-            approval,
-            by: AnsweredBy::User,
-        }
+        ApprovalAnswer { approval, by }
     }
 }

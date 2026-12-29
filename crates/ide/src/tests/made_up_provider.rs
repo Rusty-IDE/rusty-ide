@@ -8,8 +8,8 @@ use std::sync::{
 use async_trait::async_trait;
 use rusty_app::{
     models::{
-        Account, InBrowser, Limit, Models, OfferedModel, OfferedModels, Provider, Step, Usage, Way,
-        Who,
+        Account, Effort, InBrowser, Limit, Models, OfferedModel, OfferedModels, Provider, Step,
+        Usage, Way, Who,
     },
     processes::SignsOfLife,
     programs::Program,
@@ -124,6 +124,7 @@ impl Models for OneProvider {
             models: vec![OfferedModel {
                 name: "small".into(),
                 label: "Small".into(),
+                efforts: vec![Effort::Low, Effort::High],
             }],
             suggested: Some("small".into()),
         })

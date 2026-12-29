@@ -4,7 +4,7 @@
 //! [`Chats`] lists them and lets the agent work. [`Conversation`] is one that the user looks at: what was said, what the agent
 //! asks, what it works on (`work.rs`), and what the user wants for the next message (`wish.rs`, or a `command.rs` in its text).
 //! `with_core.rs` is the bridge to the core and nothing else, `recipe.rs` says to it what the user wants, `connected.rs` adds the servers of the user, `user.rs` asks the user on behalf
-//! of the core, `ask.rs` puts that into words, and `transcript` turns what happened into a list to show.
+//! of the core, `auto_mode.rs` answers for a user who wants that, `ask.rs` puts what is asked into words, and `transcript` turns what happened into a list to show.
 //!
 //! # State it owns
 //! None. The core saves the chats, in `.rusty/chats/chats.db` of the project.
@@ -17,6 +17,7 @@
 //!   it opened.
 
 mod ask;
+mod auto_mode;
 mod command;
 mod connected;
 mod conversation;
@@ -31,12 +32,12 @@ use async_trait::async_trait;
 use tokio::sync::mpsc::Sender;
 use uuid::Uuid;
 
-use crate::models::Provider;
+use crate::models::{Effort, Provider};
 
 pub use self::{
     ask::{Ask, Choice},
     command::{commands_for, Command},
-    conversation::Conversation,
+    conversation::{Conversation, Pace},
     transcript::{Change, Item, ToolState, ToolUse, Transcript},
     wish::{GoalWish, Mode, Wish, WorkflowWish},
     work::{Line, LineState, ShownGoal, ShownWorkflow, Work},
@@ -76,8 +77,18 @@ pub trait Chats: Send + Sync {
     /// Gives a message to the run that works in the chat, or starts one. What happens then is told in `heard`.
     fn say(&self, message: Message, heard: Sender<Heard>);
 
-    /// Stops the run that works in a chat. Its end comes a little later.
-    fn stop(&self, chat: ChatId);
+    /// Steers the run that works in a chat. What comes of it is heard a little later.
+    fn steer(&self, chat: ChatId, how: Steer);
+}
+
+/// What the user can do with a run that works.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Steer {
+    Stop,
+    /// Ends the current step, and holds then.
+    Pause,
+    /// Goes on after a pause.
+    GoOn,
 }
 
 /// A chat in the list.
@@ -110,6 +121,8 @@ pub struct Message {
     pub provider: Provider,
     /// The model, as the provider names it.
     pub model: String,
+    /// How hard it thinks. `None` leaves that to the provider.
+    pub effort: Option<Effort>,
     /// What the user wants besides. A message that joins a run cannot change any of it.
     pub wish: Wish,
 }

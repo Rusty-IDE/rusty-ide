@@ -91,7 +91,7 @@ impl Tabs {
 fn draw_tab(open: &Open, cx: &mut Context<Tabs>) -> tab::Tab {
     let (number, title) = (open.number, open.tab.title(cx));
     let color = match open.tab.state(cx) {
-        State::Quiet => cx.theme().muted_foreground,
+        State::Quiet | State::Paused => cx.theme().muted_foreground,
         State::Working => cx.theme().primary,
         State::Asks => cx.theme().warning,
     };

@@ -146,11 +146,8 @@ impl ModelsPart {
         };
         let name = self.models.read(cx).selected_value()?;
         let model = models.iter().find(|model| model.0.name == *name)?;
-        Some(ChosenModel {
-            provider: self.provider.name.clone(),
-            name: model.0.name.clone(),
-            label: model.0.label.clone(),
-        })
+        let before = &self.shared.settings.read(cx).model;
+        Some(ChosenModel::new(&self.provider, &model.0, before.as_ref()))
     }
 
     fn use_picked(&mut self, cx: &mut Context<Self>) {

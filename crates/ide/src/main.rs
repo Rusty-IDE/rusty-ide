@@ -11,6 +11,7 @@
 //! What Rusty can do is in the crate `rusty-app`. This one only shows it and passes on what the user does.
 //! `ARCHITECTURE.md` says why.
 
+mod auto_mode;
 mod mountable;
 mod name;
 mod shared;
