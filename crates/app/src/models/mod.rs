@@ -10,7 +10,7 @@ mod accounts;
 mod keys;
 mod providers;
 
-use std::sync::Arc;
+use std::{path::Path, sync::Arc};
 
 use async_trait::async_trait;
 use rusty_core::{
@@ -18,7 +18,7 @@ use rusty_core::{
     protocol::ModelError,
 };
 
-use crate::{platform::Platform, programs::Programs, Threads};
+use crate::{platform::Platform, programs::ProgramsOnDisk, Threads};
 
 pub use self::{
     accounts::{Account, Accounts, InBrowser, Step, TakesKey, Way, Who},
@@ -78,18 +78,21 @@ pub struct ConnectedModels {
 }
 
 impl ConnectedModels {
-    /// With the sign-in of Codex that this user has. `company` is the address of a company's own GitHub, or empty. When it is
+    /// `data` is the folder of the app, for its programs and the sign-in of Codex. `company` is the address of a company's own GitHub, or empty. When it is
     /// wrong, everyone's is used, and the second value tells the user.
     pub fn new(
         network: Arc<dyn Transport>,
         platform: &dyn Platform,
-        programs: Arc<dyn Programs>,
+        data: &Path,
         threads: Threads,
         company: &str,
     ) -> Result<(Self, Option<String>), String> {
-        let keys = Arc::new(Keys::new(platform.key_store(), CodexSignIn::default()));
+        let keys = Arc::new(Keys::new(
+            platform.key_store(),
+            CodexSignIn::new(data.join("codex")),
+        ));
         let codex = CodexProgram {
-            programs,
+            programs: Arc::new(ProgramsOnDisk(data.join("programs"))),
             program: platform.codex(),
         };
         let with = |company| {

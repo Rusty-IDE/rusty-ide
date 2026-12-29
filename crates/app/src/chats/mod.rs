@@ -38,7 +38,7 @@ pub(crate) use self::{
 };
 
 /// Which chat it is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ChatId(pub Uuid);
 
 impl ChatId {

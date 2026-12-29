@@ -44,9 +44,12 @@ async fn repositories_are_found_inside_each_other_but_not_in_downloads() {
     fs::write(folder.path().join("three/.git"), "gitdir: elsewhere").unwrap();
 
     let bench = bench(vec![]).await;
-    let (chats, files) = (bench.project.chats(), bench.project.files());
-    let project = Project::new(folder.path().into(), chats.clone(), files.clone());
-    let project = Arc::new(project);
+    let project = Arc::new(Project::new(
+        folder.path().into(),
+        bench.project.chats().clone(),
+        bench.project.files().clone(),
+        bench.project.changes().clone(),
+    ));
     let state = SharedState::default();
     let process = FindRepositories {
         project: project.clone(),

@@ -34,6 +34,7 @@ The window only sees interfaces, so it can be tested with made-up ones, and a be
 | `Projects` | Opening a folder | `OpenedProjects` |
 | `Chats` | The chats of a project, and the agent at work | `CoreChats`, with the core |
 | `Models` | Providers and their models | `ConnectedModels`, with the core |
+| `Changes` | Keeping and undoing what the agent changed in a chat | `CoreChanges`, with the core |
 | `Account` | Who is signed in to a provider, and signing in and out | `KeyAccount`, `CopilotAccount`, `CodexAccount` |
 | `Saved<Settings>`, `Saved<Memory>` | What the user chose, and what the app remembers | `JsonFile` |
 | `Programs` | Programs of others, downloaded when the user agrees | `ProgramsOnDisk` |
@@ -69,7 +70,8 @@ see them. An interface inside is added when a second behaviour exists, or when a
 - **Memory** is what the app noticed by itself: the last folders, and where the window was. It is in `memory.json`, so that
   nobody has to look through it to find an option.
 - **Keys** are only in the key store of the system.
-- **State** is what is selected or known now, such as the Git repository to work with, and who is signed in. It is in `app/src/state.rs` and not saved.
+- **State** is what is selected or known now, such as the Git repository to work with, who is signed in, and
+  which changes of the agent are open. It is in `app/src/state.rs` and not saved.
 
 Any part of the window may change these, and any part may follow them. That is how parts influence each other without knowing
 each other: the Git panel selects a repository, and the title bar shows it. What only one tab or panel needs stays in it.
@@ -154,13 +156,16 @@ Every provider has an `Account`, in `app/src/models/accounts`. What differs is i
 | --- | --- | --- |
 | `Key`: the user enters an API key | OpenRouter, OpenAI and the others | The key store of the system |
 | `Browser`: the user signs in on a page, with a code from Rusty | GitHub Copilot | The key store of the system |
-| `Browser`: the same, but the Codex program does it | Codex | The file of the Codex program, which both use |
+| `Browser`: the same, but the Codex program does it | Codex | A file of Rusty, `codex/auth.json` beside the settings |
 
 The window draws what the way needs, and does not ask which provider it is. It goes through `Accounts`, which also tells the
 shared state. A sign-in on a page is a process, so it goes on when the dialog is closed, and can be stopped in the bar at the
 bottom.
 
 The core signs in to Copilot and renews all tokens. No provider needs an SDK to answer.
+
+**Nothing has to be installed for a provider.** Rusty never looks for a Codex or Copilot of the user, and does not touch their
+files. So it works the same for everyone, and signing out of Rusty leaves the other programs signed in.
 
 ## Programs that are downloaded
 
@@ -170,6 +175,16 @@ Only signing in to Codex needs a program of its maker. `InBrowser::needs` says s
 A `Program` has a fixed version, size and checksum, so everyone gets the file that we tried. It is different for each system,
 so it comes from `Platform`. `Programs` puts it in `~/Library/Application Support/Rusty IDE/programs`, and deletes older
 versions. For a newer Codex, change `platform/src/macos/codex.rs`.
+
+## Changes of the agent
+
+After a run, the core still has every file as it was before. `CoreChanges` asks for it when a run ends and when a chat is
+opened, and puts it in the shared state. The bar in the chat and the tab with the lines both show that, so they cannot differ.
+
+- Finished work can be undone until the next message of the chat. Work that was stopped goes on with the next message, and
+  all of it can be undone afterwards.
+- In the question, a file that someone else changed afterwards is not ticked, and a warning says why.
+- The core refuses a chat that is in use, also for a look. So a run starts only while nobody looks (`nobody_looks`).
 
 ## Another system
 

@@ -1,7 +1,7 @@
 //! A made-up app behind the interfaces: no core, no network, and no keys.
 
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex,
@@ -12,6 +12,7 @@ use std::{
 use async_trait::async_trait;
 use gpui_kit::{AnyWindowHandle, AppContext as _, TestAppContext};
 use rusty_app::{
+    changes::Changes,
     chats::{ChatId, Chats, Heard, Message, SavedChat, Transcript},
     files::{Entry, Files},
     memory::Memory,
@@ -30,9 +31,9 @@ use tokio::sync::{mpsc::Sender, watch, Notify};
 
 use crate::{theme, window::MainWindow};
 
-/// Remembers what was said, and never answers.
+/// Remembers what was said and in which chat, and never answers.
 #[derive(Default)]
-pub struct Notebook(pub Mutex<Vec<String>>);
+pub struct Notebook(pub Mutex<Vec<String>>, pub Mutex<Option<ChatId>>);
 
 #[async_trait]
 impl Chats for Notebook {
@@ -47,6 +48,7 @@ impl Chats for Notebook {
     fn say(&self, message: Message, _: Sender<Heard>) {
         let said = format!("{} to {}", message.text, message.model);
         self.0.lock().unwrap().push(said);
+        *self.1.lock().unwrap() = Some(message.chat);
     }
 
     fn stop(&self, _: ChatId) {}
@@ -90,10 +92,6 @@ impl Account for OneProvider {
     async fn sign_out(&self) -> Result<(), String> {
         self.is_signed_in.store(false, Ordering::SeqCst);
         Ok(())
-    }
-
-    fn sign_out_also(&self) -> Option<&'static str> {
-        Some("Something else ends, too.")
     }
 }
 
@@ -178,6 +176,36 @@ impl Process for Broken {
     }
 }
 
+/// Takes away what is kept or undone, and remembers it.
+pub struct Decisions(pub Mutex<Vec<String>>, SharedState);
+
+impl Decisions {
+    fn settle(&self, chat: ChatId, what: String) {
+        self.0.lock().unwrap().push(what);
+        self.1.change(|state| {
+            state.changes.remove(&chat);
+        });
+    }
+}
+
+#[async_trait]
+impl Changes for Decisions {
+    async fn look(&self, _: ChatId) {}
+
+    async fn keep(&self, chat: ChatId) -> Result<(), String> {
+        self.settle(chat, "kept".into());
+        Ok(())
+    }
+
+    async fn undo(&self, chat: ChatId, except: Vec<String>) -> Result<(), String> {
+        self.settle(chat, format!("undone except {except:?}"));
+        self.1.change(|state| {
+            state.undone.insert(chat);
+        });
+        Ok(())
+    }
+}
+
 /// One file in every folder.
 struct OneFile;
 
@@ -198,11 +226,21 @@ impl Files for OneFile {
 
 pub struct Bench {
     pub said: Arc<Notebook>,
+    pub decisions: Arc<Decisions>,
     pub memory: Arc<JsonFile<Memory>>,
     pub settings: Arc<JsonFile<Settings>>,
     pub provider: OneProvider,
     pub app: RustyApp,
     pub folder: tempfile::TempDir,
+}
+
+fn project(folder: &Path, said: &Arc<Notebook>, decisions: &Arc<Decisions>) -> Arc<Project> {
+    Arc::new(Project::new(
+        folder.into(),
+        said.clone(),
+        Arc::new(OneFile),
+        decisions.clone(),
+    ))
 }
 
 pub fn bench() -> Bench {
@@ -211,9 +249,9 @@ pub fn bench() -> Bench {
     for repository in ["one", "two"] {
         std::fs::create_dir_all(folder.path().join(repository).join(".git")).unwrap();
     }
-    let project = Project::new(folder.path().into(), said.clone(), Arc::new(OneFile));
-    let project = Arc::new(project);
     let state = SharedState::default();
+    let decisions = Arc::new(Decisions(Mutex::default(), state.clone()));
+    let project = project(folder.path(), &said, &decisions);
     let find_repositories = FindRepositories {
         project: project.clone(),
         state: state.clone(),
@@ -237,6 +275,7 @@ pub fn bench() -> Bench {
     };
     Bench {
         said,
+        decisions,
         memory,
         settings,
         provider,

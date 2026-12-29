@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+use rusty_core::protocol::{Credentials as _, Secret};
+
 use crate::{
     models::{Models as _, Provider, Step, Way, Who},
     processes::{Shown, State},
@@ -143,9 +145,12 @@ async fn signing_out_of_codex_removes_its_file() {
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(&file, "{}").unwrap();
     assert_eq!(bench.accounts.check(codex).await, Ok(Who::Somebody));
-    assert!(bench.accounts.of(codex).sign_out_also().is_some());
     bench.accounts.sign_out(codex).await.unwrap();
     assert!(!file.exists());
+    let (name, renewed) = (codex.credential(), Secret::new("new".into()));
+    let late = bench.models.keys.replace(&name, renewed).await;
+    late.unwrap_err();
+    assert!(!file.exists(), "the user stays signed out");
 }
 
 #[tokio::test]

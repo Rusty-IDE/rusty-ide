@@ -2,12 +2,13 @@
 
 mod made_up;
 
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use gpui_kit::{
     px, size, test::TestWindowExt as _, AnyWindowHandle, ElementId, SharedString, TestAppContext,
 };
 use rusty_app::{
+    changes::{ChangedFile, OpenChanges},
     saved::{JsonFile, Saved as _},
     settings::{ChosenModel, Settings},
 };
@@ -147,7 +148,43 @@ fn the_user_signs_in_picks_a_model_and_signs_out(cx: &mut TestAppContext) {
 
     click("model", window, cx);
     click("sign-out", window, cx);
-    assert!(is_there("sign-out", cx), "the user is asked first");
-    click("ok", window, cx);
     assert!(!is_there("sign-out", cx));
+}
+
+#[gpui_kit::test]
+fn the_user_looks_at_the_changes_and_undoes_some_of_them(cx: &mut TestAppContext) {
+    let bench = bench();
+    choose_a_model(&bench.settings);
+    let state = bench.app.state.clone();
+    let window = open(bench.app, cx);
+    write(window, cx);
+    let chat = bench.said.1.lock().unwrap().unwrap();
+    let file = |path: &str, changed_by_others| ChangedFile {
+        path: path.into(),
+        patch: format!("--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-old\n+new\n"),
+        changed_by_others,
+    };
+    let files = vec![file("a", false), file("b", false), file("c", true)];
+    let open = Arc::new(OpenChanges {
+        files,
+        may_be_more: false,
+    });
+    let change = || {
+        state.change(|state| {
+            state.changes.insert(chat, open.clone());
+        });
+    };
+    change();
+    settle(cx);
+    click("show-changes", window, cx);
+    assert_eq!(open_tabs(window, cx), [2, 3]);
+    click("undo", window, cx);
+    click(("undo-file", 0_usize), window, cx);
+    click("ok", window, cx);
+    assert!(state.now().undone.is_empty(), "the chat read it again");
+    change();
+    settle(cx);
+    click("keep", window, cx);
+    let decided = bench.decisions.0.lock().unwrap();
+    assert_eq!(*decided, [r#"undone except ["a", "c"]"#, "kept"]);
 }

@@ -16,13 +16,15 @@ pub enum What {
     Projects,
     Settings,
     Chat(ChatId),
+    /// What the agent changed in a chat.
+    Changes(ChatId),
     File(PathBuf),
 }
 
 impl What {
     /// Whether it is gone when another project is opened.
     pub fn is_of_project(&self) -> bool {
-        matches!(self, Self::Chat(_) | Self::File(_))
+        matches!(self, Self::Chat(_) | Self::Changes(_) | Self::File(_))
     }
 }
 

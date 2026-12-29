@@ -15,7 +15,7 @@ use rusty_core::{
 };
 use tokio::sync::mpsc::Sender;
 
-use crate::Threads;
+use crate::{changes::CoreChanges, Threads};
 
 use super::{user::User, ChatId, Chats, Heard, Message, Request, SavedChat, Transcript};
 
@@ -43,15 +43,17 @@ pub enum News {
 pub struct CoreChats {
     core: Core,
     user: Arc<User>,
+    changes: CoreChanges,
     threads: Threads,
 }
 
 impl CoreChats {
     /// `user` is the one the core asks.
-    pub fn new(core: Core, user: Arc<User>, threads: Threads) -> Self {
+    pub fn new(core: Core, user: Arc<User>, changes: CoreChanges, threads: Threads) -> Self {
         Self {
             core,
             user,
+            changes,
             threads,
         }
     }
@@ -67,15 +69,18 @@ impl Chats for CoreChats {
     }
 
     async fn load(&self, chat: ChatId) -> Result<Transcript, String> {
-        let core = self.core.clone();
-        let chat = async move { core.chat(chat.into()).await.map_err(|e| e.to_string()) };
-        let chat = self.threads.run(chat).await?;
-        Ok(Transcript::saved(&chat.entries))
+        let (core, changes) = (self.core.clone(), self.changes.clone());
+        let saved = async move {
+            let saved = core.chat(chat.into()).await.map_err(|e| e.to_string())?;
+            changes.find(chat).await;
+            Ok(Transcript::saved(&saved.entries))
+        };
+        self.threads.run(saved).await
     }
 
     fn say(&self, said: Message, heard: Sender<Heard>) {
         self.user.reads(said.chat.into(), heard.clone());
-        let core = self.core.clone();
+        let (core, changes) = (self.core.clone(), self.changes.clone());
         self.threads.start(async move {
             if let Some(run) = working(&core, said.chat).await {
                 if run.send(message(&said.text)).await.is_ok() {
@@ -84,7 +89,10 @@ impl Chats for CoreChats {
                 // It ended in this moment. The chat is free once it is over.
                 run.outcome().await;
             }
-            follow(core, said, heard).await;
+            let chat = said.chat;
+            changes.hide(chat);
+            follow(core, said, heard, &changes).await;
+            changes.find(chat).await;
         });
     }
 
@@ -131,8 +139,11 @@ async fn working(core: &Core, chat: ChatId) -> Option<RunHandle> {
 }
 
 /// Starts a run and tells the chat about it until it ends. The run stops when the chat is gone.
-async fn follow(core: Core, said: Message, heard: Sender<Heard>) {
-    let mut run = match core.start(recipe(&said)).await {
+async fn follow(core: Core, said: Message, heard: Sender<Heard>, changes: &CoreChanges) {
+    let nobody_looks = changes.nobody_looks().await;
+    let started = core.start(recipe(&said)).await;
+    drop(nobody_looks);
+    let mut run = match started {
         Ok(run) => run,
         Err(problem) => {
             // When the chat is gone, nobody wants to know.

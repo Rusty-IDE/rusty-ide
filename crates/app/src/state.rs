@@ -11,11 +11,19 @@
 //! # What belongs here
 //! Only what several parts need. What one tab or panel needs alone stays in it.
 
-use std::{collections::BTreeMap, path::PathBuf};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+    sync::Arc,
+};
 
 use tokio::sync::watch;
 
-use crate::models::{Step, Who};
+use crate::{
+    changes::OpenChanges,
+    chats::ChatId,
+    models::{Step, Who},
+};
 
 /// See the module.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -26,6 +34,10 @@ pub struct AppState {
     pub accounts: BTreeMap<&'static str, Who>,
     /// What the user has to do in the browser, for each sign-in that waits for it.
     pub sign_ins: BTreeMap<&'static str, Step>,
+    /// What the user can keep or undo, by chat.
+    pub changes: BTreeMap<ChatId, Arc<OpenChanges>>,
+    /// The chats whose work was undone. Whoever shows one reads it again, and takes it out.
+    pub undone: BTreeSet<ChatId>,
 }
 
 /// Holds the [`AppState`], and tells everyone who follows it. Cheap to share.
@@ -33,6 +45,11 @@ pub struct AppState {
 pub struct SharedState(watch::Sender<AppState>);
 
 impl SharedState {
+    /// How it is now.
+    pub fn now(&self) -> AppState {
+        self.0.borrow().clone()
+    }
+
     /// Tells about every change.
     pub fn changes(&self) -> watch::Receiver<AppState> {
         self.0.subscribe()

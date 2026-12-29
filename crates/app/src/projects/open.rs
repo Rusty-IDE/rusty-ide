@@ -11,10 +11,12 @@ use rusty_core::{
 };
 
 use crate::{
+    changes::CoreChanges,
     chats::{CoreChats, User},
     files::FilesOnDisk,
     models::ConnectedModels,
     platform::Platform,
+    state::SharedState,
 };
 
 use super::{rusty_folder, Project};
@@ -24,6 +26,7 @@ pub fn project(
     folder: PathBuf,
     models: &ConnectedModels,
     platform: &dyn Platform,
+    state: SharedState,
 ) -> Result<Project, String> {
     if !folder.is_dir() {
         return Err(format!("{} is no folder.", folder.display()));
@@ -47,6 +50,8 @@ pub fn project(
     let builder = integrations.fold(builder.tools(Arc::new(web)), CoreBuilder::integration);
     let core = builder.build().map_err(|e| e.to_string())?;
     let files = FilesOnDisk(models.threads.clone());
-    let chats = CoreChats::new(core, user, models.threads.clone());
-    Ok(Project::new(folder, Arc::new(chats), Arc::new(files)))
+    let changes = CoreChanges::new(core.clone(), state, models.threads.clone());
+    let chats = CoreChats::new(core, user, changes.clone(), models.threads.clone());
+    let project = Project::new(folder, Arc::new(chats), Arc::new(files), Arc::new(changes));
+    Ok(project)
 }

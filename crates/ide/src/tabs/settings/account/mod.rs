@@ -40,14 +40,6 @@ pub struct AccountPart {
     _follows: [Subscription; 3],
 }
 
-/// Something the user has to agree to.
-struct Question {
-    title: String,
-    description: String,
-    /// What the button says that agrees.
-    yes: &'static str,
-}
-
 impl EventEmitter<Checked> for AccountPart {}
 
 impl AccountPart {
@@ -138,19 +130,28 @@ impl AccountPart {
             return;
         };
         let megabytes = |bytes: u64| bytes / 1_000_000;
-        let question = Question {
-            title: format!("Download the {} program?", self.provider.label),
-            description: format!(
-                "Signing in needs this program of {}. It is a download of {} MB, and takes {} MB on this computer. Rusty uses \
-                 it only to sign in.",
-                program.maker,
-                megabytes(program.download_size),
-                megabytes(program.size),
-            ),
-            yes: "Download and sign in",
-        };
-        self.ask(question, window, cx, |part, cx| {
-            part.sign_in(Accounts::download_and_sign_in, cx);
+        let title = format!("Download the {} program?", self.provider.label);
+        let description = format!(
+            "Signing in needs this program of {}. It is a download of {} MB, and takes {} MB on this computer. Rusty uses it \
+             only to sign in.",
+            program.maker,
+            megabytes(program.download_size),
+            megabytes(program.size),
+        );
+        let part = cx.entity();
+        window.open_alert_dialog(cx, move |dialog, _, _| {
+            let part = part.clone();
+            dialog
+                .confirm()
+                .title(title.clone())
+                .description(description.clone())
+                .ok_text("Download and sign in")
+                .on_ok(move |_, _, cx| {
+                    part.update(cx, |part, cx| {
+                        part.sign_in(Accounts::download_and_sign_in, cx);
+                    });
+                    true
+                })
         });
     }
 
@@ -158,42 +159,6 @@ impl AccountPart {
         how(&self.shared.app.accounts, self.provider);
         self.signs_in = true;
         cx.notify();
-    }
-
-    /// Asks first when that ends something else.
-    fn want_to_sign_out(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(also) = self.account.sign_out_also() else {
-            self.sign_out(cx);
-            return;
-        };
-        let question = Question {
-            title: format!("Sign out of {}?", self.provider.label),
-            description: also.into(),
-            yes: "Sign out",
-        };
-        self.ask(question, window, cx, Self::sign_out);
-    }
-
-    fn ask(
-        &self,
-        question: Question,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-        then: fn(&mut Self, &mut Context<Self>),
-    ) {
-        let part = cx.entity();
-        window.open_alert_dialog(cx, move |dialog, _, _| {
-            let part = part.clone();
-            dialog
-                .confirm()
-                .title(question.title.clone())
-                .description(question.description.clone())
-                .ok_text(question.yes)
-                .on_ok(move |_, _, cx| {
-                    part.update(cx, then);
-                    true
-                })
-        });
     }
 
     fn sign_out(&mut self, cx: &mut Context<Self>) {

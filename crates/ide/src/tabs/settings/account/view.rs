@@ -39,7 +39,7 @@ impl AccountPart {
             } else {
                 "Sign out"
             };
-            let sign_out = cx.listener(|part, _, window, cx| part.want_to_sign_out(window, cx));
+            let sign_out = cx.listener(|part, _, _, cx| part.sign_out(cx));
             Button::new("sign-out")
                 .ghost()
                 .small()

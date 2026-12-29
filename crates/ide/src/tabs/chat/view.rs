@@ -24,6 +24,7 @@ impl Render for Chat {
                     .pb_4()
                     .gap_3()
                     .children(self.problem.clone().map(|why| Alert::error("problem", why)))
+                    .children(self.draw_changes(cx))
                     .children(self.draw_request(cx))
                     .child(self.draw_composer(cx)),
             )

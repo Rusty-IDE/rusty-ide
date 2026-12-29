@@ -41,7 +41,7 @@ impl Keys {
         self.store.label()
     }
 
-    /// Where the Codex program keeps its files.
+    /// Where the Codex program puts the sign-in.
     pub fn codex_folder(&self) -> &Path {
         self.codex.folder()
     }
@@ -99,7 +99,7 @@ impl Credentials for Keys {
     /// Only a sign-in renews itself.
     async fn replace(&self, name: &CredentialName, secret: Secret) -> Result<(), CredentialError> {
         match name.0.as_str() {
-            CODEX => self.codex.save(&secret),
+            CODEX => self.codex.save(name, &secret),
             COPILOT => {
                 let saved = self.save(name, secret).await;
                 saved.map_err(CredentialError::Unavailable)

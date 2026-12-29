@@ -3,11 +3,12 @@
 //! # What it does
 //! Shows a [`Conversation`], which knows everything that is said and done, and passes on what the user does. `tab.rs`
 //! says what it is as a tab, and `view.rs` draws it: with `items.rs` for the list, `composer.rs` for the text field and the bar
-//! above, and `requests.rs` for what the agent asks.
+//! above, `requests.rs` for what the agent asks, and `changes.rs` for what it changed.
 //!
 //! # State it owns
 //! Only what is about showing it: the text the user is writing, and which outputs are open.
 
+mod changes;
 mod composer;
 mod items;
 mod requests;
@@ -27,13 +28,18 @@ use gpui_kit::{
     },
     *,
 };
-use rusty_app::chats::{Change, ChatId, Chats, Conversation, Heard};
+use rusty_app::{
+    chats::{Change, ChatId, Chats, Conversation, Heard},
+    projects::Project,
+};
 use tokio::sync::mpsc::Receiver;
 
-use crate::shared::Shared;
+use crate::{shared::Shared, tabs::changes::Decide};
 
 /// See the module.
 pub struct Chat {
+    id: ChatId,
+    chats: Arc<dyn Chats>,
     shared: Shared,
     conversation: Conversation,
     /// The parsed Markdown of answers, by their place in the list.
@@ -44,6 +50,7 @@ pub struct Chat {
     text: Entity<TextareaState>,
     /// Why the message was not sent.
     problem: Option<String>,
+    decide: Entity<Decide>,
     _listens: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
@@ -51,13 +58,17 @@ pub struct Chat {
 /// The list of chats is no longer right.
 pub struct ChatListChanged;
 
+/// The user wants to see what the agent changed.
+pub struct ShowChanges;
+
 impl EventEmitter<ChatListChanged> for Chat {}
+impl EventEmitter<ShowChanges> for Chat {}
 
 impl Chat {
     /// A chat, which is empty until [`Chat::load`].
     pub fn new(
         id: ChatId,
-        chats: Arc<dyn Chats>,
+        project: &Project,
         shared: Shared,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -75,6 +86,7 @@ impl Chat {
                     chat.send(window, cx);
                 }
             }),
+            cx.observe(&shared.state, |chat, _, cx| chat.follow_undone(cx)),
             cx.observe(&list, |_, _, cx| cx.notify()),
             cx.observe(&shared.settings, |chat, _, cx| {
                 // Perhaps there is a model now.
@@ -82,8 +94,11 @@ impl Chat {
                 cx.notify();
             }),
         ];
-        let (conversation, heard) = Conversation::new(id, chats, &shared.app);
+        let (conversation, heard) = Conversation::new(id, project.chats().clone(), &shared.app);
+        let decide = cx.new(|cx| Decide::new(id, project, shared.clone(), cx));
         Self {
+            id,
+            chats: project.chats().clone(),
             shared,
             conversation,
             answers: HashMap::new(),
@@ -91,13 +106,15 @@ impl Chat {
             list,
             text,
             problem: None,
+            decide,
             _listens: Self::listen(heard, window, cx),
             _subscriptions: subscriptions,
         }
     }
 
     /// Shows what was saved of the chat.
-    pub fn load(&self, id: ChatId, chats: Arc<dyn Chats>, cx: &mut Context<Self>) {
+    pub fn load(&self, cx: &mut Context<Self>) {
+        let (id, chats) = (self.id, self.chats.clone());
         cx.spawn(async move |chat, cx| {
             let saved = chats.load(id).await;
             chat.update(cx, |chat, cx| {
@@ -106,6 +123,17 @@ impl Chat {
             })
         })
         .detach_and_log_err(cx);
+    }
+
+    /// Shows that the work was undone.
+    fn follow_undone(&self, cx: &mut Context<Self>) {
+        if self.shared.state.read(cx).undone.contains(&self.id) {
+            self.shared.app.state.change(|state| {
+                state.undone.remove(&self.id);
+            });
+            self.load(cx);
+        }
+        cx.notify();
     }
 
     /// Sends what the user wrote.

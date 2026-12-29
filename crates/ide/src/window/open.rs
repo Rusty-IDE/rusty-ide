@@ -8,7 +8,8 @@ use rusty_app::{chats::ChatId, projects::Project};
 use crate::{
     sidebar::{chats::ChatList, files::FileTree, git::Repositories, AnyPanel},
     tabs::{
-        chat::{Chat, ChatListChanged},
+        changes::ChangesTab,
+        chat::{Chat, ChatListChanged, ShowChanges},
         file::FileTab,
         projects::ProjectsPage,
         settings::SettingsPage,
@@ -79,6 +80,10 @@ impl MainWindow {
                 let files = self.open.as_ref()?.project.files().clone();
                 Rc::new(cx.new(|cx| FileTab::new(path.clone(), files, window, cx)))
             }
+            What::Changes(chat) => {
+                let project = &self.open.as_ref()?.project;
+                Rc::new(cx.new(|cx| ChangesTab::new(*chat, project, shared, cx)))
+            }
             What::Chat(id) => Rc::new(self.make_chat(*id, self.open.as_ref()?, window, cx)),
         })
     }
@@ -90,19 +95,26 @@ impl MainWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<Chat> {
-        let chats = open.project.chats().clone();
         let is_saved = open.chats.read(cx).has(id);
         let shared = self.shared.clone();
-        let chat = cx.new(|cx| Chat::new(id, chats.clone(), shared, window, cx));
+        let chat = cx.new(|cx| Chat::new(id, &open.project, shared, window, cx));
         if is_saved {
-            chat.update(cx, |chat, cx| chat.load(id, chats, cx));
+            chat.update(cx, |chat, cx| chat.load(cx));
         }
         let changed = cx.subscribe(&chat, |main, _, _: &ChatListChanged, cx| {
             main.sidebar
                 .update(cx, |sidebar, cx| sidebar.read_again(cx));
         });
+        let show = cx.subscribe_in(
+            &chat,
+            window,
+            move |main, _, _: &ShowChanges, window, cx| {
+                main.open(What::Changes(id), window, cx);
+            },
+        );
         // They live as long as the chat.
         changed.detach();
+        show.detach();
         chat
     }
 }

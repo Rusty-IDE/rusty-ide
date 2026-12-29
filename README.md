@@ -20,12 +20,14 @@ cargo run -- path/to/a/project
 The first build takes a few minutes. Then pick a model above the chat: from Codex or GitHub Copilot, where you
 sign in in the browser, or from OpenRouter, OpenAI, Anthropic, Mistral or OpenCode with an API key.
 
+When the agent is done, the chat says how many files it changed. You can look at the lines, and keep or undo them.
+
 ## What is saved, and where
 
 | What | Where |
 | --- | --- |
 | Chats | `.rusty/chats/chats.db` in the project. A `.gitignore` beside it keeps them out of Git |
-| The sign-in of Codex | `~/.codex/auth.json`, where the Codex program has it, too |
+| The sign-in of Codex | `codex/auth.json` in the same folder as the settings. A Codex that you installed is not used or changed |
 | The Codex program, if you agreed to download it | `programs` in the same folder as the settings |
 | API keys, and the sign-in of Copilot | The Keychain of macOS, under the name "Rusty IDE keys" |
 | What you chose in the settings | `~/Library/Application Support/Rusty IDE/settings.json` |

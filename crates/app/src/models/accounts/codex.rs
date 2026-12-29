@@ -13,8 +13,8 @@ use crate::{
 
 use super::{codex_login, Account, InBrowser, Step, Way, Who};
 
-/// The Codex program signs in, and keeps the sign-in in its own file. So a user of that program is already signed in here.
-/// After that Rusty does not need it.
+/// The Codex program that Rusty downloaded signs in, and Rusty keeps the result. After that it does not need the program. One
+/// that the user installed is not used, and not needed.
 pub struct CodexAccount {
     pub keys: Arc<Keys>,
     pub credential: CredentialName,
@@ -40,10 +40,6 @@ impl Account for CodexAccount {
 
     async fn sign_out(&self) -> Result<(), String> {
         self.keys.remove(&self.credential).await
-    }
-
-    fn sign_out_also(&self) -> Option<&'static str> {
-        Some("The Codex program on this computer uses the same sign-in, so it is signed out as well.")
     }
 }
 

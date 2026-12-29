@@ -195,7 +195,7 @@ pub struct Bench {
 }
 
 fn connected(provider: &Arc<MadeUp>, drawer: &Drawer, folder: &TempDir) -> Arc<ConnectedModels> {
-    let codex = CodexSignIn::at(&folder.path().join("codex"));
+    let codex = CodexSignIn::new(folder.path().join("codex"));
     let keys = Arc::new(Keys::new(drawer.key_store(), codex));
     let codex = CodexProgram {
         programs: Arc::new(MadeUpProgram(folder.path().join("program"))),

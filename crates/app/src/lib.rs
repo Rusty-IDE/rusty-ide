@@ -3,6 +3,7 @@
 //! # Where things are
 //! - [`projects`]: opening a folder.
 //! - [`chats`]: the conversations of a project, and the agent at work.
+//! - [`changes`]: what the agent changed, to keep or undo it.
 //! - [`files`]: the files of a project, to look at them.
 //! - [`models`]: providers, their models, and the user's keys.
 //! - [`settings`] and [`memory`]: what the user chose, and what the app remembers. [`saved`] keeps both in files.
@@ -14,6 +15,7 @@
 //! [`RustyApp`] is all of it. The window sees only the interfaces in it, and [`RustyApp::start`] is the only place that picks
 //! what stands behind them. `ARCHITECTURE.md` says why.
 
+pub mod changes;
 pub mod chats;
 pub mod files;
 pub mod memory;
@@ -42,7 +44,6 @@ use self::{
     models::{Accounts, ConnectedModels, Models},
     platform::Platform,
     processes::{Process, Processes},
-    programs::ProgramsOnDisk,
     projects::{OpenedProjects, Projects},
     saved::{JsonFile, Saved},
     settings::Settings,
@@ -161,13 +162,8 @@ fn connect(
 ) -> Result<ConnectedModels, String> {
     let network = Http::new().map_err(|why| format!("There is no network: {why:?}"))?;
     let company = saved.settings.now().providers.company_github;
-    let (models, wrong_address) = ConnectedModels::new(
-        Arc::new(network),
-        platform,
-        Arc::new(ProgramsOnDisk(data.join("programs"))),
-        threads.clone(),
-        &company,
-    )?;
+    let (models, wrong_address) =
+        ConnectedModels::new(Arc::new(network), platform, data, threads.clone(), &company)?;
     saved.problems.extend(wrong_address);
     Ok(models)
 }

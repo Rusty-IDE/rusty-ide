@@ -40,11 +40,6 @@ pub trait Account: Send + Sync {
 
     /// Forgets the key or the sign-in on this computer.
     async fn sign_out(&self) -> Result<(), String>;
-
-    /// What else stops working after signing out, in a sentence. The user is asked first.
-    fn sign_out_also(&self) -> Option<&'static str> {
-        None
-    }
 }
 
 /// How the user signs in, with what does it.

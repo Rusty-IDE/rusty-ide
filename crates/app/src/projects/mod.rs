@@ -23,8 +23,8 @@ use tokio::sync::{watch, Mutex};
 
 use self::repositories::FindRepositories;
 use crate::{
-    chats::Chats, files::Files, memory::Memory, models::ConnectedModels, platform::Platform,
-    processes::Processes, saved::Saved, state::SharedState, threads::blocking,
+    changes::Changes, chats::Chats, files::Files, memory::Memory, models::ConnectedModels,
+    platform::Platform, processes::Processes, saved::Saved, state::SharedState, threads::blocking,
 };
 
 /// Opens projects. One is open at a time.
@@ -54,17 +54,24 @@ pub struct Project {
     folder: PathBuf,
     chats: Arc<dyn Chats>,
     files: Arc<dyn Files>,
+    changes: Arc<dyn Changes>,
     /// The folders with a Git repository, as far as they are found.
     repositories: watch::Sender<Vec<PathBuf>>,
 }
 
 impl Project {
-    /// A folder with its chats and files.
-    pub fn new(folder: PathBuf, chats: Arc<dyn Chats>, files: Arc<dyn Files>) -> Self {
+    /// A folder with its chats and files, and the changes of the chats.
+    pub fn new(
+        folder: PathBuf,
+        chats: Arc<dyn Chats>,
+        files: Arc<dyn Files>,
+        changes: Arc<dyn Changes>,
+    ) -> Self {
         Self {
             folder,
             chats,
             files,
+            changes,
             repositories: watch::Sender::default(),
         }
     }
@@ -82,6 +89,11 @@ impl Project {
     /// Its files.
     pub fn files(&self) -> &Arc<dyn Files> {
         &self.files
+    }
+
+    /// What the agent changed in its chats.
+    pub fn changes(&self) -> &Arc<dyn Changes> {
+        &self.changes
     }
 
     /// Its Git repositories. More may come while the process that looks for them works.
@@ -138,15 +150,20 @@ impl Projects for OpenedProjects {
         }
         let before = self.place.send_replace(Place::Opening(folder.clone()));
         let (models, platform) = (self.models.clone(), self.platform.clone());
+        let state = self.state.clone();
         let opened = blocking({
             let folder = folder.clone();
-            move || open::project(folder, &models, platform.as_ref())
+            move || open::project(folder, &models, platform.as_ref(), state)
         });
         match self.models.threads.run(opened).await {
             Ok(project) => {
                 let project = Arc::new(project);
-                // It was one of the project before.
-                self.state.change(|state| state.repository = None);
+                // They were of the project before.
+                self.state.change(|state| {
+                    state.repository = None;
+                    state.changes.clear();
+                    state.undone.clear();
+                });
                 self.place.send_replace(Place::Project(project.clone()));
                 self.processes.start(Arc::new(FindRepositories {
                     project,
