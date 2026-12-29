@@ -8,7 +8,7 @@ use rusty_core::{
 };
 
 use super::{
-    accounts::{Account, CodexAccount, CopilotAccount, KeyAccount},
+    accounts::{Account, CodexAccount, CodexProgram, CopilotAccount, KeyAccount},
     keys::{Keys, CODEX, COPILOT},
 };
 
@@ -61,11 +61,16 @@ impl Provider {
     pub(super) fn account(
         &self,
         copilot: Arc<dyn Integration>,
+        codex: CodexProgram,
         keys: Arc<Keys>,
     ) -> Arc<dyn Account> {
         let credential = self.credential();
         match self.name {
-            "codex" => Arc::new(CodexAccount { keys, credential }),
+            "codex" => Arc::new(CodexAccount {
+                keys,
+                credential,
+                program: codex,
+            }),
             "copilot" => Arc::new(CopilotAccount {
                 integration: copilot,
                 keys,

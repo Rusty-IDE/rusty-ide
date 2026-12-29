@@ -18,12 +18,15 @@ use rusty_core::{
     protocol::ModelError,
 };
 
-use crate::{platform::KeyStore, Threads};
+use crate::{platform::Platform, programs::Programs, Threads};
 
-pub(crate) use self::{accounts::CodexSignIn, keys::Keys};
 pub use self::{
     accounts::{Account, Accounts, InBrowser, Step, TakesKey, Way, Who},
     providers::Provider,
+};
+pub(crate) use self::{
+    accounts::{CodexProgram, CodexSignIn},
+    keys::Keys,
 };
 
 /// The providers and their models.
@@ -70,6 +73,7 @@ pub struct ConnectedModels {
     pub(crate) keys: Arc<Keys>,
     pub(crate) integrations: Vec<Arc<dyn Integration>>,
     copilot: Arc<dyn Integration>,
+    codex: CodexProgram,
     pub(crate) threads: Threads,
 }
 
@@ -78,12 +82,20 @@ impl ConnectedModels {
     /// wrong, everyone's is used, and the second value tells the user.
     pub fn new(
         network: Arc<dyn Transport>,
-        store: Arc<dyn KeyStore>,
+        platform: &dyn Platform,
+        programs: Arc<dyn Programs>,
         threads: Threads,
         company: &str,
     ) -> Result<(Self, Option<String>), String> {
-        let keys = Arc::new(Keys::new(store, CodexSignIn::default()));
-        let with = |company| Self::with(network.clone(), keys.clone(), threads.clone(), company);
+        let keys = Arc::new(Keys::new(platform.key_store(), CodexSignIn::default()));
+        let codex = CodexProgram {
+            programs,
+            program: platform.codex(),
+        };
+        let with = |company| {
+            let (network, keys, codex) = (network.clone(), keys.clone(), codex.clone());
+            Self::with(network, keys, codex, threads.clone(), company)
+        };
         match with(company) {
             Ok(models) => Ok((models, None)),
             Err(why) => Ok((with("")?, Some(why))),
@@ -93,6 +105,7 @@ impl ConnectedModels {
     pub(crate) fn with(
         network: Arc<dyn Transport>,
         keys: Arc<Keys>,
+        codex: CodexProgram,
         threads: Threads,
         company: &str,
     ) -> Result<Self, String> {
@@ -100,6 +113,7 @@ impl ConnectedModels {
         Ok(Self {
             integrations: providers::integrations(&network, &keys, copilot.clone()),
             copilot,
+            codex,
             network,
             keys,
             threads,
@@ -114,7 +128,7 @@ impl Models for ConnectedModels {
     }
 
     fn account(&self, provider: &Provider) -> Arc<dyn Account> {
-        provider.account(self.copilot.clone(), self.keys.clone())
+        provider.account(self.copilot.clone(), self.codex.clone(), self.keys.clone())
     }
 
     async fn list(&self, provider: &'static Provider) -> Result<OfferedModels, String> {
@@ -126,7 +140,7 @@ impl Models for ConnectedModels {
         let asked = async move {
             let list = integration.list_models(&provider.credential()).await;
             list.map_err(|problem| match problem {
-                ModelError::SignInNeeded => account.way().hint(),
+                ModelError::SignInNeeded => account.way().hint().into(),
                 other => other.to_string(),
             })
         };

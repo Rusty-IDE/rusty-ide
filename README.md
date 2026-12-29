@@ -17,15 +17,16 @@ cargo run
 cargo run -- path/to/a/project
 ```
 
-The first build takes a few minutes. Then pick a model above the chat: from Codex, when you are signed in with the
-Codex program, from GitHub Copilot, where you sign in with a code in the browser, or from OpenRouter, OpenAI, Anthropic,
-Mistral or OpenCode with an API key.
+The first build takes a few minutes. Then pick a model above the chat: from Codex or GitHub Copilot, where you
+sign in in the browser, or from OpenRouter, OpenAI, Anthropic, Mistral or OpenCode with an API key.
 
 ## What is saved, and where
 
 | What | Where |
 | --- | --- |
 | Chats | `.rusty/chats/chats.db` in the project. A `.gitignore` beside it keeps them out of Git |
+| The sign-in of Codex | `~/.codex/auth.json`, where the Codex program has it, too |
+| The Codex program, if you agreed to download it | `programs` in the same folder as the settings |
 | API keys, and the sign-in of Copilot | The Keychain of macOS, under the name "Rusty IDE keys" |
 | What you chose in the settings | `~/Library/Application Support/Rusty IDE/settings.json` |
 | The last folders, and where the window was | `memory.json` in the same folder |

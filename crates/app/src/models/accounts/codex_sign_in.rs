@@ -3,7 +3,7 @@
 use std::{
     env, fs,
     io::{self, ErrorKind},
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
 use rusty_core::protocol::{CredentialError, CredentialName, Secret};
@@ -25,7 +25,7 @@ impl Default for CodexSignIn {
 
 impl CodexSignIn {
     #[cfg(test)]
-    pub fn at(folder: &std::path::Path) -> Self {
+    pub fn at(folder: &Path) -> Self {
         Self(folder.into())
     }
 
@@ -48,6 +48,10 @@ impl CodexSignIn {
         let file = fs::canonicalize(self.file());
         let saved = file.and_then(|file| replace_file(&file, secret.reveal()));
         saved.map_err(|error| unavailable(&error))
+    }
+
+    pub fn folder(&self) -> &Path {
+        &self.0
     }
 
     /// Also signs out the Codex program.

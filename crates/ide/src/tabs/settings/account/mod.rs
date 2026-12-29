@@ -1,6 +1,6 @@
 //! The user's account with one provider: who is signed in, and signing in and out. `view.rs` draws it.
 //!
-//! It knows only the interface [`Account`], and draws what the [`Way`](rusty_app::models::Way) of the account needs.
+//! It knows only the interface [`Account`], and draws what the [`Way`] of the account needs.
 
 mod view;
 
@@ -14,7 +14,7 @@ use gpui_kit::{
     *,
 };
 use rusty_app::{
-    models::{Account, Provider, Who},
+    models::{Account, Accounts, Provider, Way, Who},
     processes::{Shown, State},
 };
 
@@ -38,6 +38,14 @@ pub struct AccountPart {
     /// What the user wants. A new wish ends the old one.
     works: Task<()>,
     _follows: [Subscription; 3],
+}
+
+/// Something the user has to agree to.
+struct Question {
+    title: String,
+    description: String,
+    /// What the button says that agrees.
+    yes: &'static str,
 }
 
 impl EventEmitter<Checked> for AccountPart {}
@@ -119,8 +127,35 @@ impl AccountPart {
         self.key.update(cx, |key, cx| key.set_value("", window, cx));
     }
 
-    fn sign_in(&mut self, cx: &mut Context<Self>) {
-        self.shared.app.accounts.sign_in(self.provider);
+    /// Asks first when a program has to be downloaded for it.
+    fn want_to_sign_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let needs = match self.account.way() {
+            Way::Browser(browser) => browser.needs(),
+            Way::Key(_) => None,
+        };
+        let Some(program) = needs else {
+            self.sign_in(Accounts::sign_in, cx);
+            return;
+        };
+        let megabytes = |bytes: u64| bytes / 1_000_000;
+        let question = Question {
+            title: format!("Download the {} program?", self.provider.label),
+            description: format!(
+                "Signing in needs this program of {}. It is a download of {} MB, and takes {} MB on this computer. Rusty uses \
+                 it only to sign in.",
+                program.maker,
+                megabytes(program.download_size),
+                megabytes(program.size),
+            ),
+            yes: "Download and sign in",
+        };
+        self.ask(question, window, cx, |part, cx| {
+            part.sign_in(Accounts::download_and_sign_in, cx);
+        });
+    }
+
+    fn sign_in(&mut self, how: fn(&Accounts, &'static Provider), cx: &mut Context<Self>) {
+        how(&self.shared.app.accounts, self.provider);
         self.signs_in = true;
         cx.notify();
     }
@@ -131,16 +166,31 @@ impl AccountPart {
             self.sign_out(cx);
             return;
         };
-        let (part, label) = (cx.entity(), self.provider.label);
+        let question = Question {
+            title: format!("Sign out of {}?", self.provider.label),
+            description: also.into(),
+            yes: "Sign out",
+        };
+        self.ask(question, window, cx, Self::sign_out);
+    }
+
+    fn ask(
+        &self,
+        question: Question,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: fn(&mut Self, &mut Context<Self>),
+    ) {
+        let part = cx.entity();
         window.open_alert_dialog(cx, move |dialog, _, _| {
             let part = part.clone();
             dialog
                 .confirm()
-                .title(format!("Sign out of {label}?"))
-                .description(also)
-                .ok_text("Sign out")
+                .title(question.title.clone())
+                .description(question.description.clone())
+                .ok_text(question.yes)
                 .on_ok(move |_, _, cx| {
-                    part.update(cx, |part, cx| part.sign_out(cx));
+                    part.update(cx, then);
                     true
                 })
         });
@@ -191,12 +241,11 @@ impl AccountPart {
     }
 
     fn sign_in_is(&self, state: &State, cx: &App) -> bool {
-        self.sign_in_state(cx) == Some(state)
+        self.last_sign_in(cx).is_some_and(|one| one.state == *state)
     }
 
-    fn sign_in_state<'a>(&self, cx: &'a App) -> Option<&'a State> {
+    fn last_sign_in<'a>(&self, cx: &'a App) -> Option<&'a Shown> {
         let mut all = self.processes.read(cx).iter();
-        let sign_in = all.find(|one| one.name == self.provider.label);
-        sign_in.map(|one| &one.state)
+        all.find(|one| one.name == self.provider.label)
     }
 }

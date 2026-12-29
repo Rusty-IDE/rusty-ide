@@ -30,6 +30,7 @@ use tokio::{
     task::{AbortHandle, JoinError, JoinHandle},
     time::timeout,
 };
+use tokio_util::task::TaskTracker;
 use uuid::Uuid;
 
 use crate::Threads;
@@ -84,6 +85,8 @@ pub struct Processes {
     started: Arc<Mutex<Vec<Started>>>,
     shown: Arc<watch::Sender<Vec<Shown>>>,
     threads: Threads,
+    /// Knows when all work has really ended.
+    works: TaskTracker,
 }
 
 struct Started {
@@ -101,6 +104,7 @@ impl Processes {
             started: Arc::default(),
             shown: Arc::default(),
             threads,
+            works: TaskTracker::new(),
         }
     }
 
@@ -152,6 +156,15 @@ impl Processes {
         });
     }
 
+    /// Ends all work, because the app quits, and waits until it has ended. Programs that a process started end with it.
+    pub async fn end(&self) {
+        for one in self.started().iter() {
+            one.end.abort();
+        }
+        self.works.close();
+        self.works.wait().await;
+    }
+
     fn started(&self) -> MutexGuard<'_, Vec<Started>> {
         self.started.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -187,6 +200,7 @@ async fn look_after(processes: Processes, process: Arc<dyn Process>, run: Uuid) 
     let (signs, mut heard) = watch::channel(String::new());
     // On its own, so that a bug in a process shows as its failure.
     let work = async move { process.run(SignsOfLife(signs)).await };
+    let work = processes.works.track_future(work);
     let mut work = Work(processes.threads.start(work));
     loop {
         let sign = async {

@@ -45,14 +45,14 @@ impl Account for CopilotAccount {
 
 #[async_trait]
 impl InBrowser for CopilotAccount {
-    async fn sign_in(&self, show: &(dyn Fn(Step) + Send + Sync)) -> Result<String, String> {
+    async fn sign_in(&self, show: &(dyn Fn(Step) + Send + Sync)) -> Result<Who, String> {
         let show = |step: rusty_core::models::LoginStep| {
             show(Step {
                 page: step.address,
-                code: step.code,
+                code: Some(step.code),
             });
         };
         let name = self.login()?.sign_in(&self.credential, &show).await;
-        name.map_err(|problem| problem.to_string())
+        name.map(Who::Named).map_err(|problem| problem.to_string())
     }
 }

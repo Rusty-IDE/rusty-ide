@@ -24,14 +24,17 @@ use uuid::Uuid;
 use crate::{
     chats::{ChatId, Heard, Message, News, Request},
     memory::Memory,
-    models::{Accounts, CodexSignIn, ConnectedModels, Keys, Models, Provider},
+    models::{Accounts, CodexProgram, CodexSignIn, ConnectedModels, Keys, Models, Provider},
     platform::{KeyStore, Platform},
     processes::Processes,
+    programs::Program,
     projects::{OpenedProjects, Place, Project, Projects},
     saved::{JsonFile, Saved},
     state::SharedState,
     Threads,
 };
+
+use super::codex_program::{MadeUpProgram, CODEX};
 
 /// What the model does when it is asked.
 pub enum Turn {
@@ -159,6 +162,10 @@ impl KeyStore for Drawer {
 }
 
 impl Platform for Drawer {
+    fn codex(&self) -> &'static Program {
+        &CODEX
+    }
+
     fn data_folder(&self) -> Option<PathBuf> {
         None
     }
@@ -190,7 +197,11 @@ pub struct Bench {
 fn connected(provider: &Arc<MadeUp>, drawer: &Drawer, folder: &TempDir) -> Arc<ConnectedModels> {
     let codex = CodexSignIn::at(&folder.path().join("codex"));
     let keys = Arc::new(Keys::new(drawer.key_store(), codex));
-    let models = ConnectedModels::with(provider.clone(), keys, Threads::current(), "");
+    let codex = CodexProgram {
+        programs: Arc::new(MadeUpProgram(folder.path().join("program"))),
+        program: drawer.codex(),
+    };
+    let models = ConnectedModels::with(provider.clone(), keys, codex, Threads::current(), "");
     Arc::new(models.unwrap())
 }
 

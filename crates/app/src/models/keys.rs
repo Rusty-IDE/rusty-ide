@@ -2,6 +2,7 @@
 
 use std::{
     collections::HashMap,
+    path::Path,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
@@ -38,6 +39,11 @@ impl Keys {
     /// Where a new key goes, for the user.
     pub fn place(&self) -> &'static str {
         self.store.label()
+    }
+
+    /// Where the Codex program keeps its files.
+    pub fn codex_folder(&self) -> &Path {
+        self.codex.folder()
     }
 
     /// Whether there is a key or sign-in with this name.

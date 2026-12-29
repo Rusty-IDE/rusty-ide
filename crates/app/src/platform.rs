@@ -3,6 +3,8 @@
 
 use std::{ffi::OsString, path::PathBuf, sync::Arc};
 
+use crate::programs::Program;
+
 /// The system the app runs on.
 pub trait Platform: Send + Sync {
     /// The folder for the files of the app itself, such as the settings. It does not have to exist yet.
@@ -15,6 +17,9 @@ pub trait Platform: Send + Sync {
 
     /// Where keys are kept safe.
     fn key_store(&self) -> Arc<dyn KeyStore>;
+
+    /// The Codex program for this system.
+    fn codex(&self) -> &'static Program;
 }
 
 /// Where keys are kept safe.

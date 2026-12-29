@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use crate::{
     models::{Models as _, Provider, Step, Way, Who},
-    processes::State,
+    processes::{Shown, State},
     state::AppState,
 };
 
@@ -43,7 +43,7 @@ async fn models_are_listed_only_after_signing_in() {
     assert_eq!(why, "Enter an API key to see the models.");
     let codex = bench.models.provider("codex").unwrap();
     let why = bench.models.list(codex).await.unwrap_err();
-    assert!(why.contains("codex login"), "{why}");
+    assert_eq!(why, "Sign in to see the models.");
 }
 
 /// A wrong name would only be noticed by a user of that provider.
@@ -75,8 +75,25 @@ impl Bench {
     }
 
     async fn until_code(&self) -> Step {
-        let state = self.until(|state| state.sign_ins.contains_key("copilot"));
-        state.await.sign_ins["copilot"].clone()
+        self.until_page("copilot").await
+    }
+
+    async fn until_page(&self, provider: &str) -> Step {
+        let state = self.until(|state| state.sign_ins.contains_key(provider));
+        state.await.sign_ins[provider].clone()
+    }
+
+    /// Waits until the sign-in of Codex ended.
+    async fn codex_ends(&self) -> State {
+        let sign_in = |all: &Vec<Shown>| {
+            let sign_in = all.iter().find(|one| one.name == "Codex");
+            sign_in.unwrap().state.clone()
+        };
+        let mut shown = self.accounts.processes.shown();
+        let ended = shown.wait_for(|all| sign_in(all) != State::Working);
+        let ended = tokio::time::timeout(Duration::from_secs(10), ended).await;
+        let ended = ended.expect("it ends").unwrap().clone();
+        sign_in(&ended)
     }
 }
 
@@ -87,7 +104,7 @@ async fn the_user_enters_a_code_in_the_browser_and_is_signed_in() {
     bench.accounts.sign_in(bench.copilot());
     let step = bench.until_code().await;
     assert_eq!(step.page, "https://github.com/login/device");
-    assert_eq!(step.code, "AB-12");
+    assert_eq!(step.code.as_deref(), Some("AB-12"));
 
     bench.provider.entered.notify_one();
     let octocat = Who::Named("octocat".into());
@@ -129,4 +146,33 @@ async fn signing_out_of_codex_removes_its_file() {
     assert!(bench.accounts.of(codex).sign_out_also().is_some());
     bench.accounts.sign_out(codex).await.unwrap();
     assert!(!file.exists());
+}
+
+#[tokio::test]
+async fn codex_signs_in_with_its_program_after_the_user_agreed_to_download_it() {
+    let bench = bench(vec![]).await;
+    let codex = bench.models.provider("codex").unwrap();
+    bench.accounts.sign_in(codex);
+    let State::Failed(why) = bench.codex_ends().await else {
+        panic!("nobody agreed yet")
+    };
+    assert!(why.contains("program is not there"), "{why}");
+
+    let home = bench.folder.path().join("codex");
+    let mut ends = vec![];
+    for answer in ["no", "yes"] {
+        bench.accounts.download_and_sign_in(codex);
+        let step = bench.until_page("codex").await;
+        assert_eq!(step.page, "https://auth.openai.com/page");
+        assert_eq!(step.code, None);
+        std::fs::write(home.join("go"), answer).unwrap();
+        ends.push(bench.codex_ends().await);
+        std::fs::remove_file(home.join("go")).unwrap();
+        bench.until(|state| state.sign_ins.is_empty()).await;
+    }
+    let refused = "The Codex program did not sign in: you said no";
+    assert_eq!(ends, [State::Failed(refused.into()), State::Done]);
+    assert_eq!(bench.accounts.check(codex).await, Ok(Who::Somebody));
+    let given = std::fs::read_to_string(home.join("auth.json")).unwrap();
+    assert_eq!(given.trim(), "-c cli_auth_credentials_store=\"file\" login");
 }

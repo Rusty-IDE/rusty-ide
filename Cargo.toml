@@ -18,6 +18,8 @@ rusty-platform = { path = "crates/platform" }
 
 anyhow = "1"
 async-trait = "0.1"
+base64 = "0.22"
+flate2 = "1"
 jiff = "1.1"
 dirs = "6"
 # `syntect` colours code. The tree-sitter of GPUI Kit cannot be used: the core has another version of it, and a program can
@@ -25,10 +27,15 @@ dirs = "6"
 gpui-kit = { version = "=1.2.0", features = ["syntect"] }
 keyring-core = "1"
 rusty-core = { git = "https://github.com/Rusty-IDE/rusty-core" }
+# The same version as in the core. It also trusts the certificates that a company added to the computer.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
+tar = { version = "0.4", default-features = false }
 tempfile = "3"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "process", "rt-multi-thread", "sync", "time"] }
+tokio-util = { version = "0.7", features = ["rt"] }
 uuid = { version = "1", features = ["v4"] }
 
 [profile.dev]

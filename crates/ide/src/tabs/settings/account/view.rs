@@ -58,10 +58,6 @@ impl AccountPart {
         match self.account.way() {
             Way::Key(takes) => self.draw_key(takes.place(), cx),
             Way::Browser(_) => self.draw_browser(cx),
-            Way::Program(_) if self.who == Some(Who::Nobody) => {
-                div().text_sm().child(self.account.way().hint())
-            }
-            Way::Program(_) => div(),
         }
     }
 
@@ -85,55 +81,75 @@ impl AccountPart {
             return self.draw_step(step, cx);
         }
         if self.signs_in {
+            let how_far = self.last_sign_in(cx).map(|one| one.how_far.clone());
             return h_flex()
                 .gap_2()
+                .text_sm()
                 .child(Spinner::new().small())
-                .child("Asking for a code…");
+                .child(div().flex_1().children(how_far))
+                .child(self.draw_cancel());
         }
         let label = match self.who {
             None => return div(),
             Some(Who::Nobody) => "Sign in",
             Some(_) => "Sign in again",
         };
-        let sign_in = cx.listener(|part, _, _, cx| part.sign_in(cx));
+        let sign_in = cx.listener(|part, _, window, cx| part.want_to_sign_in(window, cx));
         div().child(Button::new("sign-in").label(label).on_click(sign_in))
     }
 
-    /// The code, which the user enters on the page of the provider.
-    fn draw_step(&self, step: Step, cx: &mut Context<Self>) -> Div {
-        let (accounts, provider) = (self.shared.app.accounts.clone(), self.provider);
-        let code = div()
-            .id("code")
-            .aria_label(step.code.clone())
-            .font_family(cx.theme().mono_font_family.clone())
-            .text_xl()
-            .font_weight(FontWeight::BOLD)
-            .child(step.code.clone());
+    /// What the user has to do in the browser.
+    fn draw_step(&self, step: Step, cx: &App) -> Div {
+        let code = step.code.clone().map(|code| {
+            div()
+                .id("code")
+                .aria_label(code.clone())
+                .font_family(cx.theme().mono_font_family.clone())
+                .text_xl()
+                .font_weight(FontWeight::BOLD)
+                .child(code)
+        });
+        let (hint, label) = match code {
+            Some(_) => (
+                "Enter this code in the browser:",
+                "Copy the code and open the page",
+            ),
+            None => (
+                "Sign in on the page that opened in your browser.",
+                "Open the page again",
+            ),
+        };
         let open = Button::new("open-page")
             .primary()
-            .label("Copy the code and open the page")
+            .label(label)
             .on_click(move |_, _, cx| {
-                cx.write_to_clipboard(ClipboardItem::new_string(step.code.clone()));
+                if let Some(code) = &step.code {
+                    cx.write_to_clipboard(ClipboardItem::new_string(code.clone()));
+                }
                 cx.open_url(&step.page);
             });
-        let cancel = Button::new("cancel-sign-in")
-            .label("Cancel")
-            .on_click(move |_, _, _| accounts.cancel(provider));
         v_flex()
             .gap_3()
             .p_3()
             .border_1()
             .border_color(cx.theme().border)
             .rounded(cx.theme().radius)
-            .child(div().text_sm().child("Enter this code in the browser:"))
-            .child(code)
-            .child(h_flex().gap_2().child(open).child(cancel))
+            .child(div().text_sm().child(hint))
+            .children(code)
+            .child(h_flex().gap_2().child(open).child(self.draw_cancel()))
+    }
+
+    fn draw_cancel(&self) -> Button {
+        let (accounts, provider) = (self.shared.app.accounts.clone(), self.provider);
+        Button::new("cancel-sign-in")
+            .label("Cancel")
+            .on_click(move |_, _, _| accounts.cancel(provider))
     }
 }
 
 impl Render for AccountPart {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let failed = match self.sign_in_state(cx) {
+        let failed = match self.last_sign_in(cx).map(|one| &one.state) {
             Some(State::Failed(why)) => Some(why.clone()),
             _ => None,
         };

@@ -136,6 +136,8 @@ fn the_user_signs_in_picks_a_model_and_signs_out(cx: &mut TestAppContext) {
     };
     click("model", window, cx);
     click("sign-in", window, cx);
+    assert!(!is_there("open-page", cx), "the user is asked first");
+    click("ok", window, cx);
     assert!(is_there("open-page", cx));
     bench.provider.entered.notify_one();
     settle(cx);

@@ -139,3 +139,41 @@ async fn stopping_and_replacing_a_process_ends_its_work() {
     wait_until(&second, 0).await;
     assert_eq!(states(&processes.shown().borrow()), [State::Stopped]);
 }
+
+/// Tells when its work is dropped.
+struct Holds(Arc<()>);
+
+#[async_trait]
+impl Process for Holds {
+    fn name(&self) -> &'static str {
+        "holds"
+    }
+
+    fn patience(&self) -> Duration {
+        Duration::from_secs(60)
+    }
+
+    async fn run(&self, signs: SignsOfLife) -> Result<(), String> {
+        let _held = self.0.clone();
+        signs.tell("holds it");
+        std::future::pending().await
+    }
+}
+
+#[tokio::test]
+async fn nothing_works_any_more_after_the_end() {
+    let processes = Processes::new(Threads::current());
+    let held = Arc::new(());
+    processes.start(Arc::new(Holds(held.clone())));
+    let mut shown = processes.shown();
+    let works = shown.wait_for(|all| all[0].how_far == "holds it");
+    drop(works.await.unwrap());
+    assert_eq!(Arc::strong_count(&held), 3);
+    let ended = tokio::time::timeout(Duration::from_secs(10), processes.end());
+    ended.await.unwrap();
+    assert_eq!(
+        Arc::strong_count(&held),
+        2,
+        "only the process itself has it"
+    );
+}

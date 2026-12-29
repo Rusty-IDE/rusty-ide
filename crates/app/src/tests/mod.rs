@@ -1,4 +1,5 @@
 mod accounts;
+mod codex_program;
 mod conversation;
 mod files;
 mod projects;

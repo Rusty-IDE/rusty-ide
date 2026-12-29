@@ -14,6 +14,11 @@ workspace = true
 
 [dependencies]
 async-trait.workspace = true
+base64.workspace = true
+flate2.workspace = true
+reqwest.workspace = true
+sha2.workspace = true
+tar.workspace = true
 jiff.workspace = true
 dirs.workspace = true
 rusty-core.workspace = true
@@ -21,8 +26,9 @@ serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
 tokio.workspace = true
+tokio-util.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
 # The tests do not wait for real.
-tokio = { workspace = true, features = ["test-util"] }
+tokio = { workspace = true, features = ["net", "test-util"] }

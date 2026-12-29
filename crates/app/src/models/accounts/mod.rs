@@ -1,6 +1,6 @@
 //! How the providers know the user.
 //!
-//! [`Account`] is the same for all of them, and [`Way`] is what differs: an API key, a page in the browser, or another program.
+//! [`Account`] is the same for all of them, and [`Way`] is what differs: an API key, or a page in the browser.
 //! Each behaviour has a file: `key.rs`, `copilot.rs` and `codex.rs`. A new one is written beside them, and picked in
 //! `providers.rs`.
 //!
@@ -8,6 +8,7 @@
 //! as a [process](crate::processes).
 
 mod codex;
+mod codex_login;
 mod codex_sign_in;
 mod copilot;
 mod key;
@@ -16,9 +17,14 @@ mod sign_in;
 
 use async_trait::async_trait;
 
+use crate::{processes::SignsOfLife, programs::Program};
+
 pub use self::known::Accounts;
 pub(crate) use self::{
-    codex::CodexAccount, codex_sign_in::CodexSignIn, copilot::CopilotAccount, key::KeyAccount,
+    codex::{CodexAccount, CodexProgram},
+    codex_sign_in::CodexSignIn,
+    copilot::CopilotAccount,
+    key::KeyAccount,
 };
 
 /// The user's account with one provider.
@@ -47,19 +53,14 @@ pub enum Way<'a> {
     Key(&'a dyn TakesKey),
     /// On a page of the provider.
     Browser(&'a dyn InBrowser),
-    /// With another program, by this command.
-    Program(&'static str),
 }
 
 impl Way<'_> {
     /// What to do first, for the user.
-    pub fn hint(&self) -> String {
+    pub fn hint(&self) -> &'static str {
         match self {
-            Self::Key(_) => "Enter an API key to see the models.".into(),
-            Self::Browser(_) => "Sign in to see the models.".into(),
-            Self::Program(command) => {
-                format!("Sign in with its own program first: run `{command}` in a terminal.")
-            }
+            Self::Key(_) => "Enter an API key to see the models.",
+            Self::Browser(_) => "Sign in to see the models.",
         }
     }
 }
@@ -77,17 +78,27 @@ pub trait TakesKey: Send + Sync {
 /// Knows the user after a sign-in on a page of the provider.
 #[async_trait]
 pub trait InBrowser: Send + Sync {
-    /// Signs in, and gives the name of the account. `show` is called with what the user has to do. Dropping it cancels it.
-    async fn sign_in(&self, show: &(dyn Fn(Step) + Send + Sync)) -> Result<String, String>;
+    /// The program that has to be downloaded before, if any. The user is asked first.
+    fn needs(&self) -> Option<&'static Program> {
+        None
+    }
+
+    /// Downloads what it needs. Only after the user agreed.
+    async fn download(&self, _: &SignsOfLife) -> Result<(), String> {
+        Ok(())
+    }
+
+    /// Signs in, and tells who it is. `show` is called with what the user has to do. Dropping it cancels it.
+    async fn sign_in(&self, show: &(dyn Fn(Step) + Send + Sync)) -> Result<Who, String>;
 }
 
 /// What the user has to do in the browser.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Step {
-    /// The page to open.
+    /// The page to sign in on.
     pub page: String,
-    /// The code to enter there.
-    pub code: String,
+    /// The code to enter there. Without one, the page is open already.
+    pub code: Option<String>,
 }
 
 /// Who is signed in.

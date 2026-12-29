@@ -1,5 +1,6 @@
 //! macOS.
 
+mod codex;
 mod keychain;
 
 use std::{
@@ -8,7 +9,10 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
-use rusty_app::platform::{KeyStore, Platform};
+use rusty_app::{
+    platform::{KeyStore, Platform},
+    programs::Program,
+};
 
 use crate::unix::search_path;
 
@@ -35,5 +39,9 @@ impl Platform for ThisComputer {
 
     fn key_store(&self) -> Arc<dyn KeyStore> {
         Arc::new(Keychain)
+    }
+
+    fn codex(&self) -> &'static Program {
+        &codex::CODEX
     }
 }

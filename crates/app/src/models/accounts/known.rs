@@ -54,7 +54,7 @@ impl Accounts {
         let saved = async move {
             match account.way() {
                 Way::Key(takes) => takes.save(key).await,
-                other => Err(other.hint()),
+                other => Err(other.hint().into()),
             }
         };
         self.threads.run(saved).await?;
@@ -64,11 +64,24 @@ impl Accounts {
 
     /// Starts to sign in on a page of the provider. It goes on in the background.
     pub fn sign_in(&self, provider: &'static Provider) {
-        self.processes.start(Arc::new(SignInOnPage {
+        self.processes
+            .start(Arc::new(self.sign_in_on_page(provider)));
+    }
+
+    /// The same, but downloads first what is needed. Only after the user agreed.
+    pub fn download_and_sign_in(&self, provider: &'static Provider) {
+        let mut sign_in = self.sign_in_on_page(provider);
+        sign_in.may_download = true;
+        self.processes.start(Arc::new(sign_in));
+    }
+
+    fn sign_in_on_page(&self, provider: &'static Provider) -> SignInOnPage {
+        SignInOnPage {
             provider,
             models: self.models.clone(),
             state: self.state.clone(),
-        }));
+            may_download: false,
+        }
     }
 
     /// Ends a sign-in that waits for the user.

@@ -60,6 +60,12 @@ fn open_window(app: RustyApp, cx: &mut App) {
         Menu::new("Rusty IDE").items([MenuItem::action("Quit Rusty IDE", Quit)]),
         Menu::new("Window").items([MenuItem::action("Close tab", CloseTab)]),
     ]);
+    let processes = app.processes.clone();
+    cx.on_app_quit(move |_| {
+        let processes = processes.clone();
+        async move { processes.end().await }
+    })
+    .detach();
     // The one window is the app.
     cx.on_window_closed(|cx, _| cx.quit()).detach();
     let options = WindowOptions {

@@ -19,6 +19,7 @@ use rusty_app::{
         Account, Accounts, InBrowser, Models, OfferedModel, OfferedModels, Provider, Step, Way, Who,
     },
     processes::{Process, Processes, SignsOfLife},
+    programs::Program,
     projects::{repositories::FindRepositories, Place, Project, Projects},
     saved::JsonFile,
     settings::Settings,
@@ -51,10 +52,22 @@ impl Chats for Notebook {
     fn stop(&self, _: ChatId) {}
 }
 
-/// One provider, where the user signs in with a code.
+static PROGRAM: Program = Program {
+    name: "tool",
+    maker: "Somebody",
+    version: "1",
+    address: "",
+    checksum: "",
+    download_size: 2_000_000,
+    size: 3_000_000,
+    file: "",
+};
+
+/// One provider, where the user signs in with a code and needs a program for it.
 #[derive(Clone, Default)]
 pub struct OneProvider {
     is_signed_in: Arc<AtomicBool>,
+    is_downloaded: Arc<AtomicBool>,
     /// The user entered the code.
     pub entered: Arc<Notify>,
 }
@@ -86,14 +99,24 @@ impl Account for OneProvider {
 
 #[async_trait]
 impl InBrowser for OneProvider {
-    async fn sign_in(&self, show: &(dyn Fn(Step) + Send + Sync)) -> Result<String, String> {
+    fn needs(&self) -> Option<&'static Program> {
+        let is_there = self.is_downloaded.load(Ordering::SeqCst);
+        (!is_there).then_some(&PROGRAM)
+    }
+
+    async fn download(&self, _: &SignsOfLife) -> Result<(), String> {
+        self.is_downloaded.store(true, Ordering::SeqCst);
+        Ok(())
+    }
+
+    async fn sign_in(&self, show: &(dyn Fn(Step) + Send + Sync)) -> Result<Who, String> {
         show(Step {
             page: "https://made.up/device".into(),
-            code: "AB-12".into(),
+            code: Some("AB-12".into()),
         });
         self.entered.notified().await;
         self.is_signed_in.store(true, Ordering::SeqCst);
-        Ok("octocat".into())
+        Ok(Who::Named("octocat".into()))
     }
 }
 

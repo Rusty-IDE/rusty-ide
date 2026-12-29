@@ -36,6 +36,7 @@ The window only sees interfaces, so it can be tested with made-up ones, and a be
 | `Models` | Providers and their models | `ConnectedModels`, with the core |
 | `Account` | Who is signed in to a provider, and signing in and out | `KeyAccount`, `CopilotAccount`, `CodexAccount` |
 | `Saved<Settings>`, `Saved<Memory>` | What the user chose, and what the app remembers | `JsonFile` |
+| `Programs` | Programs of others, downloaded when the user agrees | `ProgramsOnDisk` |
 | `Files` | Looking at the files of a project | `FilesOnDisk` |
 | `Process` | Work in the background | The processes in `startup.rs`, `FindRepositories`, and `SignInOnPage` |
 | `Mountable` | What a tab and a panel have in common, in the crate `ide` | See the next two |
@@ -81,12 +82,14 @@ A project cannot have settings of its own yet. That is added with the first opti
 ## Work in the background
 
 Everything that goes on by itself is a `Process`: a check at startup, looking for Git repositories, and later the analysis of
-the code or a download. Nobody starts background work any other way, so the user sees all of it in the bar at the bottom, and
+the code. Nobody starts background work any other way, so the user sees all of it in the bar at the bottom, and
 can stop it or run it again there.
 
 `Processes` looks after them. A process says how long it may be silent, and tells how far it is while it works. One that is
 silent for longer is ended. One that fails or breaks shows why above the tabs, with a button to try again. There is one process
 of each name: starting it again replaces the one before.
+
+When the app quits, all work is ended first, together with the programs it started.
 
 A run of the agent is no process. It belongs to its chat, which shows and stops it.
 
@@ -150,16 +153,23 @@ Every provider has an `Account`, in `app/src/models/accounts`. What differs is i
 | Way | Provider | Where the secret is |
 | --- | --- | --- |
 | `Key`: the user enters an API key | OpenRouter, OpenAI and the others | The key store of the system |
-| `Browser`: the user enters a code on a page of the provider | GitHub Copilot | The key store of the system |
-| `Program`: another program signs in | Codex | The file of the Codex program, which both use |
+| `Browser`: the user signs in on a page, with a code from Rusty | GitHub Copilot | The key store of the system |
+| `Browser`: the same, but the Codex program does it | Codex | The file of the Codex program, which both use |
 
 The window draws what the way needs, and does not ask which provider it is. It goes through `Accounts`, which also tells the
 shared state. A sign-in on a page is a process, so it goes on when the dialog is closed, and can be stopped in the bar at the
 bottom.
 
-The core signs in to Copilot and renews all tokens. No provider needs an SDK to answer. Only signing in to Codex needs its
-program. This is decided, but not built yet: the app asks the user first, and downloads the program only after a yes. The
-download will be a process. Rusty never downloads such a program unasked.
+The core signs in to Copilot and renews all tokens. No provider needs an SDK to answer.
+
+## Programs that are downloaded
+
+Only signing in to Codex needs a program of its maker. `InBrowser::needs` says so, and the window asks the user before
+`download_and_sign_in`. Rusty never downloads a program unasked.
+
+A `Program` has a fixed version, size and checksum, so everyone gets the file that we tried. It is different for each system,
+so it comes from `Platform`. `Programs` puts it in `~/Library/Application Support/Rusty IDE/programs`, and deletes older
+versions. For a newer Codex, change `platform/src/macos/codex.rs`.
 
 ## Another system
 

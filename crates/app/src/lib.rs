@@ -8,6 +8,7 @@
 //! - [`settings`] and [`memory`]: what the user chose, and what the app remembers. [`saved`] keeps both in files.
 //! - [`processes`]: work in the background. [`startup`] is what starts with the app.
 //! - [`state`]: what is selected now, for every part to read and change.
+//! - [`programs`]: programs of others that are downloaded when the user agrees.
 //! - [`platform`]: what each system has to offer.
 //!
 //! [`RustyApp`] is all of it. The window sees only the interfaces in it, and [`RustyApp::start`] is the only place that picks
@@ -19,6 +20,7 @@ pub mod memory;
 pub mod models;
 pub mod platform;
 pub mod processes;
+pub mod programs;
 pub mod projects;
 pub mod saved;
 pub mod settings;
@@ -40,6 +42,7 @@ use self::{
     models::{Accounts, ConnectedModels, Models},
     platform::Platform,
     processes::{Process, Processes},
+    programs::ProgramsOnDisk,
     projects::{OpenedProjects, Projects},
     saved::{JsonFile, Saved},
     settings::Settings,
@@ -83,7 +86,7 @@ impl RustyApp {
             .data_folder()
             .ok_or("This user has no folder for settings.")?;
         let mut saved = SavedFiles::open(&data);
-        let models = Arc::new(connect(platform.as_ref(), threads, &mut saved)?);
+        let models = Arc::new(connect(platform.as_ref(), &data, threads, &mut saved)?);
         let processes = Processes::new(threads.clone());
         let state = SharedState::default();
         let accounts = Accounts::new(
@@ -152,6 +155,7 @@ impl SavedFiles {
 
 fn connect(
     platform: &dyn Platform,
+    data: &Path,
     threads: &Threads,
     saved: &mut SavedFiles,
 ) -> Result<ConnectedModels, String> {
@@ -159,7 +163,8 @@ fn connect(
     let company = saved.settings.now().providers.company_github;
     let (models, wrong_address) = ConnectedModels::new(
         Arc::new(network),
-        platform.key_store(),
+        platform,
+        Arc::new(ProgramsOnDisk(data.join("programs"))),
         threads.clone(),
         &company,
     )?;
