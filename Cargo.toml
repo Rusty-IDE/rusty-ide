@@ -16,6 +16,7 @@ publish = false
 rusty-app = { path = "crates/app" }
 rusty-platform = { path = "crates/platform" }
 
+alacritty_terminal = { version = "0.26", default-features = false }
 anyhow = "1"
 async-trait = "0.1"
 base64 = "0.22"

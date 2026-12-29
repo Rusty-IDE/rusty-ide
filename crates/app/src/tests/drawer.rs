@@ -10,6 +10,7 @@ use std::{
 use crate::{
     platform::{KeyStore, Platform},
     programs::Program,
+    terminals::{IsBusy, Pty, Shell},
 };
 
 use super::codex_program::CODEX;
@@ -45,6 +46,17 @@ impl KeyStore for Drawer {
 impl Platform for Drawer {
     fn trash(&self, path: &Path) -> Result<(), String> {
         std::fs::remove_file(path).map_err(|why| why.to_string())
+    }
+
+    fn shell(&self) -> Shell {
+        Shell {
+            program: "/bin/sh".into(),
+            ..Shell::default()
+        }
+    }
+
+    fn is_busy(&self, _: &Pty) -> IsBusy {
+        Box::new(|| false)
     }
 
     fn codex(&self) -> &'static Program {

@@ -74,6 +74,11 @@ pub fn new_folder_icon() -> Icon {
     Icon::default().data(include_bytes!("../assets/folder-plus.svg"))
 }
 
+/// A terminal, also of Lucide.
+pub fn terminal_icon() -> Icon {
+    Icon::default().data(include_bytes!("../assets/square-terminal.svg"))
+}
+
 /// A branch of Git, also of Lucide.
 pub fn git_icon() -> Icon {
     Icon::default().data(include_bytes!("../assets/git-branch.svg"))

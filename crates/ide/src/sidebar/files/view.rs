@@ -64,6 +64,10 @@ fn draw_menu(files: &Entity<FileTree>, path: &Path, folder: &Path, menu: PopupMe
     .separator()
     .item(item("Rename…", path, FileTree::want_to_rename))
     .item(item("Delete…", path, FileTree::want_to_delete))
+    .separator()
+    .item(item("Open terminal here", folder, |folder, _, cx| {
+        cx.emit(OpenTab(What::Terminal(folder)));
+    }))
 }
 
 type Run = fn(PathBuf, &mut Window, &mut Context<FileTree>);

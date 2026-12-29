@@ -10,7 +10,7 @@
 //! It knows only the interface, not what kinds of tabs there are. The [window](crate::window) makes them.
 //!
 //! # Known weaknesses
-//! There is one strip. Two tabs side by side, as in the first Rusty, are not possible yet.
+//! Two tabs side by side, as in the first Rusty, are not possible yet.
 
 mod strip;
 
@@ -21,11 +21,16 @@ use gpui_kit::{
     *,
 };
 
+use crate::{mountable::AnyAction, CloseTab};
+
 use super::{AnyTab, State, What};
 
 /// See the module.
-#[derive(Default)]
 pub struct Tabs {
+    /// Says what to do while nothing is open.
+    hint: &'static str,
+    /// The buttons behind the tabs.
+    buttons: Vec<AnyAction>,
     open: Vec<Open>,
     /// The number of the one in front.
     shown: usize,
@@ -46,6 +51,31 @@ pub struct Duplicate(pub What);
 impl EventEmitter<Duplicate> for Tabs {}
 
 impl Tabs {
+    pub fn new(hint: &'static str, buttons: Vec<AnyAction>) -> Self {
+        Self {
+            hint,
+            buttons,
+            open: Vec::new(),
+            shown: 0,
+            opened: 0,
+        }
+    }
+
+    /// Gives the keys to the tab in front.
+    pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(place) = self.place_shown() {
+            self.open[place].tab.clone().shown(window, cx);
+        }
+    }
+
+    /// Closes the tab that shows this, because it has no use any more.
+    pub fn close_view(&mut self, view: EntityId, window: &mut Window, cx: &mut Context<Self>) {
+        let is_it = |open: &&Open| open.tab.view().entity_id() == view;
+        if let Some(number) = self.open.iter().find(is_it).map(|open| open.number) {
+            self.close(number, window, cx);
+        }
+    }
+
     /// Goes to the tab with this. `false` when there is none.
     pub fn show(&mut self, what: &What, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let place = self.open.iter().position(|open| open.what == *what);
@@ -176,12 +206,15 @@ impl Render for Tabs {
                 .items_center()
                 .justify_center()
                 .text_color(cx.theme().muted_foreground)
-                .child("Pick a file or a chat on the left.")
+                .child(self.hint)
                 .into_any_element(),
         };
         v_flex()
             .size_full()
             .min_w_0()
+            .on_action(cx.listener(|tabs, _: &CloseTab, window, cx| {
+                tabs.close_in_front(window, cx);
+            }))
             .children(self.draw_strip(cx))
             .child(div().flex_1().min_h_0().w_full().child(body))
     }

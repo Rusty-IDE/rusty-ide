@@ -28,6 +28,7 @@ pub mod saved;
 pub mod settings;
 pub mod startup;
 pub mod state;
+pub mod terminals;
 #[cfg(test)]
 mod tests;
 mod threads;
@@ -49,6 +50,7 @@ use self::{
     saved::{JsonFile, Saved},
     settings::Settings,
     state::SharedState,
+    terminals::Terminals,
 };
 
 pub use self::threads::Threads;
@@ -69,6 +71,8 @@ pub struct RustyApp {
     pub projects: Arc<dyn Projects>,
     /// The files that are open for editing.
     pub documents: Documents,
+    /// Starts terminals.
+    pub terminals: Terminals,
     /// The work in the background.
     pub processes: Processes,
     /// Is started once the window is there, with [`RustyApp::begin`].
@@ -113,6 +117,7 @@ impl RustyApp {
             folder,
         });
         Ok(Self {
+            terminals: Terminals::new(platform),
             documents,
             settings: saved.settings,
             memory: saved.memory,

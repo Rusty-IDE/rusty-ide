@@ -9,7 +9,7 @@ crates/ide        The window. Shows things and passes on what the user does. Kno
     │
     ├──▶ crates/platform   What differs between macOS, Linux and Windows.
     ▼         │
-crates/app ◀──┘   What Rusty can do: chats, models, projects, files, settings, processes.
+crates/app ◀──┘   What Rusty can do: chats, models, projects, files, terminals, settings, processes.
     │             Knows neither windows nor the system it runs on.
     ▼
 rusty-core        The agent. A project of its own.
@@ -40,9 +40,10 @@ The window only sees interfaces, so it can be tested with made-up ones, and a be
 | `Programs` | Programs of others, downloaded when the user agrees | `ProgramsOnDisk` |
 | `Files` | The files of a project on the disk: looking, saving, making, renaming and deleting | `FilesOnDisk` |
 | `Watcher` | Hearing which files change, whoever does it | `SystemWatcher` |
+| `Terminals` | Starting a shell, typing in it, and what to show of it. It has one behaviour, and a real shell is quick enough for tests, so it is no trait | `Terminals`, with `alacritty_terminal` |
 | `Process` | Work in the background | The processes in `startup.rs`, `FindRepositories`, `WatchFiles`, and `SignInOnPage` |
 | `Mountable` | What a tab and a panel have in common, in the crate `ide` | See the next two |
-| `Tab` | Something that is shown in a tab, in the crate `ide` | Chat, file, settings and projects |
+| `Tab` | Something that is shown in a tab, in the crate `ide` | Chat, changes, file, terminal, settings and projects |
 | `Panel` | Something that is shown in the sidebar, in the crate `ide` | Files, chats and Git |
 | `Platform`, `KeyStore` | What differs per system | `macos` in the crate `platform` |
 
@@ -97,7 +98,8 @@ work.
 
 When the app quits, all work is ended first, together with the programs it started.
 
-A run of the agent is no process. It belongs to its chat, which shows and stops it.
+A run of the agent is no process. It belongs to its chat, which shows and stops it. A terminal is none either. It belongs to
+its tab.
 
 ## Startup
 
@@ -118,8 +120,9 @@ The window has two places in which things are mounted, and each place knows only
 ```text
 crates/ide/src
   window/            the frame: rail, title, bar at the bottom. `open.rs` makes the tabs and panels
+                     `bottom.rs` = the place of the terminals, below the others
   tabs/              tab.rs = what a tab is     space/ = where they are open
-    chat/  file/  projects/  settings/
+    changes/  chat/  file/  projects/  settings/  terminal/
   mountable.rs       what a tab and a panel have in common
   sidebar/           panel.rs = what a panel is     mod.rs = where one is shown
     files/  chats/  git/
@@ -151,6 +154,9 @@ A panel opens nothing itself. It says what the user wants, and the window opens 
 
 What is in the background is not drawn, but keeps its state and goes on working. A new tab is a folder, a value of `What`, and
 a line in `window/open.rs`. A new panel is a folder and a line there.
+
+There are two places for tabs, both a `Tabs`: the large one, and the one at the bottom for terminals. `window/open.rs` decides
+where a tab goes.
 
 ## Accounts
 
@@ -202,6 +208,21 @@ nothing is written:
 - Before a file or folder is renamed or deleted, its open files are saved. When that is not possible, nothing is done.
 - Quitting and opening another folder ask first when something would be lost. Both go through `window/leave.rs`.
 
+## Terminals
+
+The library `alacritty_terminal` starts the shell, understands what programs print, and keeps 10,000 lines. `app/src/terminals`
+is around it, so nothing else knows it. A `Terminal` takes keys, the mouse and the size, and gives a `Screen`: lines of text
+in parts that look the same. `ide/src/tabs/terminal` draws that, each letter in its cell.
+
+- Each terminal reads on a thread of its own. It only says *that* there is something new, and the window takes the newest
+  `Screen` when it draws. So a program that prints a lot does not make the window slow.
+- It runs the user's own shell. `Platform::shell` says which one, and `Platform::is_busy` whether a program runs in it.
+- Closing a tab, opening another folder and quitting ask first when a program runs. Hiding the place stops nothing.
+- Keys go to the program, except those in `keys.rs`. On a Mac ours have `cmd`, elsewhere `ctrl-shift`.
+- Programs can write to the clipboard, but not read it. A question of a program for it gets no answer.
+- Only addresses with `http` and files that exist can be opened with a click.
+- The agent neither sees nor uses the terminals. Its commands run in the core.
+
 ## Changes of the agent
 
 After a run, the core still has every file as it was before. `CoreChanges` asks for it when a run ends and when a chat is
@@ -222,6 +243,8 @@ What has to be done, as far as we know today:
 | What | Linux | Windows |
 | --- | --- | --- |
 | Trash | Not built | Not built |
+| Terminals | `unix/shell.rs` works as it is | The library supports it. `shell` and `is_busy` are missing |
+| Keys | `ctrl-W`, `ctrl-S` and `ctrl-Q` are ours, but belong to the program in a terminal | The same |
 | Key store | `zbus-secret-service-keyring-store` | `windows-native-keyring-store` |
 | Where the user's programs are | `unix/search_path.rs` works as it is | Programs already get the right `PATH` |
 | The core: stopping a command with all it started | Works | Only the command itself is stopped |
@@ -235,7 +258,9 @@ What has to be done, as far as we know today:
 - The interfaces return errors as text for the user. That is enough while nothing has to react to a certain error.
 - When the app quits, a run that works breaks off. The core closes it the next time the project is opened.
 - One window, one project. Opening another folder closes the first one.
-- There is one strip of tabs. Two tabs side by side are not possible yet.
+- Terminals are not restored after a restart. A place such as `src/main.rs:12` is searched from the folder where the terminal
+  was started, also after a `cd`.
+- Two tabs side by side are not possible yet.
 - What the user types while the agent runs a command may be listed as a change of the agent.
 - When the system shuts down, there are 200 ms to save. A slow disk may need longer.
 - The editor does not complete code, and cannot go to a definition yet.

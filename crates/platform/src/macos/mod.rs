@@ -13,9 +13,10 @@ use std::{
 use rusty_app::{
     platform::{KeyStore, Platform},
     programs::Program,
+    terminals::{IsBusy, Pty, Shell},
 };
 
-use crate::unix::search_path;
+use crate::unix::{search_path, shell};
 
 use self::keychain::Keychain;
 
@@ -44,6 +45,15 @@ impl Platform for ThisComputer {
 
     fn trash(&self, path: &Path) -> Result<(), String> {
         trash::put(path)
+    }
+
+    fn shell(&self) -> Shell {
+        // A Mac has only this name for the letters that are not English.
+        shell::of_the_user("/bin/zsh", "UTF-8")
+    }
+
+    fn is_busy(&self, terminal: &Pty) -> IsBusy {
+        shell::is_busy(terminal)
     }
 
     fn codex(&self) -> &'static Program {

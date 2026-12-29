@@ -30,6 +30,7 @@ impl Tabs {
                 .menu(self.open.len() > 1)
                 .selected_index(shown)
                 .children(tabs)
+                .suffix(self.draw_buttons())
                 .on_click(cx.listener(|tabs, place: &usize, window, cx| {
                     tabs.bring_to_front(*place, window, cx);
                 }))
@@ -38,6 +39,19 @@ impl Tabs {
                 })
                 .context_menu(move |place, menu, _, cx| Self::menu(&menu_for, place, menu, cx)),
         )
+    }
+
+    fn draw_buttons(&self) -> impl IntoElement + use<> {
+        let buttons = self.buttons.iter().map(|action| {
+            let run = action.run.clone();
+            Button::new(action.label)
+                .ghost()
+                .xsmall()
+                .icon(action.icon.clone())
+                .tooltip(action.label)
+                .on_click(move |_, window, cx| run(window, cx))
+        });
+        h_flex().px_1().children(buttons)
     }
 
     fn reorder(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {

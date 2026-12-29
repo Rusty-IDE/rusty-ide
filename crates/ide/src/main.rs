@@ -27,7 +27,7 @@ use rusty_platform::this_computer;
 
 use crate::window::MainWindow;
 
-actions!(rusty, [Quit, CloseTab, Save]);
+actions!(rusty, [Quit, CloseTab, Save, ToggleTerminals]);
 
 /// The first argument of the program can be a folder, which is then opened.
 fn main() -> ExitCode {
@@ -51,17 +51,14 @@ fn open_window(app: RustyApp, cx: &mut App) {
     if let Err(why) = theme::load(cx) {
         eprintln!("The colours of Rusty are missing: {why}");
     }
-    // The main key of the system: `cmd` on a Mac, and `ctrl` elsewhere.
-    let quit = KeyBinding::load("secondary-q", Box::new(Quit), None, false, None, cx);
-    let close = KeyBinding::load("secondary-w", Box::new(CloseTab), None, false, None, cx);
-    let save = KeyBinding::load("secondary-s", Box::new(Save), None, false, None, cx);
-    cx.bind_keys([quit, close, save].into_iter().flatten());
+    bind_keys(cx);
     cx.set_menus(vec![
         Menu::new("Rusty IDE").items([MenuItem::action("Quit Rusty IDE", Quit)]),
         Menu::new("File").items([
             MenuItem::action("Save now", Save),
             MenuItem::action("Close tab", CloseTab),
         ]),
+        Menu::new("View").items([MenuItem::action("Terminals", ToggleTerminals)]),
     ]);
     // The one window is the app.
     cx.on_window_closed(|cx, _| cx.quit()).detach();
@@ -75,4 +72,16 @@ fn open_window(app: RustyApp, cx: &mut App) {
     })
     .detach_and_log_err(cx);
     cx.activate(true);
+}
+
+/// The keys that work everywhere in the window.
+fn bind_keys(cx: &mut App) {
+    // The main key of the system: `cmd` on a Mac, and `ctrl` elsewhere.
+    let quit = KeyBinding::load("secondary-q", Box::new(Quit), None, false, None, cx);
+    let close = KeyBinding::load("secondary-w", Box::new(CloseTab), None, false, None, cx);
+    let save = KeyBinding::load("secondary-s", Box::new(Save), None, false, None, cx);
+    cx.bind_keys([quit, close, save].into_iter().flatten());
+    // The key above `tab`, on every system, as in other editors.
+    cx.bind_keys([KeyBinding::new("ctrl-`", ToggleTerminals, None)]);
+    tabs::terminal::bind_keys(cx);
 }

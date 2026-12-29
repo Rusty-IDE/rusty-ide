@@ -36,8 +36,18 @@ pub struct AppState {
     pub sign_ins: BTreeMap<&'static str, Step>,
     /// What the user can keep or undo, by chat.
     pub changes: BTreeMap<ChatId, Arc<OpenChanges>>,
+    /// Where the user wants to go in a file. Whoever shows the file goes there, and takes it out.
+    pub go_to: Option<PlaceInFile>,
     /// The chats whose work was undone. Whoever shows one reads it again, and takes it out.
     pub undone: BTreeSet<ChatId>,
+}
+
+/// A line of a file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaceInFile {
+    pub path: PathBuf,
+    /// Counted from 1.
+    pub line: u32,
 }
 
 /// Holds the [`AppState`], and tells everyone who follows it. Cheap to share.

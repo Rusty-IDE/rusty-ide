@@ -6,7 +6,7 @@ A desktop app in which an AI agent works on your code. It is written in Rust, it
 
 This is the beginning of a new version. It can open a folder and chat with the agent, which reads and changes files, runs
 commands and searches the web. Chats, files and settings are in tabs, beside a panel with the files, the chats and the Git
-repositories of the project. Files can be edited. There is no terminal yet, and it runs only on macOS so far.
+repositories of the project. Files can be edited, and there are terminals. It runs only on macOS so far.
 
 ## Run it
 
@@ -25,6 +25,9 @@ When the agent is done, the chat says how many files it changed. You can look at
 Files save themselves while you type. When the agent or another program changes a file that you are typing in, Rusty asks which
 text to keep. New files and folders are made in the panel, and a right click on a file renames or deletes it. Deleted files go to
 the Trash.
+
+Terminals are at the bottom: ``ctrl-` `` shows and hides them. `cmd-F` searches in one, `cmd-K` clears it, and a click with `cmd` opens
+an address or a place such as `src/main.rs:12`.
 
 ## What is saved, and where
 
@@ -60,4 +63,4 @@ To look at the window from a script, build it with `--features driver` and set `
 
 MIT or Apache-2.0, as you like.
 
-The icons `files.svg`, `file-plus.svg`, `folder-plus.svg` and `git-branch.svg` are from [Lucide](https://lucide.dev), under its [license](crates/ide/assets/LICENSE-LUCIDE).
+The icons `files.svg`, `file-plus.svg`, `folder-plus.svg`, `git-branch.svg` and `square-terminal.svg` are from [Lucide](https://lucide.dev), under its [license](crates/ide/assets/LICENSE-LUCIDE).

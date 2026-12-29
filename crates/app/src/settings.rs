@@ -15,6 +15,8 @@ pub struct Settings {
     pub model: Option<ChosenModel>,
     /// How providers are reached.
     pub providers: Providers,
+    /// How terminals work.
+    pub terminal: Terminal,
 }
 
 /// How the app looks.
@@ -64,6 +66,22 @@ impl Default for AtStartup {
     fn default() -> Self {
         Self {
             open_last_project: true,
+        }
+    }
+}
+
+/// How terminals work.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Terminal {
+    /// Whether the option key is `alt` for programs. Otherwise it types the other letters of the keyboard.
+    pub option_is_alt: bool,
+}
+
+impl Default for Terminal {
+    fn default() -> Self {
+        Self {
+            option_is_alt: true,
         }
     }
 }

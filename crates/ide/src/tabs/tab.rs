@@ -19,12 +19,14 @@ pub enum What {
     /// What the agent changed in a chat.
     Changes(ChatId),
     File(PathBuf),
+    /// A shell that starts in this folder. Each one is another terminal.
+    Terminal(PathBuf),
 }
 
 impl What {
     /// Whether it is gone when another project is opened.
     pub fn is_of_project(&self) -> bool {
-        matches!(self, Self::Chat(_) | Self::Changes(_) | Self::File(_))
+        !matches!(self, Self::Projects | Self::Settings)
     }
 
     /// The same file, after it or a folder around it was moved.

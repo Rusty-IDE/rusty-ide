@@ -3,6 +3,7 @@
 mod computer;
 mod files;
 mod made_up;
+mod terminals;
 
 use std::{sync::Arc, time::Duration};
 

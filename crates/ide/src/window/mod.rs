@@ -3,12 +3,13 @@
 //! # What it does
 //! Draws the title bar, the rail (`rail.rs`), the [sidebar](crate::sidebar) beside the [tabs](crate::tabs), what went
 //! wrong (`notices.rs`) and the
-//! bar at the bottom with the work in the background (`processes.rs`). `open.rs` makes the tabs and panels, `leave.rs` asks before
+//! bar at the bottom with the work in the background (`processes.rs`). `bottom.rs` is the place of the terminals. `open.rs` makes the tabs and panels, `leave.rs` asks before
 //! something is lost, and `place.rs` remembers where the window was.
 //!
 //! # State it owns
 //! The open project, and the two places in which everything else is shown.
 
+mod bottom;
 mod leave;
 mod notices;
 mod open;
@@ -21,7 +22,7 @@ use std::{collections::HashSet, sync::Arc};
 use gpui_kit::{
     component::{
         h_flex,
-        resizable::{h_resizable, resizable_panel},
+        resizable::{h_resizable, resizable_panel, v_resizable},
         status_bar::StatusBar,
         v_flex, ActiveTheme as _, Sizable as _, TitleBar,
     },
@@ -38,14 +39,17 @@ use crate::{
     shared::{follow, name_of, Shared},
     sidebar::{chats::ChatList, OpenTab, Sidebar},
     tabs::{Duplicate, Tabs, What},
-    theme, CloseTab,
+    theme, CloseTab, ToggleTerminals,
 };
+
+use self::bottom::Bottom;
 
 /// See the module.
 pub struct MainWindow {
     shared: Shared,
     place: Entity<Place>,
     tabs: Entity<Tabs>,
+    bottom: Bottom,
     sidebar: Entity<Sidebar>,
     open: Option<OpenProject>,
     /// The work in the background.
@@ -69,30 +73,29 @@ impl MainWindow {
         let shared = Shared::new(app, cx);
         let place = follow(shared.app.projects.place(), cx);
         let processes = follow(shared.app.processes.shown(), cx);
-        let tabs = cx.new(|_| Tabs::default());
+        let tabs = cx.new(|_| Tabs::new("Pick a file or a chat on the left.", Vec::new()));
+        let bottom = Bottom::new(cx);
         let sidebar = cx.new(|_| Sidebar::new());
-        let subscriptions = vec![
+        let mut subscriptions = vec![
             cx.observe_in(&place, window, Self::place_changed),
             cx.observe(&processes, |_, _, cx| cx.notify()),
             cx.observe(&sidebar, |_, _, cx| cx.notify()),
-            cx.subscribe_in(&sidebar, window, |main, _, wanted: &OpenTab, window, cx| {
-                main.open(wanted.0.clone(), window, cx);
-            }),
+            cx.subscribe_in(&sidebar, window, Self::open_wanted),
             cx.observe(&shared.problems, |_, _, cx| cx.notify()),
             cx.observe(&shared.state, |_, _, cx| cx.notify()),
-            cx.subscribe_in(&tabs, window, |main, _, wanted: &Duplicate, window, cx| {
-                main.open_another(wanted.0.clone(), window, cx);
-            }),
+            cx.subscribe_in(&tabs, window, Self::duplicate),
             cx.observe_in(&shared.settings, window, |main, _, window, cx| {
-                main.look(window, cx);
+                main.look(window, cx)
             }),
-            cx.observe_window_appearance(window, |main, window, cx| main.look(window, cx)),
+            cx.observe_window_appearance(window, Self::look),
             cx.observe_window_bounds(window, Self::moved),
         ];
+        subscriptions.extend(bottom.follow(window, cx));
         let mut main = Self {
             shared,
-            place,
+            place: place.clone(),
             tabs,
+            bottom,
             sidebar,
             open: None,
             processes,
@@ -103,16 +106,36 @@ impl MainWindow {
         Self::ask_before_quitting(window, cx);
         main.look(window, cx);
         main.open(What::Projects, window, cx);
-        main.place_changed(main.place.clone(), window, cx);
+        main.place_changed(place, window, cx);
         main.shared.app.begin();
         main
+    }
+
+    fn open_wanted(
+        &mut self,
+        _: &Entity<Sidebar>,
+        wanted: &OpenTab,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open(wanted.0.clone(), window, cx);
+    }
+
+    fn duplicate(
+        &mut self,
+        _: &Entity<Tabs>,
+        wanted: &Duplicate,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_another(wanted.0.clone(), window, cx);
     }
 
     fn moved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.remembers = place::remember(self.shared.app.memory.clone(), window, cx);
     }
 
-    fn look(&self, window: &Window, cx: &mut Context<Self>) {
+    fn look(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let appearance = self.shared.settings.read(cx).appearance.clone();
         theme::apply(&appearance, window, cx);
     }
@@ -135,12 +158,13 @@ impl MainWindow {
 
     fn close_all(
         &self,
-        these: impl Fn(&What) -> bool,
+        these: impl Fn(&What) -> bool + Copy,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.tabs
-            .update(cx, |tabs, cx| tabs.close_all(these, window, cx));
+        for place in [&self.tabs, self.bottom.tabs()] {
+            place.update(cx, |tabs, cx| tabs.close_all(these, window, cx));
+        }
     }
 
     /// The project, and the selected repository in it.
@@ -175,7 +199,7 @@ impl MainWindow {
         TitleBar::new().child(brand)
     }
 
-    /// The sidebar and the tabs, with an edge between them that can be dragged.
+    /// The sidebar, the tabs and the terminals below them, with an edge between them that can be dragged.
     fn draw_middle(&self, cx: &App) -> impl IntoElement {
         let sidebar = resizable_panel()
             .size(px(272.))
@@ -183,9 +207,18 @@ impl MainWindow {
             .fixed()
             .visible(self.sidebar.read(cx).is_open())
             .child(self.sidebar.clone());
+        let bottom = resizable_panel()
+            .size(px(260.))
+            .size_range(px(100.)..px(1200.))
+            .fixed()
+            .visible(self.bottom.is_open(cx))
+            .child(self.bottom.tabs().clone());
+        let tabs = v_resizable("tabs-and-bottom")
+            .child(resizable_panel().child(self.tabs.clone()))
+            .child(bottom);
         h_resizable("middle")
             .child(sidebar)
-            .child(resizable_panel().child(self.tabs.clone()))
+            .child(resizable_panel().child(tabs))
     }
 
     fn draw_status(&self, cx: &App) -> StatusBar {
@@ -212,6 +245,9 @@ impl Render for MainWindow {
             .on_action(cx.listener(|main, _: &CloseTab, window, cx| {
                 main.tabs
                     .update(cx, |tabs, cx| tabs.close_in_front(window, cx));
+            }))
+            .on_action(cx.listener(|main, _: &ToggleTerminals, window, cx| {
+                main.toggle_terminals(window, cx);
             }))
             .child(self.draw_title(cx))
             .child(

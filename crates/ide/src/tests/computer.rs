@@ -10,6 +10,7 @@ use rusty_app::{
     files::{Files, FilesOnDisk},
     platform::{KeyStore, Platform},
     programs::Program,
+    terminals::{IsBusy, Pty, Shell, Terminals},
     Threads,
 };
 
@@ -35,9 +36,25 @@ impl Platform for Computer {
         std::fs::remove_file(path).map_err(|why| why.to_string())
     }
 
+    fn shell(&self) -> Shell {
+        Shell {
+            program: "/bin/sh".into(),
+            ..Shell::default()
+        }
+    }
+
+    /// As if something always runs.
+    fn is_busy(&self, _: &Pty) -> IsBusy {
+        Box::new(|| true)
+    }
+
     fn codex(&self) -> &'static Program {
         &PROGRAM
     }
+}
+
+pub fn terminals() -> Terminals {
+    Terminals::new(Arc::new(Computer))
 }
 
 pub fn files(threads: &Threads) -> Arc<dyn Files> {

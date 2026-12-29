@@ -9,12 +9,12 @@ mod view;
 use std::{mem::replace, path::PathBuf};
 
 use gpui_kit::{
-    component::input::{EditorState, InputEvent},
+    component::input::{EditorState, InputEvent, Position},
     *,
 };
-use rusty_app::files::{edits, moved, Documents, Editing, Shown};
+use rusty_app::files::{edits, moved, Editing, Shown};
 
-use crate::shared::follow;
+use crate::shared::{follow, Shared};
 
 /// What is lost when a file that is not saved is closed.
 pub const LOST: &str = "Some changes in a file are not saved. They will be lost.";
@@ -22,22 +22,18 @@ pub const LOST: &str = "Some changes in a file are not saved. They will be lost.
 /// See the module.
 pub struct FileTab {
     path: PathBuf,
+    shared: Shared,
     editing: Editing,
     /// How the file is.
     shown: Entity<Shown>,
     text: Entity<EditorState>,
     /// The editor has the text of the file. Before that nothing can be undone.
     has_text: bool,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 3],
 }
 
 impl FileTab {
-    pub fn new(
-        path: PathBuf,
-        documents: &Documents,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn new(path: PathBuf, shared: Shared, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let extension = path.extension().unwrap_or(path.as_os_str());
         let language = extension.to_string_lossy().into_owned();
         let text = cx.new(|cx| {
@@ -46,9 +42,12 @@ impl FileTab {
                 .line_number(true)
                 .folding(true)
         });
-        let editing = documents.open(path.clone());
+        let editing = shared.app.documents.open(path.clone());
         let shown = follow(editing.shown(), cx);
         let subscriptions = [
+            cx.observe_in(&shared.state, window, |tab, _, window, cx| {
+                tab.go_to_place(window, cx);
+            }),
             cx.observe_in(&shown, window, |tab, _, window, cx| {
                 tab.take_news(window, cx);
                 cx.notify();
@@ -61,6 +60,7 @@ impl FileTab {
         ];
         let mut tab = Self {
             path,
+            shared,
             editing,
             shown,
             text,
@@ -91,6 +91,22 @@ impl FileTab {
             } else {
                 text.set_value(news.to_string(), window, cx);
             }
+        });
+        self.go_to_place(window, cx);
+    }
+
+    /// Goes to the line that the user picked elsewhere, as soon as there is text.
+    fn go_to_place(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let state = &self.shared.app.state;
+        let wanted = state.now().go_to;
+        let Some(place) = wanted.filter(|place| place.path == self.path && self.has_text) else {
+            return;
+        };
+        state.change(|state| state.go_to = None);
+        let start = Position::new(place.line.saturating_sub(1), 0);
+        self.text.update(cx, |text, cx| {
+            text.set_cursor_position(start, window, cx);
+            text.focus(window, cx);
         });
     }
 

@@ -88,6 +88,19 @@ impl SettingsPage {
         )
     }
 
+    fn terminal(&self) -> SettingPage {
+        let option = SettingField::switch(
+            self.shows(|settings| settings.terminal.option_is_alt),
+            self.changes(|settings, on| settings.terminal.option_is_alt = on),
+        );
+        page("Terminal", IconName::SquareTerminal).group(SettingGroup::new().item(
+            SettingItem::new("The option key is Alt", option).description(
+                "For shortcuts of the shell. Turn it off when you need the key to type letters \
+                     such as @ or [.",
+            ),
+        ))
+    }
+
     fn startup(&self) -> SettingPage {
         let last_project = SettingField::switch(
             self.shows(|settings| settings.startup.open_last_project),
@@ -120,6 +133,7 @@ impl Render for SettingsPage {
         div().size_full().child(Pages::new("settings").pages([
             self.appearance(),
             self.agent(),
+            self.terminal(),
             self.startup(),
         ]))
     }

@@ -7,7 +7,10 @@ use std::{
     sync::Arc,
 };
 
-use crate::programs::Program;
+use crate::{
+    programs::Program,
+    terminals::{IsBusy, Pty, Shell},
+};
 
 /// The system the app runs on.
 pub trait Platform: Send + Sync {
@@ -24,6 +27,12 @@ pub trait Platform: Send + Sync {
 
     /// Puts a file or folder into the trash, where the user can get it back.
     fn trash(&self, path: &Path) -> Result<(), String>;
+
+    /// The shell for terminals.
+    fn shell(&self) -> Shell;
+
+    /// Tells later whether a program runs in the shell of this terminal.
+    fn is_busy(&self, terminal: &Pty) -> IsBusy;
 
     /// The Codex program for this system.
     fn codex(&self) -> &'static Program;

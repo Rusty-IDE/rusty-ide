@@ -31,7 +31,7 @@ use tokio::sync::{mpsc::Sender, watch, Notify};
 
 use crate::{theme, window::MainWindow};
 
-use super::computer::{files, folder};
+use super::computer::{files, folder, terminals};
 
 /// Remembers what was said and in which chat, and never answers.
 #[derive(Default)]
@@ -250,6 +250,7 @@ pub fn bench() -> Bench {
     let models = Arc::new(provider.clone());
     let processes = Processes::new(threads.clone());
     let app = RustyApp {
+        terminals: terminals(),
         documents: Documents::new(files, threads.clone()),
         accounts: Accounts::new(models.clone(), processes.clone(), state.clone(), threads),
         settings: settings.clone(),
@@ -278,6 +279,7 @@ pub fn open(app: RustyApp, cx: &mut TestAppContext) -> AnyWindowHandle {
     cx.update(|cx| {
         gpui_kit::init(cx);
         theme::load(cx).unwrap();
+        crate::bind_keys(cx);
     });
     let window = cx.add_window(|window, cx| {
         let main = cx.new(|cx| MainWindow::new(app, window, cx));

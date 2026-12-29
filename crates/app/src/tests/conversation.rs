@@ -8,6 +8,7 @@ use crate::{
     processes::Processes,
     saved::{JsonFile, Saved},
     settings::{ChosenModel, Settings},
+    terminals::Terminals,
     RustyApp, Threads,
 };
 
@@ -24,6 +25,7 @@ fn app(bench: &Bench) -> RustyApp {
     settings.change(Box::new(edit)).unwrap();
     RustyApp {
         documents: bench.documents.clone(),
+        terminals: Terminals::new(Arc::new(bench.drawer.clone())),
         settings: Arc::new(settings),
         memory: bench.memory.clone(),
         state: Default::default(),

@@ -1,9 +1,9 @@
 //! Makes the tabs and the panels. This is the one place that knows every kind of them.
 
-use std::{rc::Rc, sync::Arc};
+use std::{path::PathBuf, rc::Rc, sync::Arc};
 
 use gpui_kit::*;
-use rusty_app::{chats::ChatId, projects::Project};
+use rusty_app::{chats::ChatId, projects::Project, state::PlaceInFile, terminals::Link};
 
 use crate::{
     sidebar::{
@@ -18,6 +18,7 @@ use crate::{
         file::FileTab,
         projects::{OpenFolder, ProjectsPage},
         settings::SettingsPage,
+        terminal::{Ended, OpenLink, TerminalTab},
         AnyTab, What,
     },
 };
@@ -74,9 +75,11 @@ impl MainWindow {
 
     /// Goes to the tab with this, or opens one.
     pub(super) fn open(&mut self, what: What, window: &mut Window, cx: &mut Context<Self>) {
-        let is_open = self
-            .tabs
-            .update(cx, |tabs, cx| tabs.show(&what, window, cx));
+        // Another terminal is wanted, not one that may be busy.
+        let is_open = !matches!(what, What::Terminal(_))
+            && self
+                .tabs
+                .update(cx, |tabs, cx| tabs.show(&what, window, cx));
         if !is_open {
             self.open_another(what, window, cx);
         }
@@ -85,8 +88,12 @@ impl MainWindow {
     /// Opens a tab, even when there is one with the same thing.
     pub(super) fn open_another(&mut self, what: What, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(tab) = self.make(&what, window, cx) {
-            self.tabs
-                .update(cx, |tabs, cx| tabs.add(what, tab, window, cx));
+            let place = if matches!(what, What::Terminal(_)) {
+                self.bottom.show(cx)
+            } else {
+                &self.tabs
+            };
+            place.update(cx, |tabs, cx| tabs.add(what, tab, window, cx));
         }
     }
 
@@ -110,15 +117,50 @@ impl MainWindow {
             }
             What::Settings => Rc::new(cx.new(|cx| SettingsPage::new(shared, cx))),
             What::File(path) => {
-                let documents = &shared.app.documents;
-                Rc::new(cx.new(|cx| FileTab::new(path.clone(), documents, window, cx)))
+                Rc::new(cx.new(|cx| FileTab::new(path.clone(), shared, window, cx)))
             }
+            What::Terminal(folder) => Rc::new(self.make_terminal(folder.clone(), window, cx)),
             What::Changes(chat) => {
                 let project = &self.open.as_ref()?.project;
                 Rc::new(cx.new(|cx| ChangesTab::new(*chat, project, shared, cx)))
             }
             What::Chat(id) => Rc::new(self.make_chat(*id, self.open.as_ref()?, window, cx)),
         })
+    }
+
+    fn make_terminal(
+        &self,
+        folder: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<TerminalTab> {
+        let terminal = cx.new(|cx| TerminalTab::new(folder, self.shared.clone(), cx));
+        let ended = cx.subscribe_in(&terminal, window, |main, tab, _: &Ended, window, cx| {
+            let tab = tab.entity_id();
+            let place = main.bottom.tabs().clone();
+            place.update(cx, |tabs, cx| tabs.close_view(tab, window, cx));
+        });
+        let link = cx.subscribe_in(&terminal, window, |main, _, link: &OpenLink, window, cx| {
+            main.open_link(&link.0, window, cx);
+        });
+        // They live as long as the terminal.
+        ended.detach();
+        link.detach();
+        terminal
+    }
+
+    fn open_link(&mut self, link: &Link, window: &mut Window, cx: &mut Context<Self>) {
+        match link {
+            Link::Web(address) => cx.open_url(address),
+            Link::File { path, line } => {
+                let place = line.map(|line| PlaceInFile {
+                    path: path.clone(),
+                    line,
+                });
+                self.shared.app.state.change(|state| state.go_to = place);
+                self.open(What::File(path.clone()), window, cx);
+            }
+        }
     }
 
     fn make_chat(
