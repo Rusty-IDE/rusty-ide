@@ -15,26 +15,27 @@ use gpui_kit::{
     *,
 };
 use rusty_app::{
-    git::{List, ListedFile, Repository, Standing},
+    git::{List, ListedFile, Order, Repository, Standing},
     projects::Project,
 };
 
-use crate::{shared::Shared, sidebar::OpenTab};
+use crate::{
+    orders::{Done, Orders},
+    shared::Shared,
+    sidebar::OpenTab,
+    tabs::{history::Past, What},
+};
 
 /// See the module.
 pub struct Work {
     repository: PathBuf,
     project: Arc<Project>,
-    shared: Shared,
     /// For the next commit.
     message: Entity<TextareaState>,
     standing: Option<Standing>,
     lines: Vec<Line>,
-    /// What Git does now, for the user.
-    works: Option<&'static str>,
-    /// Why the last thing did not work.
-    problem: Option<String>,
-    _follows: [Subscription; 2],
+    orders: Entity<Orders>,
+    _follows: [Subscription; 4],
 }
 
 /// A line of the lists.
@@ -61,12 +62,22 @@ impl Work {
                 .auto_grow(2, 8)
                 .placeholder("What did you change?")
         });
+        let orders = Orders::new(repository.clone(), project.clone(), shared);
+        let orders = cx.new(|_| orders);
         let follows = [
+            cx.observe(&orders, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&orders, window, |work, _, done: &Done, window, cx| {
+                if matches!(done.0, Order::Commit { .. }) {
+                    // It is used up.
+                    work.message
+                        .update(cx, |message, cx| message.set_value("", window, cx));
+                }
+            }),
             cx.observe(found, |work, found, cx| work.follow(&found, cx)),
-            cx.subscribe_in(&message, window, |work, _, event, window, cx| match event {
+            cx.subscribe(&message, |work, _, event, cx| match event {
                 InputEvent::PressEnter {
                     secondary: true, ..
-                } => work.commit(window, cx),
+                } => work.commit(cx),
                 InputEvent::Change => cx.notify(),
                 _ => {}
             }),
@@ -74,12 +85,10 @@ impl Work {
         let mut work = Self {
             repository,
             project,
-            shared,
             message,
             standing: None,
             lines: Vec::new(),
-            works: None,
-            problem: None,
+            orders,
             _follows: follows,
         };
         work.follow(found, cx);
@@ -102,6 +111,13 @@ impl Work {
     fn files(&self, wanted: impl Fn(List) -> bool) -> Vec<ListedFile> {
         let files = self.standing.iter().flat_map(|standing| &*standing.files);
         files.filter(|file| wanted(file.list)).cloned().collect()
+    }
+
+    /// Shows the commits of a branch, or of what the repository is on.
+    fn show_history(&self, branch: Option<String>, cx: &mut Context<Self>) {
+        let repository = self.repository.clone();
+        let past = Past { repository, branch };
+        cx.emit(OpenTab(What::History(past)));
     }
 
     /// The current branch, or commit.

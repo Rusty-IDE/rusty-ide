@@ -94,6 +94,11 @@ pub fn rebase_icon() -> Icon {
     Icon::default().data(include_bytes!("../assets/layers.svg"))
 }
 
+/// A commit of Git, also of Lucide.
+pub fn commit_icon() -> Icon {
+    Icon::default().data(include_bytes!("../assets/git-commit-horizontal.svg"))
+}
+
 /// What does not fit together, also of Lucide.
 pub fn conflict_icon() -> Icon {
     Icon::default().data(include_bytes!("../assets/git-merge-conflict.svg"))

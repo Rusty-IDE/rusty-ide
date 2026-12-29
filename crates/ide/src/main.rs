@@ -15,6 +15,7 @@ mod auto_mode;
 mod lines;
 mod mountable;
 mod name;
+mod orders;
 mod shared;
 mod sidebar;
 mod tabs;

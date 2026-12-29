@@ -1,129 +1,19 @@
-//! The Git panel, with repositories that are always the same.
+//! The Git panel and its tabs, with repositories that are always the same.
 
-use std::{
-    path::Path,
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        Mutex,
-    },
-};
+use std::sync::atomic::Ordering;
 
-use async_trait::async_trait;
 use gpui_kit::{test::TestWindowExt as _, AnyWindowHandle, TestAppContext};
 use rusty_app::{
     chats::ChatId,
-    git::{
-        Branch, Change, Conflict, Git, Head, List, ListedFile, Order, Part, Side, Solution,
-        Standing, Unfinished,
-    },
+    git::{Order, Solution, Undone},
 };
 
 use super::{
     click,
     made_up::{bench, open, settle},
+    made_up_git::{branch, changed, new},
     open_tabs,
 };
-
-/// Remembers what it should do, and does nothing. In each repository `a.txt` is changed and `b.txt` is new.
-#[derive(Default)]
-pub struct MadeUpGit {
-    orders: Mutex<Vec<Order>>,
-    /// Then `a.txt` has a conflict, and nothing else is changed.
-    merges: AtomicBool,
-}
-
-#[async_trait]
-impl Git for MadeUpGit {
-    async fn look(&self, _: &Path) -> Result<Standing, String> {
-        if self.merges.load(Ordering::Relaxed) {
-            return Ok(Standing {
-                files: vec![conflicting()].into(),
-                changed: 1,
-                conflicts: 1,
-                unfinished: Some(Unfinished::Merge),
-                ..Standing::default()
-            });
-        }
-        Ok(Standing {
-            head: Head::Branch("main".into()),
-            files: vec![changed(), new()].into(),
-            changed: 2,
-            ..Standing::default()
-        })
-    }
-
-    async fn lines(&self, _: &Path, file: &ListedFile) -> Result<String, String> {
-        Err(format!("{} has no lines.", file.path))
-    }
-
-    async fn branches(&self, _: &Path) -> Result<Vec<Branch>, String> {
-        Ok(vec![branch("main"), branch("other")])
-    }
-
-    async fn conflict(&self, _: &Path, _: &str) -> Result<Option<Conflict>, String> {
-        let side = |name: &str| Side {
-            name: name.into(),
-            has_file: true,
-        };
-        let differs = |yours: &str, theirs: &str| Part::Differs {
-            yours: yours.into(),
-            theirs: theirs.into(),
-        };
-        Ok(Some(Conflict {
-            yours: side("main"),
-            theirs: side("other"),
-            parts: Some(vec![
-                Part::Fits("one\n".into()),
-                differs("two\n", "2\n"),
-                Part::Fits("three\n".into()),
-                differs("four\n", "4\n"),
-            ]),
-            is_edited: false,
-        }))
-    }
-
-    async fn run(&self, _: &Path, order: Order) -> Result<(), String> {
-        let answer = match &order {
-            Order::Push => Err("The other side is gone.".into()),
-            _ => Ok(()),
-        };
-        self.orders.lock().unwrap().push(order);
-        answer
-    }
-}
-
-fn branch(name: &str) -> Branch {
-    Branch {
-        name: name.into(),
-        is_here: true,
-        has_more: true,
-    }
-}
-
-fn conflicting() -> ListedFile {
-    ListedFile {
-        list: List::Conflicts,
-        ..changed()
-    }
-}
-
-fn changed() -> ListedFile {
-    ListedFile {
-        list: List::Changed,
-        path: "a.txt".into(),
-        before: None,
-        change: Change::Edited,
-    }
-}
-
-fn new() -> ListedFile {
-    ListedFile {
-        list: List::New,
-        path: "b.txt".into(),
-        before: None,
-        change: Change::Added,
-    }
-}
 
 fn is_there(id: &'static str, window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
     let found = window.update(cx, |_, window, _| window.try_find(id).is_some());
@@ -255,4 +145,41 @@ fn a_conflict_is_solved_part_by_part(cx: &mut TestAppContext) {
     assert_eq!(done().len(), 1);
     click("ok", window, cx);
     assert_eq!(done()[1], Order::GiveUp);
+}
+
+#[gpui_kit::test]
+fn the_user_goes_back_to_a_commit(cx: &mut TestAppContext) {
+    let bench = bench();
+    let git = bench.git.clone();
+    let window = open(bench.app, cx);
+    click("Git", window, cx);
+    click("history", window, cx);
+    let done = || git.orders.lock().unwrap().clone();
+
+    // The first one is selected. There is nothing after it.
+    assert!(!is_there("reset-keep", window, cx));
+    click("revert", window, cx);
+    assert_eq!(done(), [Order::Revert("here-0".into())]);
+    click("commit here-2", window, cx);
+    for (button, undone) in [
+        ("reset-keep", Undone::Kept),
+        ("reset-drop", Undone::Dropped),
+    ] {
+        let before = done().len();
+        click(button, window, cx);
+        assert_eq!(done().len(), before, "it asks first");
+        click("ok", window, cx);
+        let commit = "here-2".into();
+        assert_eq!(done()[before..], [Order::Reset { commit, undone }]);
+    }
+}
+
+#[gpui_kit::test]
+fn another_branch_is_only_looked_at(cx: &mut TestAppContext) {
+    let window = open(bench().app, cx);
+    click("Git", window, cx);
+    click("branches", window, cx);
+    click("history other", window, cx);
+    assert!(is_there("commit other-0", window, cx));
+    assert!(!is_there("revert", window, cx));
 }

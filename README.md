@@ -8,7 +8,7 @@ This is the beginning of a new version. It can open a folder and chat with the a
 commands and searches the web. Chats, files and settings are in tabs, beside a panel with the files, the chats and the Git
 repositories of the project. All repositories in the folder are found and kept up to date, on every level. Their changes can be
 staged, committed, pulled and pushed. You can switch, create, merge, rebase and delete branches, and solve conflicts side by
-side. Files can be edited, and there are terminals. It runs only on macOS so far.
+side. The history shows what each commit changed, and lets you revert it or go back to it. Files can be edited, and there are terminals. It runs only on macOS so far.
 
 ## Run it
 
@@ -84,4 +84,4 @@ To look at the window from a script, build it with `--features driver` and set `
 MIT or Apache-2.0, as you like.
 
 The icons `files.svg`, `file-plus.svg`, `folder-plus.svg`, `git-branch.svg`, `square-terminal.svg`, `wand-sparkles.svg`,
-`list-checks.svg`, `target.svg`, `cloud-download.svg`, `git-merge.svg`, `git-merge-conflict.svg`, `layers.svg`, `minus.svg`, `undo-2.svg`, `trash.svg` and `cpu.svg` are from [Lucide](https://lucide.dev), under its [license](crates/ide/assets/LICENSE-LUCIDE).
+`list-checks.svg`, `target.svg`, `cloud-download.svg`, `git-merge.svg`, `git-merge-conflict.svg`, `git-commit-horizontal.svg`, `layers.svg`, `minus.svg`, `undo-2.svg`, `trash.svg` and `cpu.svg` are from [Lucide](https://lucide.dev), under its [license](crates/ide/assets/LICENSE-LUCIDE).

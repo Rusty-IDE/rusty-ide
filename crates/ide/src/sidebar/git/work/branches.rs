@@ -77,21 +77,12 @@ impl Branches {
             yes: "Create",
         };
         window.close_dialog(cx);
-        let main = window.window_handle();
         let create = move |name: &str, cx: &mut App| {
             if name.trim().is_empty() {
                 return Err("A branch needs a name.".into());
             }
             let order = Order::Create(name.trim().into());
-            let work = work.clone();
-            // The window is busy with the dialog.
-            cx.defer(move |cx| {
-                let given = main.update(cx, |_, window, cx| {
-                    work.update(cx, |work, cx| work.give("Creating…", order, window, cx));
-                });
-                // Without a window there is nobody who wants it.
-                drop(given);
-            });
+            work.update(cx, |work, cx| work.give("Creating…", order, cx));
             Ok(())
         };
         name::ask(question, create, window, cx);
@@ -173,7 +164,13 @@ impl Branches {
             button("delete", "Delete it…".into(), theme::trash_icon())
                 .on_click(self.when_clicked(branch, act))
         });
-        [merge, rebase, delete].into_iter().flatten().collect()
+        let act: Act = |work, branch, _, cx| work.show_history(Some(branch.name.clone()), cx);
+        let history = button("history", "Its commits".into(), theme::commit_icon())
+            .on_click(self.when_clicked(branch, act));
+        [Some(history), merge, rebase, delete]
+            .into_iter()
+            .flatten()
+            .collect()
     }
 
     /// Closes the dialog, and does this.

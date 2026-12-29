@@ -4,7 +4,7 @@ use std::path::Path;
 
 use crate::{files::Documents, projects::Project};
 
-use super::{Branch, List, ListedFile, Solution};
+use super::{Branch, List, ListedFile, Solution, Undone};
 
 /// Something to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,6 +38,10 @@ pub enum Order {
     Rebase(String),
     /// Ends the conflict in a file.
     Solve { path: String, solution: Solution },
+    /// Makes a commit that does the opposite of this one.
+    Revert(String),
+    /// Goes back to a commit. Those after it leave the branch.
+    Reset { commit: String, undone: Undone },
     /// Goes on with what is unfinished, when all conflicts are solved.
     Finish,
     /// Makes everything as it was before that.

@@ -5,6 +5,7 @@ mod files;
 mod git;
 mod integrations;
 mod made_up;
+mod made_up_git;
 mod made_up_project;
 mod made_up_provider;
 mod steering;

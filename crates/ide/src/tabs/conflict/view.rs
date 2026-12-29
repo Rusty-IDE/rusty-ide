@@ -2,7 +2,6 @@
 
 use gpui_kit::{
     component::{
-        alert::Alert,
         button::{Button, ButtonVariants as _},
         h_flex, v_flex, ActiveTheme as _, Disableable as _, Sizable as _,
     },
@@ -35,7 +34,7 @@ impl ConflictTab {
                 .small()
                 .label(label)
                 .tooltip("For everything that is not decided yet")
-                .disabled(self.works || undecided == 0)
+                .disabled(self.is_busy(cx) || undecided == 0)
                 .on_click(cx.listener(move |tab, _, window, cx| tab.pick_all(source, window, cx)))
         };
         let label = match undecided {
@@ -47,8 +46,8 @@ impl ConflictTab {
             .small()
             .label(label)
             .tooltip("Write the result into the file")
-            .disabled(self.works || undecided > 0)
-            .on_click(cx.listener(|tab, _, window, cx| tab.solve(window, cx)));
+            .disabled(self.is_busy(cx) || undecided > 0)
+            .on_click(cx.listener(|tab, _, _, cx| tab.solve(cx)));
         vec![
             all("all-yours", "All yours", Source::Yours, cx),
             all("all-theirs", "All theirs", Source::Theirs, cx),
@@ -75,8 +74,8 @@ impl ConflictTab {
         let keep = Button::new("keep-file")
             .xsmall()
             .label("Keep the file as it is")
-            .disabled(self.works)
-            .on_click(cx.listener(|tab, _, window, cx| tab.keep(window, cx)));
+            .disabled(self.is_busy(cx))
+            .on_click(cx.listener(|tab, _, _, cx| tab.keep(cx)));
         h_flex()
             .flex_none()
             .px_3()
@@ -103,9 +102,9 @@ impl ConflictTab {
             };
             Button::new(id)
                 .label(label)
-                .disabled(self.works)
-                .on_click(cx.listener(move |tab, _, window, cx| {
-                    tab.solve_with(solution.clone(), window, cx);
+                .disabled(self.is_busy(cx))
+                .on_click(cx.listener(move |tab, _, _, cx| {
+                    tab.solve_with(solution.clone(), cx);
                 }))
         };
         let yours = side("whole-yours", "yours", &conflict.yours, Solution::Yours, cx);
@@ -142,8 +141,6 @@ impl ConflictTab {
 
 impl Render for ConflictTab {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let problem = self.problem.clone();
-        let problem = problem.map(|why| Alert::error("not-solved", why));
         let tab = v_flex().size_full().bg(cx.theme().background);
         let is_text = !self.parts().is_empty();
         let buttons = if is_text {
@@ -151,7 +148,9 @@ impl Render for ConflictTab {
         } else {
             Vec::new()
         };
-        let tab = tab.child(self.draw_top(buttons, cx)).children(problem);
+        let tab = tab
+            .child(self.draw_top(buttons, cx))
+            .child(div().flex_none().px_3().child(self.orders.clone()));
         let hint = |text: &str| div().p_4().text_sm().child(text.to_owned());
         let conflict = match &self.conflict {
             None => return tab.child(hint("Reading…")),

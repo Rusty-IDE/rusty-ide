@@ -19,6 +19,7 @@ use crate::{
         conflict::ConflictTab,
         difference::Difference,
         file::FileTab,
+        history::HistoryTab,
         integrations::IntegrationsPage,
         library::{Kind, LibraryPage, Wanted},
         projects::{OpenFolder, ProjectsPage},
@@ -145,6 +146,10 @@ impl MainWindow {
                 let tab = cx.new(|cx| ConflictTab::new(file.clone(), project, shared, cx));
                 open_what_it_wants(&tab, window, cx);
                 Rc::new(tab)
+            }
+            What::History(past) => {
+                let project = &self.open.as_ref()?.project;
+                Rc::new(cx.new(|cx| HistoryTab::new(past.clone(), project, shared, cx)))
             }
             What::Changes(chat) => {
                 let project = &self.open.as_ref()?.project;

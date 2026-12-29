@@ -7,7 +7,7 @@ use rusty_app::chats::ChatId;
 
 use crate::mountable::{AnyMountable, Mountable};
 
-use super::{difference::FileInGit, library::Kind, Tabs};
+use super::{difference::FileInGit, history::Past, library::Kind, Tabs};
 
 /// What a tab shows. Opening the same thing again goes to the tab it already has.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,6 +26,8 @@ pub enum What {
     Difference(FileInGit),
     /// What does not fit together in a file of a Git repository.
     Conflict(FileInGit),
+    /// The commits of a Git repository.
+    History(Past),
     /// A shell that starts in this folder. Each one is another terminal.
     Terminal(PathBuf),
 }

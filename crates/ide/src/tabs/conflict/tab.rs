@@ -25,8 +25,8 @@ impl Mountable for ConflictTab {
 }
 
 impl Tab for ConflictTab {
-    fn state(&self, _: &App) -> State {
-        if self.works {
+    fn state(&self, cx: &App) -> State {
+        if self.is_busy(cx) {
             State::Working
         } else {
             State::Quiet

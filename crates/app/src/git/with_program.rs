@@ -15,13 +15,13 @@ use crate::{changes::patch, threads::blocking, Threads};
 use super::{
     program::{Answer, For, Program},
     repository::Repository,
-    status, Branch, Conflict, Git, List, ListedFile, Order, Standing, Unfinished,
+    status, Branch, Commit, Conflict, Git, List, ListedFile, Order, Standing, Unfinished,
 };
 
 /// More than this is not shown.
-const LONGEST: usize = 4 << 20;
+pub(super) const LONGEST: usize = 4 << 20;
 
-const TOO_LONG: &str = "This is too big to show.";
+pub(super) const TOO_LONG: &str = "This is too big to show.";
 
 /// Reads names from the input, because a command line has a longest length.
 const NAMES_FROM_INPUT: [&str; 2] = ["--pathspec-from-file=-", "--pathspec-file-nul"];
@@ -117,6 +117,8 @@ impl GitProgram {
                 self.combine(repository, &rebase).await
             }
             Order::Solve { path, solution } => self.solve(repository, path, solution).await,
+            Order::Revert(commit) => self.revert(repository, &commit).await,
+            Order::Reset { commit, undone } => self.reset(repository, &commit, undone).await,
             Order::Finish => self.finish(repository).await,
             Order::GiveUp => self.give_up(repository).await,
             // The others were done already.
@@ -212,6 +214,27 @@ impl Git for GitProgram {
         let (git, repository) = (self.clone(), PathBuf::from(repository));
         let list = async move { git.list_branches(&repository).await };
         self.threads.run(list).await
+    }
+
+    async fn commits(
+        &self,
+        repository: &Path,
+        branch: Option<&str>,
+        most: usize,
+    ) -> Result<Vec<Commit>, String> {
+        let (git, repository) = (self.clone(), PathBuf::from(repository));
+        let branch = branch.map(ToOwned::to_owned);
+        let list = async move {
+            let branch = branch.as_deref();
+            git.list_commits(&repository, branch, most).await
+        };
+        self.threads.run(list).await
+    }
+
+    async fn commit(&self, repository: &Path, id: &str) -> Result<String, String> {
+        let (git, repository, id) = (self.clone(), PathBuf::from(repository), id.to_owned());
+        let show = async move { git.lines_of(&repository, &id).await };
+        self.threads.run(show).await
     }
 
     async fn conflict(&self, repository: &Path, path: &str) -> Result<Option<Conflict>, String> {

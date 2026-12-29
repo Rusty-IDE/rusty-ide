@@ -103,7 +103,7 @@ impl ConflictTab {
                 .child(
                     Textarea::new(&pick.editor)
                         .aria_label("Result")
-                        .disabled(self.works),
+                        .disabled(self.is_busy(cx)),
                 ),
             None => div()
                 .px_3()
@@ -132,7 +132,7 @@ impl ConflictTab {
             .outline()
             .xsmall()
             .label(label)
-            .disabled(self.works)
+            .disabled(self.is_busy(cx))
             .on_click(cx.listener(move |tab, _, window, cx| tab.pick(place, source, window, cx)))
     }
 }

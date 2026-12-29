@@ -60,9 +60,7 @@ impl GitProgram {
 
     pub(super) async fn switch(&self, repository: &Path, to: &Branch) -> Result<(), String> {
         let standing = self.standing(repository).await?;
-        if standing.unfinished.is_some() || standing.conflicts > 0 {
-            return Err("Solve the conflicts and finish what is going on first.".into());
-        }
+        standing.is_free()?;
         let name = self.name_here(repository, to).await?;
         if standing.head == Head::Branch(name.clone()) {
             return Ok(());

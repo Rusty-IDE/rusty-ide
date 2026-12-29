@@ -1,7 +1,7 @@
 //! Everything that is shown in a tab.
 //!
 //! - `tab.rs` says what a tab is, and `space/` is the place where they are open.
-//! - Each kind of tab has a folder: [`changes`], [`chat`], [`conflict`], [`difference`], [`mod@file`], [`integrations`], [`library`], [`projects`], [`settings`] and
+//! - Each kind of tab has a folder: [`changes`], [`chat`], [`conflict`], [`difference`], [`mod@file`], [`history`], [`integrations`], [`library`], [`projects`], [`settings`] and
 //!   [`terminal`]. In it, `mod.rs` has the state and the logic, `tab.rs` what it is as a [`Tab`], and `view.rs` draws it. A bigger one has more files for its parts.
 //!
 //! A new kind is a folder here, a value of [`What`], and a line in `window/open.rs`. The kinds do not know each other, except
@@ -12,6 +12,7 @@ pub mod chat;
 pub mod conflict;
 pub mod difference;
 pub mod file;
+pub mod history;
 pub mod integrations;
 pub mod library;
 pub mod projects;

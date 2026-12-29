@@ -4,7 +4,7 @@
 //! A project is a folder, which often holds several repositories. All of them are found (`search.rs`) and kept in one list
 //! (`repositories.rs`). `find.rs` fills it when the project is opened, and `follow.rs` keeps every one of them up to date, not
 //! only the selected one. `order.rs` is what the user can have done, `with_program.rs` does it with the Git program
-//! (`program.rs`), with `branches.rs`, `unfinished.rs` and `conflicts.rs` for these. `status.rs` understands what that says about a repository.
+//! (`program.rs`), with `branches.rs`, `unfinished.rs`, `conflicts.rs` and `history.rs` for these. `status.rs` understands what that says about a repository.
 //!
 //! # State it owns
 //! None. The list belongs to the project, and the selected repository is in the shared state.
@@ -21,6 +21,7 @@ mod branches;
 mod conflicts;
 mod find;
 mod follow;
+mod history;
 mod order;
 mod parts;
 mod program;
@@ -42,6 +43,7 @@ pub use self::{
     conflicts::{Conflict, Side, Solution},
     find::FindRepositories,
     follow::FollowRepositories,
+    history::{Commit, Undone},
     order::{carry_out, Order},
     parts::{joined, Part},
     repositories::{grouped, Looks, Repositories},
@@ -62,6 +64,17 @@ pub trait Git: Send + Sync {
 
     /// Its branches, also those of the other side.
     async fn branches(&self, repository: &Path) -> Result<Vec<Branch>, String>;
+
+    /// The newest commits of a branch, or of the current one, but not more than this many.
+    async fn commits(
+        &self,
+        repository: &Path,
+        branch: Option<&str>,
+        most: usize,
+    ) -> Result<Vec<Commit>, String>;
+
+    /// The lines that a commit has changed, as Git writes them down.
+    async fn commit(&self, repository: &Path, id: &str) -> Result<String, String>;
 
     /// What does not fit together in a file. `None` when that is solved.
     async fn conflict(&self, repository: &Path, path: &str) -> Result<Option<Conflict>, String>;

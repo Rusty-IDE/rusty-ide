@@ -1,5 +1,6 @@
 mod branches;
 mod conflicts;
+mod history;
 mod made;
 mod orders;
 

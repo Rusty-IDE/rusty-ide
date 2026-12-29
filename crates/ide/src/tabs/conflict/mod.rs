@@ -15,11 +15,15 @@ use std::{collections::BTreeSet, sync::Arc};
 
 use gpui_kit::*;
 use rusty_app::{
-    git::{carry_out, joined, Conflict, List, ListedFile, Order, Part, Solution},
+    git::{joined, Conflict, List, ListedFile, Order, Part, Solution},
     projects::Project,
 };
 
-use crate::{shared::Shared, sidebar::OpenTab};
+use crate::{
+    orders::{Done, Orders},
+    shared::Shared,
+    sidebar::OpenTab,
+};
 
 use self::pick::{Pick, Source};
 
@@ -29,7 +33,6 @@ use super::{difference::FileInGit, What};
 pub struct ConflictTab {
     file: FileInGit,
     project: Arc<Project>,
-    shared: Shared,
     /// `None` until it is read, and inside of it when it is solved. The error is for the user.
     conflict: Option<Result<Option<Conflict>, String>>,
     /// One for each part. Those that fit need none.
@@ -37,11 +40,10 @@ pub struct ConflictTab {
     /// The long parts that are shown completely.
     unfolded: BTreeSet<usize>,
     list: ListState,
-    works: bool,
-    /// Why the last thing did not work.
-    problem: Option<String>,
+    orders: Entity<Orders>,
     /// Reads the conflict, as long as the tab is open.
     _follows: Task<()>,
+    _orders: [Subscription; 2],
 }
 
 /// The user goes on with another file.
@@ -54,17 +56,21 @@ impl ConflictTab {
         shared: Shared,
         cx: &mut Context<Self>,
     ) -> Self {
+        let repository = file.repository.clone();
+        let orders = cx.new(|_| Orders::new(repository, project.clone(), shared));
         Self {
             _follows: Self::follow(&file, project, cx),
             file,
             project: project.clone(),
-            shared,
             conflict: None,
             picks: Vec::new(),
             unfolded: BTreeSet::new(),
             list: ListState::new(0, ListAlignment::Top, px(400.)),
-            works: false,
-            problem: None,
+            _orders: [
+                cx.observe(&orders, |_, _, cx| cx.notify()),
+                cx.subscribe(&orders, |tab, _, _: &Done, cx| tab.show(Ok(None), cx)),
+            ],
+            orders,
         }
     }
 
@@ -125,7 +131,7 @@ impl ConflictTab {
     }
 
     /// Writes what the user picked into the file.
-    fn solve(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn solve(&self, cx: &mut Context<Self>) {
         let texts = self.parts().iter().zip(&self.picks);
         let texts = texts.map(|(part, pick)| match (part, pick) {
             (Part::Fits(text), _) => text.clone(),
@@ -135,42 +141,28 @@ impl ConflictTab {
         });
         let texts: Vec<_> = texts.collect();
         let text = joined(texts.iter().map(String::as_str));
-        self.solve_with(Solution::Text(text), window, cx);
+        self.solve_with(Solution::Text(text), cx);
     }
 
-    fn solve_with(&mut self, solution: Solution, window: &mut Window, cx: &mut Context<Self>) {
+    fn solve_with(&self, solution: Solution, cx: &mut Context<Self>) {
         let path = self.file.path.clone();
-        self.give(Order::Solve { path, solution }, window, cx);
+        self.give(Order::Solve { path, solution }, cx);
     }
 
     /// The file is good as it is on the disk.
-    fn keep(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn keep(&self, cx: &mut Context<Self>) {
         let listed = self.conflicts().into_iter();
         let file = listed.filter(|one| one.path == self.file.path).collect();
-        self.give(Order::Stage(file), window, cx);
+        self.give(Order::Stage(file), cx);
     }
 
-    fn give(&mut self, order: Order, window: &mut Window, cx: &mut Context<Self>) {
-        if self.works {
-            return;
-        }
-        self.works = true;
-        self.problem = None;
-        let (project, repository) = (self.project.clone(), self.file.repository.clone());
-        let documents = self.shared.app.documents.clone();
-        cx.spawn_in(window, async move |tab, cx| {
-            let done = carry_out(order, &repository, &project, &documents).await;
-            tab.update(cx, |tab, cx| {
-                tab.works = false;
-                match done {
-                    Ok(()) => tab.show(Ok(None), cx),
-                    Err(why) => tab.problem = Some(why),
-                }
-                cx.notify();
-            })
-        })
-        .detach_and_log_err(cx);
-        cx.notify();
+    fn give(&self, order: Order, cx: &mut Context<Self>) {
+        self.orders
+            .update(cx, |orders, cx| orders.give("Solving…", order, cx));
+    }
+
+    fn is_busy(&self, cx: &App) -> bool {
+        self.orders.read(cx).are_busy()
     }
 
     /// All files of the repository that have one.

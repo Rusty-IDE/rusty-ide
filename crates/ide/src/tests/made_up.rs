@@ -27,7 +27,7 @@ use crate::{theme, window::MainWindow};
 
 use super::{
     computer::{files, folder, terminals},
-    git::MadeUpGit,
+    made_up_git::MadeUpGit,
     made_up_project::{Decisions, MadeUpShelf, Notebook},
     made_up_provider::OneProvider,
 };

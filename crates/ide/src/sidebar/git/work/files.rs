@@ -131,7 +131,7 @@ impl Work {
                 .xsmall()
                 .icon(icon)
                 .tooltip(hint)
-                .disabled(self.works.is_some())
+                .disabled(self.is_busy(cx))
         };
         if list == List::Staged {
             let unstage = button(
@@ -139,10 +139,10 @@ impl Work {
                 "Take out of the next commit",
                 theme::minus_icon(),
             );
-            return h_flex().child(unstage.on_click(cx.listener(move |work, _, window, cx| {
+            return h_flex().child(unstage.on_click(cx.listener(move |work, _, _, cx| {
                 cx.stop_propagation();
                 let order = Order::Unstage(files(work));
-                work.give("Taking out…", order, window, cx);
+                work.give("Taking out…", order, cx);
             })));
         }
         let hint = match list {
@@ -154,13 +154,13 @@ impl Work {
             let discard = button("discard", "Discard…", theme::undo_icon());
             discard.on_click(cx.listener(move |work, _, window, cx| {
                 cx.stop_propagation();
-                Self::want_to_discard(to_discard(work), window, cx);
+                work.want_to_discard(to_discard(work), window, cx);
             }))
         });
         let stage = button("stage", hint, Icon::new(IconName::Plus));
-        let stage = stage.on_click(cx.listener(move |work, _, window, cx| {
+        let stage = stage.on_click(cx.listener(move |work, _, _, cx| {
             cx.stop_propagation();
-            work.give("Staging…", Order::Stage(files(work)), window, cx);
+            work.give("Staging…", Order::Stage(files(work)), cx);
         }));
         h_flex().children(discard).child(stage)
     }

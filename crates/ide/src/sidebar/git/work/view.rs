@@ -5,7 +5,7 @@ use gpui_kit::{
         button::{Button, ButtonVariants as _},
         h_flex,
         input::Textarea,
-        v_flex, ActiveTheme as _, Disableable as _, IconName, Sizable as _,
+        v_flex, Disableable as _, IconName, Sizable as _,
     },
     TestSupportExt as _, *,
 };
@@ -24,8 +24,17 @@ impl Work {
             .label(self.head().to_owned())
             .dropdown_caret(true)
             .tooltip("Branches: switch, create, merge, rebase and delete")
-            .disabled(self.works.is_some())
+            .disabled(self.is_busy(cx))
             .on_click(cx.listener(|_, _, window, cx| branches::open(&cx.entity(), window, cx)))
+    }
+
+    fn draw_history(cx: &mut Context<Self>) -> impl IntoElement {
+        Button::new("history")
+            .ghost()
+            .small()
+            .icon(theme::commit_icon())
+            .tooltip("History: the commits of this branch")
+            .on_click(cx.listener(|work, _, _, cx| work.show_history(None, cx)))
     }
 
     /// Instead of the commit. Git makes that one itself when everything is solved.
@@ -39,7 +48,7 @@ impl Work {
         let give_up = Button::new("give-up")
             .small()
             .label("Give up…")
-            .disabled(self.works.is_some())
+            .disabled(self.is_busy(cx))
             .on_click(cx.listener(|work, _, window, cx| work.give_up(window, cx)));
         let next = match conflicts.into_iter().next() {
             Some(file) => Button::new("resolve")
@@ -52,7 +61,7 @@ impl Work {
             )),
         };
         let next = next.primary().small().flex_1();
-        let next = next.disabled(self.works.is_some());
+        let next = next.disabled(self.is_busy(cx));
         v_flex()
             .id("unfinished")
             .test_support()
@@ -73,7 +82,7 @@ impl Work {
             .flex_1()
             .label(label)
             .disabled(!self.can_commit(cx))
-            .on_click(cx.listener(|work, _, window, cx| work.commit(window, cx)));
+            .on_click(cx.listener(|work, _, _, cx| work.commit(cx)));
         v_flex()
             .gap_2()
             .child(
@@ -96,7 +105,7 @@ impl Work {
             .standing
             .as_ref()
             .map_or((0, 0), |standing| (standing.to_pull, standing.to_push));
-        let works = self.works.is_some();
+        let works = self.is_busy(cx);
         let button = |id: &'static str, hint: &'static str| {
             Button::new(id).small().tooltip(hint).disabled(works)
         };
@@ -106,8 +115,8 @@ impl Work {
         };
         let fetch = button("fetch", "Fetch: look what is new on the other side")
             .icon(theme::fetch_icon())
-            .on_click(cx.listener(|work, _, window, cx| {
-                work.give("Fetching…", Order::Fetch, window, cx);
+            .on_click(cx.listener(|work, _, _, cx| {
+                work.give("Fetching…", Order::Fetch, cx);
             }));
         let pull = button("pull", "Pull: take over what is new on the other side")
             .icon(IconName::ArrowDown)
@@ -116,39 +125,10 @@ impl Work {
             }));
         let push = button("push", "Push: send your commits to the other side")
             .icon(IconName::ArrowUp)
-            .on_click(cx.listener(|work, _, window, cx| {
-                work.give("Pushing…", Order::Push, window, cx);
+            .on_click(cx.listener(|work, _, _, cx| {
+                work.give("Pushing…", Order::Push, cx);
             }));
         [fetch, number(pull, to_pull), number(push, to_push)]
-    }
-
-    /// What Git does now, or why it did not work.
-    fn draw_news(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
-        let news = div().id("git-news").text_xs();
-        if let Some(what) = self.works {
-            let quiet = cx.theme().muted_foreground;
-            return Some(news.text_color(quiet).child(what));
-        }
-        let why = self.problem.clone()?;
-        let put_away = Button::new("put-away-problem")
-            .ghost()
-            .xsmall()
-            .icon(IconName::Close)
-            .tooltip("Put away")
-            .on_click(cx.listener(|work, _, _, cx| {
-                work.problem = None;
-                cx.notify();
-            }));
-        let why = h_flex()
-            .items_start()
-            .child(div().flex_1().min_w_0().child(why))
-            .child(put_away);
-        Some(
-            news.max_h(rems(10.))
-                .overflow_y_scroll()
-                .text_color(cx.theme().danger)
-                .child(why),
-        )
     }
 }
 
@@ -158,12 +138,16 @@ impl Render for Work {
         let top = v_flex()
             .p_2()
             .gap_2()
-            .child(h_flex().child(self.draw_branch(cx)))
+            .child(
+                h_flex()
+                    .child(h_flex().flex_1().min_w_0().child(self.draw_branch(cx)))
+                    .child(Self::draw_history(cx)),
+            )
             .child(match unfinished {
                 Some(unfinished) => self.draw_unfinished(unfinished, cx).into_any_element(),
                 None => self.draw_commit(cx).into_any_element(),
             })
-            .children(self.draw_news(cx));
+            .child(self.orders.clone());
         v_flex().size_full().child(top).child(self.draw_files(cx))
     }
 }

@@ -33,6 +33,16 @@ pub struct Standing {
     pub unfinished: Option<Unfinished>,
 }
 
+impl Standing {
+    /// Something else can be begun. The error is for the user.
+    pub(super) fn is_free(&self) -> Result<(), String> {
+        if self.unfinished.is_some() || self.conflicts > 0 {
+            return Err("Solve the conflicts and finish what is going on first.".into());
+        }
+        Ok(())
+    }
+}
+
 /// Where the repository stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Head {

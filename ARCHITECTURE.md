@@ -41,7 +41,7 @@ The window only sees interfaces, so it can be tested with made-up ones, and a be
 | `Programs` | Programs of others, downloaded when the user agrees | `ProgramsOnDisk` |
 | `Files` | The files of a project on the disk: looking, saving, making, renaming and deleting | `FilesOnDisk` |
 | `Watcher` | Hearing which files change, whoever does it | `SystemWatcher` |
-| `Git` | Looking at a repository, showing the lines of a file, its branches and conflicts, and doing what the user wants (`Order`) | `GitProgram`, the Git that the user has installed |
+| `Git` | Looking at a repository, showing the lines of a file, its branches, commits and conflicts, and doing what the user wants (`Order`) | `GitProgram`, the Git that the user has installed |
 | `Terminals` | Starting a shell, typing in it, and what to show of it. It has one behaviour, and a real shell is quick enough for tests, so it is no trait | `Terminals`, with `alacritty_terminal` |
 | `Process` | Work in the background | The processes in `startup.rs`, `FindRepositories`, `FollowRepositories`, `WatchFiles`, `ReadLibrary`, and `SignInOnPage` |
 | `Mountable` | What a tab and a panel have in common, in the crate `ide` | See the next two |
@@ -296,6 +296,17 @@ the whole text is written and staged. A file that is no text, or that one side h
 - "Yours" is always the work of the user. In a rebase Git means the opposite, and `conflicts.rs` turns it around.
 - What was picked is only in the tab until the file is marked as solved. Closing the tab asks first.
 
+The history (`tabs/history`) lists the commits of the current branch, or of another one that is picked in the list of branches, and
+shows the lines of the selected commit. It is read again after every look, 200 commits at first and more when the user wants them.
+
+- A revert is a new commit. It can end with conflicts, as a merge does. Of a merge it takes back what that brought into the branch.
+- Going back is a `reset` of Git, and asks first. It keeps the changes of the later commits in the files, or drops them. Even then
+  it does not touch what is not committed: when that is in the way, Git refuses. Rusty never uses `reset --hard`.
+- Another branch is only looked at. To go back there, the user switches to it.
+
+Everything that has buttons for a repository gives its orders to `ide/src/orders.rs`. That asks the user where it is needed, and
+shows what Git does or why it did not work.
+
 ## Terminals
 
 The library `alacritty_terminal` starts the shell, understands what programs print, and keeps 10,000 lines. `app/src/terminals`
@@ -345,6 +356,7 @@ What has to be done, as far as we know today:
 ## Known weaknesses
 
 - Git has to be 2.26 or newer (2020). An older one refuses to stage and to discard, and the panel shows why.
+- The history has no lines that show how branches come together, and none for a single file.
 - Branches of the other side can be used but not deleted, and there is no forced push. So a rebased branch that was pushed before
   needs a terminal.
 - The parts that fit are shown once for all three columns, and only the result of a conflict can be edited. The rest of the file can
