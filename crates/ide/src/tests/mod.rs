@@ -7,6 +7,7 @@ mod health;
 mod inline_chat;
 mod integrations;
 mod intelligence;
+mod limit;
 mod made_up;
 mod made_up_git;
 mod made_up_project;

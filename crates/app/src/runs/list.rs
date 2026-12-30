@@ -153,6 +153,7 @@ fn ending(outcome: Option<&str>) -> (Ending, &'static str) {
         Some("Cancelled") => (Ending::Stopped, "Stopped by you"),
         Some("Stopped") => (Ending::Stopped, "Stopped, no progress"),
         Some("LimitReached") => (Ending::Stopped, "Reached a limit"),
+        Some("UsedUp") => (Ending::Stopped, "The provider's limit"),
         Some("Interrupted") => (Ending::Failed, "Broke off"),
         Some("Rejected") => (Ending::Failed, "Not allowed to start"),
         Some(_) => (Ending::Failed, "Failed"),

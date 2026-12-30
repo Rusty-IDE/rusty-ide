@@ -6911,7 +6911,7 @@ dependencies = [
 [[package]]
 name = "rusty-code-analysis"
 version = "0.1.0"
-source = "git+https://github.com/Rusty-IDE/rusty-core#94ac06380362610b7d357c04c10551ca355d16f4"
+source = "git+https://github.com/Rusty-IDE/rusty-core#dbec7defe20dec3bfd78246aca40459b46166d79"
 dependencies = [
  "async-trait",
  "libc",
@@ -6937,7 +6937,7 @@ dependencies = [
 [[package]]
 name = "rusty-code-health"
 version = "0.1.0"
-source = "git+https://github.com/Rusty-IDE/rusty-core#94ac06380362610b7d357c04c10551ca355d16f4"
+source = "git+https://github.com/Rusty-IDE/rusty-core#dbec7defe20dec3bfd78246aca40459b46166d79"
 dependencies = [
  "rusty-code-analysis",
  "rusty-git-analysis",
@@ -6949,7 +6949,7 @@ dependencies = [
 [[package]]
 name = "rusty-core"
 version = "0.1.0"
-source = "git+https://github.com/Rusty-IDE/rusty-core#94ac06380362610b7d357c04c10551ca355d16f4"
+source = "git+https://github.com/Rusty-IDE/rusty-core#dbec7defe20dec3bfd78246aca40459b46166d79"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -6999,7 +6999,7 @@ dependencies = [
 [[package]]
 name = "rusty-frameworks"
 version = "0.1.0"
-source = "git+https://github.com/Rusty-IDE/rusty-core#94ac06380362610b7d357c04c10551ca355d16f4"
+source = "git+https://github.com/Rusty-IDE/rusty-core#dbec7defe20dec3bfd78246aca40459b46166d79"
 dependencies = [
  "rusty-repo-model",
  "tokio-util",
@@ -7017,7 +7017,7 @@ dependencies = [
 [[package]]
 name = "rusty-git-analysis"
 version = "0.1.0"
-source = "git+https://github.com/Rusty-IDE/rusty-core#94ac06380362610b7d357c04c10551ca355d16f4"
+source = "git+https://github.com/Rusty-IDE/rusty-core#dbec7defe20dec3bfd78246aca40459b46166d79"
 dependencies = [
  "async-trait",
  "git2",
@@ -7034,7 +7034,7 @@ dependencies = [
 [[package]]
 name = "rusty-guidelines"
 version = "0.1.0"
-source = "git+https://github.com/Rusty-IDE/rusty-core#94ac06380362610b7d357c04c10551ca355d16f4"
+source = "git+https://github.com/Rusty-IDE/rusty-core#dbec7defe20dec3bfd78246aca40459b46166d79"
 dependencies = [
  "regex",
  "rusty-code-analysis",
@@ -7052,6 +7052,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "gpui-kit",
+ "jiff 1.1.1",
  "rusty-app",
  "rusty-platform",
  "tempfile",
@@ -7061,7 +7062,7 @@ dependencies = [
 [[package]]
 name = "rusty-lang-api"
 version = "0.1.0"
-source = "git+https://github.com/Rusty-IDE/rusty-core#94ac06380362610b7d357c04c10551ca355d16f4"
+source = "git+https://github.com/Rusty-IDE/rusty-core#dbec7defe20dec3bfd78246aca40459b46166d79"
 dependencies = [
  "rusty-repo-model",
  "serde_json",
@@ -7075,7 +7076,7 @@ dependencies = [
 [[package]]
 name = "rusty-lang-csharp"
 version = "0.1.0"
-source = "git+https://github.com/Rusty-IDE/rusty-core#94ac06380362610b7d357c04c10551ca355d16f4"
+source = "git+https://github.com/Rusty-IDE/rusty-core#dbec7defe20dec3bfd78246aca40459b46166d79"
 dependencies = [
  "rusty-repo-model",
  "tree-sitter",
@@ -7085,7 +7086,7 @@ dependencies = [
 [[package]]
 name = "rusty-lang-go"
 version = "0.1.0"
-source = "git+https://github.com/Rusty-IDE/rusty-core#94ac06380362610b7d357c04c10551ca355d16f4"
+source = "git+https://github.com/Rusty-IDE/rusty-core#dbec7defe20dec3bfd78246aca40459b46166d79"
 dependencies = [
  "rusty-repo-model",
  "tree-sitter",
@@ -7095,7 +7096,7 @@ dependencies = [
 [[package]]
 name = "rusty-lang-java"
 version = "0.1.0"
-source = "git+https://github.com/Rusty-IDE/rusty-core#94ac06380362610b7d357c04c10551ca355d16f4"
+source = "git+https://github.com/Rusty-IDE/rusty-core#dbec7defe20dec3bfd78246aca40459b46166d79"
 dependencies = [
  "rusty-repo-model",
  "tree-sitter",
@@ -7106,7 +7107,7 @@ dependencies = [
 [[package]]
 name = "rusty-lang-native"
 version = "0.1.0"
-source = "git+https://github.com/Rusty-IDE/rusty-core#94ac06380362610b7d357c04c10551ca355d16f4"
+source = "git+https://github.com/Rusty-IDE/rusty-core#dbec7defe20dec3bfd78246aca40459b46166d79"
 dependencies = [
  "rusty-repo-model",
  "serde_json",
@@ -7117,7 +7118,7 @@ dependencies = [
 [[package]]
 name = "rusty-lang-php"
 version = "0.1.0"
-source = "git+https://github.com/Rusty-IDE/rusty-core#94ac06380362610b7d357c04c10551ca355d16f4"
+source = "git+https://github.com/Rusty-IDE/rusty-core#dbec7defe20dec3bfd78246aca40459b46166d79"
 dependencies = [
  "rusty-repo-model",
  "serde_json",
@@ -7128,7 +7129,7 @@ dependencies = [
 [[package]]
 name = "rusty-lang-python"
 version = "0.1.0"
-source = "git+https://github.com/Rusty-IDE/rusty-core#94ac06380362610b7d357c04c10551ca355d16f4"
+source = "git+https://github.com/Rusty-IDE/rusty-core#dbec7defe20dec3bfd78246aca40459b46166d79"
 dependencies = [
  "rusty-repo-model",
  "toml 1.2.3+spec-1.1.0",
@@ -7151,7 +7152,7 @@ dependencies = [
 [[package]]
 name = "rusty-repo-model"
 version = "0.1.0"
-source = "git+https://github.com/Rusty-IDE/rusty-core#94ac06380362610b7d357c04c10551ca355d16f4"
+source = "git+https://github.com/Rusty-IDE/rusty-core#dbec7defe20dec3bfd78246aca40459b46166d79"
 dependencies = [
  "async-trait",
  "ignore",

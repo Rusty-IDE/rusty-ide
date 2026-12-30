@@ -3,7 +3,12 @@
 use std::{rc::Rc, sync::Arc};
 
 use gpui_kit::*;
-use rusty_app::{chats::ChatId, projects::Project, state::PlaceInFile, terminals::Link};
+use rusty_app::{
+    chats::{waiting, ChatId},
+    projects::Project,
+    state::PlaceInFile,
+    terminals::Link,
+};
 
 use crate::{
     shared::follow,
@@ -53,6 +58,26 @@ impl MainWindow {
             chats,
             search,
         });
+    }
+
+    /// Opens the chats that go on by themselves when a limit starts again. They cannot do that while they are closed.
+    pub(super) fn open_waiting(&self, window: &Window, cx: &mut Context<Self>) {
+        let Some(open) = &self.open else {
+            return;
+        };
+        let (project, memory) = (open.project.clone(), self.shared.app.memory.now());
+        cx.spawn_in(window, async move |main, cx| {
+            let waiting = waiting(project.chats().as_ref(), &memory).await;
+            main.update_in(cx, |main, window, cx| {
+                let now = main.open.as_ref().map(|open| &open.project);
+                if now.is_some_and(|now| Arc::ptr_eq(now, &project)) {
+                    for chat in waiting {
+                        main.open(What::Chat(chat), window, cx);
+                    }
+                }
+            })
+        })
+        .detach_and_log_err(cx);
     }
 
     /// Shows the search of the whole project, for the next text.

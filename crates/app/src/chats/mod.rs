@@ -2,7 +2,8 @@
 //!
 //! # What it does
 //! [`Chats`] lists them and lets the agent work. [`Conversation`] is one that the user looks at: what was said, what the agent
-//! asks, what it works on (`work.rs`), how it is held (`pace.rs`), and what the user wants for the next message (`wish.rs`, or a `command.rs` in its text).
+//! asks, what it works on (`work.rs`), how it is held (`pace.rs`), how full it is (`fill.rs`), what happens at the limit of a
+//! provider (`limit.rs`), and what the user wants for the next message (`wish.rs`, or a `command.rs` in its text).
 //! `with_core.rs` is the bridge to the core and nothing else, `recipe.rs` says to it what the user wants, `spot.rs` where in a file, `connected.rs` adds the servers of the user, `user.rs` asks the user on behalf
 //! of the core, `auto_mode.rs` answers for a user who wants that, `ask.rs` puts what is asked into words, and `transcript` turns what happened into a list to show.
 //!
@@ -21,6 +22,8 @@ mod auto_mode;
 mod command;
 mod connected;
 mod conversation;
+mod fill;
+mod limit;
 mod pace;
 mod recipe;
 mod spot;
@@ -31,6 +34,7 @@ mod with_core;
 mod work;
 
 use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc::Sender;
 use uuid::Uuid;
 
@@ -40,6 +44,8 @@ pub use self::{
     ask::{Ask, Choice},
     command::{commands_for, Command},
     conversation::Conversation,
+    fill::Fill,
+    limit::{waiting, Limit, Stage, Wait},
     pace::Pace,
     spot::Spot,
     transcript::{said_with, Change, Item, ToolState, ToolUse, Transcript},
@@ -54,7 +60,7 @@ pub(crate) use self::{
 };
 
 /// Which chat it is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct ChatId(pub Uuid);
 
 impl ChatId {
@@ -118,6 +124,8 @@ pub struct Loaded {
     pub mode: Mode,
     /// The model that answered last. `None` when the older app saved it.
     pub model: Option<PickedModel>,
+    /// How full it was when the model was asked last.
+    pub fill: Option<Fill>,
 }
 
 /// What the user wrote, and who answers it.

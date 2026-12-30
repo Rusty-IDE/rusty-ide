@@ -171,6 +171,7 @@ impl MainWindow {
         self.close_all(of_before, window, cx);
         self.mount_panels(project, window, cx);
         self.open(What::Chat(ChatId::new()), window, cx);
+        self.open_waiting(window, cx);
         cx.notify();
     }
 

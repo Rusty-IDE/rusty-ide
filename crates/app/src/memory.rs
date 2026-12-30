@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::chats::Wait;
+
 /// How many folders are offered again.
 const MOST_FOLDERS: usize = 8;
 
@@ -19,6 +21,8 @@ pub struct Memory {
     pub right_side: Option<f32>,
     /// The name of the provider whose usage the user looks at.
     pub usage_of: Option<String>,
+    /// The chats that go on by themselves when a limit starts again.
+    pub waits: Vec<Wait>,
 }
 
 /// Where a window is on the screen, in pixels.

@@ -53,6 +53,7 @@ impl Chat {
         h_flex()
             .gap_2()
             .child(hint)
+            .children(self.draw_fill(cx))
             .children(self.draw_hold(cx))
             .children(stop)
             .child(

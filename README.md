@@ -44,6 +44,13 @@ why something happens. Skills and workflows have tabs of their own, where you op
 
 *Pause* lets the agent end its current step and then holds it. It reads what you write in the meantime when you press *Resume*.
 
+**The small bar beside *Send*** shows how full the conversation is. Put the mouse on it for the numbers. When it is 80% full, the
+agent shortens the older part by itself.
+
+**When the limit of your subscription is reached,** the chat says when it starts again. *Continue then* lets the chat go on by
+itself one minute after that. A message or *Cancel* ends the waiting. The chat has to be open, but you can quit Rusty in the
+meantime: the chat is opened with its folder, and asks you if the time has passed.
+
 **Auto mode** lets the agent work without asking you, in every chat. It runs every command, also one that deletes or publishes
 something, changes files, and takes the answers that the agent recommends. The chat says what was allowed. Only steps of a
 workflow with `ask me` still wait for you. It is off until you turn it on.

@@ -19,7 +19,7 @@ use rusty_core::{
 };
 
 pub use self::about::about;
-use super::recipe::written;
+use super::{limit::told, recipe::written};
 
 /// One thing in a chat, from top to bottom.
 #[derive(Debug, Clone, PartialEq)]
@@ -234,6 +234,7 @@ fn ended(outcome: &RunOutcome) -> Option<Item> {
         RunOutcome::LimitReached(why) | RunOutcome::Stopped(why) | RunOutcome::Failed(why) => {
             Some(Item::Problem(why.0.clone()))
         }
+        RunOutcome::UsedUp { why, until } => Some(Item::Problem(told(&why.0, *until))),
         RunOutcome::Interrupted => Some(Item::Problem("The run broke off.".into())),
     }
 }

@@ -7,19 +7,17 @@ use tokio::sync::mpsc::{channel, Receiver, Sender};
 
 use crate::{
     intelligence::Crew,
+    memory::Memory,
     models::{Models, PickedModel},
     saved::Saved,
     settings::Settings,
     state::SharedState,
-    RustyApp,
+    RustyApp, Threads,
 };
 
 use super::{
-    command::{self, Kind},
-    recipe::written,
-    user::Reply,
-    Ask, Change, ChatId, Chats, GoalWish, Heard, Item, Loaded, Message, News, Pace, Request, Spot,
-    Steer, Transcript, Wish, Work,
+    fill::Fill, limit::Limit, recipe::written, user::Reply, Ask, Change, ChatId, Chats, Heard,
+    Item, Loaded, Message, News, Pace, Request, Spot, Steer, Transcript, Wish, Work,
 };
 
 /// How much a run may tell before it waits for the window.
@@ -32,6 +30,8 @@ pub struct Conversation {
     models: Arc<dyn Models>,
     settings: Arc<dyn Saved<Settings>>,
     state: SharedState,
+    pub(super) memory: Arc<dyn Saved<Memory>>,
+    pub(super) threads: Threads,
     /// What the user wants for the next message. Whether that is possible is checked when it is sent.
     pub wish: Wish,
     /// Where in a file the user writes the next message. Only an inline chat has one.
@@ -39,7 +39,9 @@ pub struct Conversation {
     /// The model of this chat, once it has one.
     model: Option<PickedModel>,
     work: Work,
-    transcript: Transcript,
+    pub(super) transcript: Transcript,
+    pub(super) fill: Option<Fill>,
+    pub(super) limit: Option<Limit>,
     requests: Vec<Request>,
     pub(super) pace: Pace,
     /// Whether the run is there. Before that it cannot be steered.
@@ -47,7 +49,7 @@ pub struct Conversation {
     /// What the user wanted before the run was there.
     pub(super) early: Option<Steer>,
     /// Where the runs of this chat tell what happens.
-    tell: Sender<Heard>,
+    pub(super) tell: Sender<Heard>,
 }
 
 impl Conversation {
@@ -60,11 +62,15 @@ impl Conversation {
             models: app.models.clone(),
             settings: app.settings.clone(),
             state: app.state.clone(),
+            memory: app.memory.clone(),
+            threads: app.usages.threads.clone(),
             wish: Wish::default(),
             spot: None,
             model: None,
             work: Work::default(),
             transcript: Transcript::default(),
+            fill: None,
+            limit: None,
             requests: Vec::new(),
             pace: Pace::Quiet,
             is_started: false,
@@ -135,6 +141,8 @@ impl Conversation {
                 self.work.update(saved.work);
                 self.wish.mode = saved.mode;
                 self.model = saved.model;
+                self.fill = saved.fill;
+                self.wait_as_before();
             }
             Err(why) => drop(self.transcript.add(Item::Problem(why))),
         }
@@ -158,6 +166,8 @@ impl Conversation {
         let crew = Crew::new(model, &self.settings.now(), self.models.as_ref())?;
         let (text, wish) = self.understood(text)?;
         self.work.put_away_finished();
+        // It cannot come back while a run works. When it stays in the memory, only a later start of the app asks once more.
+        drop(self.forget_limit());
         let message = Message {
             chat: self.id,
             text: text.clone(),
@@ -174,38 +184,6 @@ impl Conversation {
             self.early = None;
         }
         Ok(vec![self.transcript.add(Item::User(text))])
-    }
-
-    /// What the message is without a command, and what the user wants with it.
-    fn understood(&self, text: String) -> Result<(String, Wish), String> {
-        if self.spot.is_some() {
-            // It has no commands. What begins with a "/" may well be code.
-            return Ok((text, self.wish.only_mode()));
-        }
-        let command = command::read(&text)?;
-        if self.is_working() {
-            // It joins the run, which goes on as it began.
-            return match command {
-                Some(_) => Err("Wait until the agent is done, or stop it first.".into()),
-                None => Ok((text, self.wish.only_mode())),
-            };
-        }
-        let mut wish = self.wish.clone();
-        let text = match command {
-            None => text,
-            Some((Kind::Goal, goal)) => {
-                wish.goal = Some(GoalWish::Set);
-                goal
-            }
-            Some((Kind::Investigate, question)) => {
-                wish.skill = Some("investigation".into());
-                question
-            }
-        };
-        match self.why_not(&wish) {
-            Some(why) => Err(why.into()),
-            None => Ok((text, wish)),
-        }
     }
 
     /// Picks an answer to what is asked first.
@@ -240,8 +218,10 @@ impl Conversation {
                 self.pace = Pace::Quiet;
                 vec![self.transcript.add(Item::Problem(why))]
             }
+            News::LimitOver => self.limit_is_over(),
             News::Over(outcome, saved) => {
                 self.pace = Pace::Quiet;
+                self.look_for_limit(&outcome);
                 let mut entries = vec![];
                 if let Some(mut saved) = saved {
                     entries = take(&mut saved.entries);
@@ -270,6 +250,7 @@ impl Conversation {
                     self.steer(how);
                 }
             }
+            RunEvent::InputBuilt(report) => self.fill = Fill::of(report),
             RunEvent::Paused => self.pace = Pace::Paused,
             RunEvent::Resumed => self.pace = Pace::Working,
             RunEvent::MessagesReturned(messages) => {

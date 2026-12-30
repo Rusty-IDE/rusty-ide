@@ -17,6 +17,7 @@ use crate::{changes::CoreChanges, state::SharedState, Threads};
 
 use super::{
     connected::ConnectedCore,
+    fill, limit,
     recipe::{message, recipe},
     user::User,
     ChatId, Chats, Heard, Loaded, Message, Request, SavedChat, Steer, Transcript, Work,
@@ -38,6 +39,8 @@ pub enum News {
     Works(Work),
     /// The run could not start, for this reason.
     NotStarted(String),
+    /// The limit that the chat waits for has started again.
+    LimitOver,
     /// The run is over. This is the chat as it was saved, if it can be read.
     Over(RunOutcome, Option<Box<OpenChat>>),
 }
@@ -88,6 +91,7 @@ impl Chats for CoreChats {
                 transcript: Transcript::saved(&saved.entries),
                 mode: setting(&saved, MODE).unwrap_or_default(),
                 model: setting(&saved, MODEL),
+                fill: fill::last(&core, &saved).await,
                 work: saved.into(),
             })
         };
@@ -207,7 +211,7 @@ async fn follow(core: ConnectedCore, said: Message, heard: Sender<Heard>, change
             }
         }
     }
-    let outcome = run.outcome().await;
+    let outcome = limit::with_end(run.outcome().await, &core, &said.crew.providers).await;
     let chat = core.chat(said.chat.into()).await.ok().map(Box::new);
     drop(heard.send(Heard(News::Over(outcome, chat))).await);
 }

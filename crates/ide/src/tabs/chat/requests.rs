@@ -45,6 +45,12 @@ impl Chat {
         let hint = or_write.map(|hint| small(hint.into()).text_color(muted));
         Some(card.children(hint))
     }
+
+    /// Picks an answer to what the agent asks.
+    fn pick(&mut self, choice: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let changes = self.conversation.pick(choice);
+        self.show(changes, window, cx);
+    }
 }
 
 /// Side by side, or below each other when there is something to read about them.

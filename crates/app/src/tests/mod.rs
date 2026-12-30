@@ -6,6 +6,7 @@ mod conversation;
 mod drawer;
 mod files;
 mod intelligence;
+mod limit;
 mod made_up;
 mod mcp;
 mod own_servers;

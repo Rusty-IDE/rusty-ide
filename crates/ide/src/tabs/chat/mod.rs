@@ -13,9 +13,11 @@
 mod changes;
 mod commands;
 mod composer;
+mod fill;
 mod goal;
 mod in_file;
 mod items;
+mod limit;
 mod mention;
 mod pickers;
 mod plan;
@@ -217,12 +219,6 @@ impl Chat {
             }
             Err(why) => self.problem = Some(why),
         }
-    }
-
-    /// Picks an answer to what the agent asks.
-    fn pick(&mut self, choice: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let changes = self.conversation.pick(choice);
-        self.show(changes, window, cx);
     }
 
     fn listen(mut heard: Receiver<Heard>, window: &mut Window, cx: &mut Context<Self>) -> Task<()> {

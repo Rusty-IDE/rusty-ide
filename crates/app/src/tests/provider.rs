@@ -184,7 +184,7 @@ impl Bench {
         loop {
             match self.hears().await {
                 News::Asked(request) => return request,
-                News::Update(_) | News::Works(_) | News::AutoAnswered(_) => {}
+                News::Update(_) | News::Works(_) | News::AutoAnswered(_) | News::LimitOver => {}
                 News::NotStarted(why) => panic!("{why}"),
                 News::Over(outcome, _) => panic!("{outcome:?}"),
             }
@@ -196,7 +196,7 @@ impl Bench {
         loop {
             match self.hears().await {
                 News::Over(outcome, chat) => return (outcome, chat.unwrap().entries),
-                News::Update(_) | News::Works(_) | News::AutoAnswered(_) => {}
+                News::Update(_) | News::Works(_) | News::AutoAnswered(_) | News::LimitOver => {}
                 News::NotStarted(why) => panic!("{why}"),
                 News::Asked(request) => panic!("{:?}", request.ask()),
             }

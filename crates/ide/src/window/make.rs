@@ -173,7 +173,9 @@ impl MainWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<Chat> {
-        let is_saved = open.chats.read(cx).has(id);
+        let waits = self.shared.app.memory.now().waits;
+        // The list may not be read yet when a chat is opened that waits for a limit.
+        let is_saved = open.chats.read(cx).has(id) || waits.iter().any(|wait| wait.chat == id);
         let shared = self.shared.clone();
         let chat = cx.new(|cx| Chat::new(id, &open.project, shared, window, cx));
         if is_saved {

@@ -16,6 +16,8 @@ use tokio::sync::Notify;
 /// What the model does when it is asked.
 pub enum Turn {
     Say(&'static str),
+    /// The provider refuses.
+    Fail(WireFailure),
     Call(&'static str, Value),
     /// Answers when the test goes on.
     WaitFor(Arc<Notify>, &'static str),
@@ -71,6 +73,7 @@ impl Transport for MadeUp {
         let turn = self.turns.lock().unwrap().pop_front();
         let answer = match turn.expect("the run asks no more than expected") {
             Turn::Say(text) => says(text),
+            Turn::Fail(why) => return Err(why),
             Turn::Call(tool, arguments) => calls(tool, &arguments),
             Turn::WaitFor(go_on, text) => tokio::select! {
                 () = go_on.notified() => says(text),

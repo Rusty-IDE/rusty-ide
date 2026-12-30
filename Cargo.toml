@@ -21,7 +21,7 @@ anyhow = "1"
 async-trait = "0.1"
 base64 = "0.22"
 flate2 = "1"
-jiff = "1.1"
+jiff = { version = "1.1", features = ["serde"] }
 dirs = "6"
 # `syntect` colours code. The tree-sitter of GPUI Kit cannot be used: the core has another version of it, and a program can
 # hold only one.
@@ -57,7 +57,7 @@ tar = { version = "0.4", default-features = false }
 tempfile = "3"
 tokio = { version = "1", features = ["fs", "io-util", "macros", "process", "rt-multi-thread", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["rt"] }
-uuid = { version = "1", features = ["v4"] }
+uuid = { version = "1", features = ["serde", "v4"] }
 
 [profile.dev]
 debug = "line-tables-only"

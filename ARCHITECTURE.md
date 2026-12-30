@@ -72,7 +72,7 @@ see them. An interface inside is added when a second behaviour exists, or when a
 
 - **Settings** are what the user chose. They are in one file, `settings.json`, with a section per feature. A new option is a
   field with a default in `app/src/settings.rs`, and a line on the settings page.
-- **Memory** is what the app noticed by itself: the last folders, and where the window was. It is in `memory.json`, so that
+- **Memory** is what the app noticed by itself: the last folders, where the window was, and which chats wait for a limit. It is in `memory.json`, so that
   nobody has to look through it to find an option.
 - **Keys** are only in the key store of the system.
 - **State** is what is selected or known now, such as the Git repository to work with, who is signed in, and
@@ -211,6 +211,12 @@ chats leads there and does not open them twice.
 `Chats::steer` stops, pauses and resumes. The core ends the current step before it holds, so a long command or a helper agent
 ends first. `Conversation::pace` tells the window what to show. A run needs a moment to start, and what the user wants until
 then is kept and done as soon as the run is there.
+
+## The limit of a provider
+
+The core ends such a run as `UsedUp`, with the time when the limit starts again. When the provider names none, `CoreChats` asks its
+quota. `chats/limit.rs` does the rest: it tells the user, waits, and says "Continue." The time is looked at every 20 seconds, because
+counting stands still while the computer sleeps. A wait is in `memory.json`, and `open_waiting` opens its chat with the project.
 
 ## Auto mode
 

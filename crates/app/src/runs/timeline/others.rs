@@ -197,9 +197,10 @@ impl Steps<'_> {
 pub(super) fn how(outcome: &RunOutcome) -> How {
     match outcome {
         RunOutcome::Completed { .. } => How::Done,
-        RunOutcome::Cancelled | RunOutcome::Stopped(_) | RunOutcome::LimitReached(_) => {
-            How::Stopped
-        }
+        RunOutcome::Cancelled
+        | RunOutcome::Stopped(_)
+        | RunOutcome::LimitReached(_)
+        | RunOutcome::UsedUp { .. } => How::Stopped,
         RunOutcome::Failed(_) | RunOutcome::Interrupted => How::Failed,
     }
 }
@@ -212,9 +213,10 @@ fn ending(outcome: &RunOutcome) -> String {
             format!("Done, but {}", wrong.join("; "))
         }
         RunOutcome::Cancelled => "You stopped it".into(),
-        RunOutcome::LimitReached(why) | RunOutcome::Stopped(why) | RunOutcome::Failed(why) => {
-            why.0.clone()
-        }
+        RunOutcome::LimitReached(why)
+        | RunOutcome::Stopped(why)
+        | RunOutcome::UsedUp { why, .. }
+        | RunOutcome::Failed(why) => why.0.clone(),
         RunOutcome::Interrupted => "It broke off, because the app was closed".into(),
     }
 }

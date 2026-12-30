@@ -9,7 +9,7 @@ use std::{
 use async_trait::async_trait;
 use rusty_app::{
     changes::Changes,
-    chats::{ChatId, Chats, Heard, Loaded, Message, SavedChat, Spot, Steer, Wish},
+    chats::{ChatId, Chats, Fill, Heard, Loaded, Message, SavedChat, Spot, Steer, Wish},
     library::{Item, Listed, Origin, Shelf},
     models::PickedModel,
     runs::{self, Ending, How, Kind, Run, RunId, Runs, Step, Timeline, Used},
@@ -26,16 +26,27 @@ pub struct Notebook(
     pub Arc<MadeUpRuns>,
     pub Mutex<Vec<PickedModel>>,
     pub Mutex<Vec<Option<Spot>>>,
+    pub Before,
 );
+
+/// The chat that was saved before the app started.
+#[derive(Default)]
+pub struct Before {
+    pub chat: Mutex<Option<SavedChat>>,
+    pub fill: Mutex<Option<Fill>>,
+}
 
 #[async_trait]
 impl Chats for Notebook {
     async fn list(&self) -> Result<Vec<SavedChat>, String> {
-        Ok(vec![])
+        Ok(self.6.chat.lock().unwrap().iter().cloned().collect())
     }
 
     async fn load(&self, _: ChatId) -> Result<Loaded, String> {
-        Ok(Loaded::default())
+        Ok(Loaded {
+            fill: *self.6.fill.lock().unwrap(),
+            ..Loaded::default()
+        })
     }
 
     fn say(&self, message: Message, _: Sender<Heard>) {
