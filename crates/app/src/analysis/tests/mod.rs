@@ -28,7 +28,7 @@ const FILES: [(&str, &str); 4] = [
     ("src/price.test.ts", "import { price } from './price';\ntest('price', () => { price(1); });\n"),
 ];
 
-fn shop(folder: &Path) {
+pub fn shop(folder: &Path) {
     make(folder);
     fs::create_dir_all(folder.join("src")).unwrap();
     for (path, text) in FILES {
@@ -38,7 +38,7 @@ fn shop(folder: &Path) {
     git(folder, "commit -q -m shop");
 }
 
-async fn open(folder: &Path) -> (Bench, Arc<Project>) {
+pub async fn open(folder: &Path) -> (Bench, Arc<Project>) {
     let bench = bench(vec![]).await;
     bench.projects.open(folder.into()).await.unwrap();
     let place = bench.projects.place().borrow().clone();
@@ -48,7 +48,7 @@ async fn open(folder: &Path) -> (Bench, Arc<Project>) {
     }
 }
 
-async fn until(project: &Project, is_so: impl Fn(&Done) -> bool) -> Done {
+pub async fn until(project: &Project, is_so: impl Fn(&Done) -> bool) -> Done {
     let mut done = project.analyses().changes();
     let news = timeout(Duration::from_secs(30), done.wait_for(|all| is_so(all))).await;
     let news = news.map(|news| news.is_ok());
@@ -137,7 +137,7 @@ async fn what_did_not_change_is_not_measured_again_after_a_new_start() {
 
     let damaged = fs::read_dir(data.join("analyses")).unwrap().next().unwrap();
     fs::write(damaged.unwrap().path(), "{ half").unwrap();
-    assert_eq!(kept.read(&one), None);
+    assert_eq!(kept.read::<Analysis>(&one), None);
 }
 
 #[tokio::test]

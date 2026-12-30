@@ -14,7 +14,7 @@ use super::{
     analyser::{Analyser, Known},
     keep::Kept,
     rules::Rules,
-    Analyses, Analysis,
+    Analyses, Analysis, Pasts,
 };
 
 /// See the module. A project has one, so nothing is analysed twice.
@@ -25,6 +25,8 @@ pub struct CodeAnalysis {
     analyses: Analyses,
     /// `None` when the user has no folder for that. Then every start begins from nothing.
     kept: Option<Kept>,
+    kept_past: Option<Kept>,
+    pasts: Pasts,
     analysers: Mutex<BTreeMap<PathBuf, Arc<Mutex<Analyser>>>>,
 }
 
@@ -36,6 +38,8 @@ impl CodeAnalysis {
             repositories: Repositories::default(),
             analyses: Analyses::default(),
             kept: data.map(|data| Kept(data.join("analyses"))),
+            kept_past: data.map(|data| Kept(data.join("past"))),
+            pasts: Pasts::default(),
             analysers: Mutex::default(),
         }
     }
@@ -48,6 +52,15 @@ impl CodeAnalysis {
     /// The last results.
     pub fn analyses(&self) -> &Analyses {
         &self.analyses
+    }
+
+    /// How good the code was, for the repositories where somebody asked.
+    pub fn pasts(&self) -> &Pasts {
+        &self.pasts
+    }
+
+    pub(super) fn kept_past(&self) -> Option<Kept> {
+        self.kept_past.clone()
     }
 
     /// Everything about a repository as it is now. Only what changed since the last time is looked at. Whoever asks for the same
@@ -67,7 +80,7 @@ impl CodeAnalysis {
         self.analyses.tell(repository, new.clone());
         if let Some(kept) = self.kept.clone().filter(|_| new != before) {
             let repository = repository.to_owned();
-            blocking(move || kept.write(&repository, &new)).await?;
+            blocking(move || kept.write(&repository, &*new)).await?;
         }
         Ok(known)
     }
@@ -81,10 +94,11 @@ impl CodeAnalysis {
             return Arc::default();
         };
         let folder = repository.to_owned();
-        let read = blocking(move || Ok(kept.read(&folder))).await;
-        let Some(last) = read.ok().flatten().map(Arc::new) else {
+        let read = blocking(move || Ok(kept.read::<Analysis>(&folder))).await;
+        let Some(last) = read.ok().flatten().filter(Analysis::is_understood) else {
             return Arc::default();
         };
+        let last = Arc::new(last);
         self.analyses.tell(repository, last.clone());
         last
     }

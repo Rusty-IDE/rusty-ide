@@ -41,15 +41,17 @@ impl HealthTab {
         let nothing = (count == 0).then(|| quiet("No file fits.", cx).p_4().text_sm());
         v_flex()
             .size_full()
-            .child(self.draw_filter(count, cx))
+            .child(self.draw_filter(format!("{count} files, the worst first"), cx))
             .child(names)
             .children(nothing)
             .child(uniform_list("health-files", count, draw).flex_1().min_h_0())
     }
 
-    fn draw_filter(&self, count: usize, cx: &mut Context<Self>) -> impl IntoElement {
+    /// `about` tells what is shown.
+    pub(super) fn draw_filter(&self, about: String, cx: &mut Context<Self>) -> Div {
         let tests = cx.listener(|tab, hidden: &bool, _, cx| {
-            tab.show_only(|filter| filter.without_tests = *hidden, cx);
+            tab.filter.without_tests = *hidden;
+            cx.notify();
         });
         let tests = Checkbox::new("without-tests")
             .label("Without tests")
@@ -65,7 +67,7 @@ impl HealthTab {
             .child(div().w(rems(14.)).child(Input::new(&self.text).small()))
             .child(tests)
             .children(self.draw_picked(cx))
-            .child(quiet(format!("{count} files, the worst first"), cx))
+            .child(quiet(about, cx))
     }
 
     /// What the user picked in another list, with a click to take it away.
@@ -77,7 +79,10 @@ impl HealthTab {
                 .icon(IconName::Close)
                 .label(label)
                 .tooltip("Show the others, too")
-                .on_click(cx.listener(move |tab, _, _, cx| tab.show_only(take_away, cx)))
+                .on_click(cx.listener(move |tab, _, _, cx| {
+                    take_away(&mut tab.filter);
+                    cx.notify();
+                }))
         };
         let Filter {
             kind, folder, band, ..

@@ -23,7 +23,7 @@ use tokio::sync::{broadcast, watch, Mutex};
 
 use self::watch_files::WatchFiles;
 use crate::{
-    analysis::{AnalyseCode, Analyses, CodeAnalysis, FollowCode},
+    analysis::{AnalyseCode, Analyses, CodeAnalysis, FollowCode, Pasts},
     changes::Changes,
     chats::Chats,
     files::{Changed, Documents, Files, SystemWatcher},
@@ -134,6 +134,11 @@ impl Project {
     /// How good the code of its repositories is. More may come while the process that analyses them works.
     pub fn analyses(&self) -> &Analyses {
         self.parts.code.analyses()
+    }
+
+    /// How good the code was, for the repositories where the user wanted to see it.
+    pub fn pasts(&self) -> &Pasts {
+        self.parts.code.pasts()
     }
 
     /// Analyses its repositories.

@@ -9,7 +9,7 @@ commands and searches the web. Chats, files and settings are in tabs, beside a p
 repositories of the project. All repositories in the folder are found and kept up to date, on every level. Their changes can be
 staged, committed, pulled and pushed. You can switch, create, merge, rebase and delete branches, and solve conflicts side by
 side. The history shows what each commit changed, and lets you revert it or go back to it. Files can be edited, and there are terminals.
-The code of all repositories is analysed in the background, and the Code Health tab shows how good it is, where it is worst, and what helps. The agent can improve a file for you.
+The code of all repositories is analysed in the background, and the Code Health tab shows how good it is, where it is worst, and what helps. It has a map of all files, and shows how the code changed over time. The agent can improve a file for you.
 It also knows what a change can break, and is sent back once when it leaves code worse than it was or breaks a rule that you wrote in
 `.rusty/guidelines`. It runs only on macOS so far.
 
@@ -59,6 +59,7 @@ an address or a place such as `src/main.rs:12`.
 | --- | --- |
 | Chats | `.rusty/chats/chats.db` in the project. A `.gitignore` beside it keeps them out of Git |
 | The sign-in of Codex | `codex/auth.json` in the same folder as the settings. A Codex that you installed is not used or changed |
+| How good the code was at past commits, once you looked at it | `past` in the same folder as the settings |
 | The last analysis of each repository | `analyses` in the same folder as the settings. Nothing is written into the repository |
 | The Codex program, if you agreed to download it | `programs` in the same folder as the settings |
 | API keys, and the sign-in of Copilot | The Keychain of macOS, under the name "Rusty IDE keys" |

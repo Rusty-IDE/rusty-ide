@@ -24,6 +24,7 @@ mod follow;
 mod history;
 mod order;
 mod parts;
+mod past;
 mod program;
 mod repositories;
 mod repository;
@@ -46,6 +47,7 @@ pub use self::{
     history::{Commit, Undone},
     order::{carry_out, Order},
     parts::{joined, Part},
+    past::{Moment, OldFile},
     repositories::{grouped, Looks, Repositories},
     repository::{Kind, Repository},
     status::{Change, Head, List, ListedFile, Standing},
@@ -78,6 +80,15 @@ pub trait Git: Send + Sync {
 
     /// A file as it was at the last commit. `None` when it was not there.
     async fn committed(&self, repository: &Path, path: &str) -> Result<Option<Vec<u8>>, String>;
+
+    /// The commits that brought the current branch to where it is, the oldest first.
+    async fn moments(&self, repository: &Path) -> Result<Vec<Moment>, String>;
+
+    /// All files as they were at a commit.
+    async fn files_at(&self, repository: &Path, commit: &str) -> Result<Vec<OldFile>, String>;
+
+    /// What was in some of these files, by the names of their contents, in the same order.
+    async fn contents(&self, repository: &Path, names: &[&str]) -> Result<Vec<Vec<u8>>, String>;
 
     /// What does not fit together in a file. `None` when that is solved.
     async fn conflict(&self, repository: &Path, path: &str) -> Result<Option<Conflict>, String>;

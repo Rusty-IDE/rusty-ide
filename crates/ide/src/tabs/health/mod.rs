@@ -1,7 +1,7 @@
 //! How good the code of a repository is: its score, where it is worst, and what to do about it.
 //!
 //! `tab.rs` says what this is as a tab, and `view.rs` draws it: with `summary.rs` for the score of everything, `files.rs` and
-//! `groups.rs` for the lists, `details.rs` for the selected file, and `parts.rs` for what these share.
+//! `groups.rs` for the lists, `map.rs` for all files at once, `past.rs` for the score over time, `details.rs` for the selected file, and `parts.rs` for what these share.
 //!
 //! # State it owns
 //! What is shown of it. The scores come from the [analysis](rusty_app::analysis), which goes on without this tab, and the
@@ -10,12 +10,15 @@
 mod details;
 mod files;
 mod groups;
+mod map;
 mod parts;
+mod past;
 mod summary;
 mod tab;
 mod view;
 
 use std::{
+    collections::BTreeMap,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -25,7 +28,7 @@ use gpui_kit::{
     *,
 };
 use rusty_app::{
-    analysis::{ask_to_fix, AnalysedFile, Done, Filter, Health, ANALYSIS},
+    analysis::{ask_to_fix, AnalysedFile, Done, Filter, Health, Past, ScorePast, ANALYSIS, PAST},
     processes::{Shown, State},
     projects::Project,
     state::PlaceInFile,
@@ -38,6 +41,7 @@ pub struct HealthTab {
     project: Arc<Project>,
     shared: Shared,
     analyses: Entity<Done>,
+    pasts: Entity<BTreeMap<PathBuf, Arc<Past>>>,
     processes: Entity<Vec<Shown>>,
     /// The one that is shown.
     repository: Option<PathBuf>,
@@ -49,7 +53,15 @@ pub struct HealthTab {
     text: Entity<InputState>,
     /// The path of the file that is shown beside the list.
     selected: Option<String>,
-    _follows: [Subscription; 4],
+    /// The folder that fills the map. An empty one is the whole repository.
+    map_folder: String,
+    /// The space for the map. It is known after it was drawn once.
+    map_size: Size<Pixels>,
+    /// The commit with which the files are compared. `None` for the usual one.
+    since: Option<String>,
+    /// The last repository whose past was looked at.
+    looks_back: Option<PathBuf>,
+    _follows: [Subscription; 5],
 }
 
 /// What the list shows.
@@ -58,6 +70,8 @@ enum List {
     Files,
     Issues,
     Folders,
+    Map,
+    OverTime,
 }
 
 /// What the user wants to do now. The tab opens nothing itself.
@@ -77,11 +91,13 @@ impl HealthTab {
         cx: &mut Context<Self>,
     ) -> Self {
         let analyses = follow(project.analyses().changes(), cx);
+        let pasts = follow(project.pasts().changes(), cx);
         let processes = follow(shared.app.processes.shown(), cx);
         let text = cx.new(|cx| InputState::new(window, cx).placeholder("Find a file"));
         let follows = [
             cx.observe(&analyses, |tab, _, cx| tab.refresh(cx)),
             cx.observe(&shared.state, |tab, _, cx| tab.refresh(cx)),
+            cx.observe(&pasts, |_, _, cx| cx.notify()),
             cx.observe(&processes, |_, _, cx| cx.notify()),
             cx.subscribe(&text, |tab, text, event, cx| {
                 if matches!(event, InputEvent::Change) {
@@ -94,6 +110,7 @@ impl HealthTab {
             project: project.clone(),
             shared,
             analyses,
+            pasts,
             processes,
             repository: None,
             health: None,
@@ -101,6 +118,10 @@ impl HealthTab {
             filter: Filter::default(),
             text,
             selected: None,
+            map_folder: String::new(),
+            map_size: Size::default(),
+            since: None,
+            looks_back: None,
             _follows: follows,
         };
         tab.refresh(cx);
@@ -118,6 +139,8 @@ impl HealthTab {
                 ..Filter::default()
             };
             self.selected = None;
+            self.map_folder.clear();
+            self.since = None;
         }
         let all = self.analyses.read(cx);
         let analysis = repository.as_ref().and_then(|one| all.get(one)).cloned();
@@ -126,7 +149,36 @@ impl HealthTab {
             self.health = analysis.map(Health::of);
         }
         self.repository = repository;
+        if self.list == List::OverTime {
+            self.look_back(cx);
+        }
         cx.notify();
+    }
+
+    fn show(&mut self, list: List, cx: &mut Context<Self>) {
+        self.list = list;
+        if list == List::OverTime {
+            self.look_back(cx);
+        }
+        cx.notify();
+    }
+
+    /// Gives scores to the commits that have none yet.
+    fn look_back(&mut self, cx: &App) {
+        let works = self
+            .process(PAST, cx)
+            .is_some_and(|one| one.state.goes_on());
+        let Some(repository) = self.repository.clone() else {
+            return;
+        };
+        if works && self.looks_back.as_ref() == Some(&repository) {
+            return;
+        }
+        self.looks_back = Some(repository.clone());
+        self.shared.app.processes.start(Arc::new(ScorePast {
+            project: self.project.clone(),
+            repository,
+        }));
     }
 
     fn pick_repository(&self, folder: PathBuf) {
@@ -134,10 +186,12 @@ impl HealthTab {
         state.change(|state| state.repository = Some(folder));
     }
 
-    /// Shows only some of the files.
+    /// Shows only some of the files. The map can do that, too.
     fn show_only(&mut self, change: impl FnOnce(&mut Filter), cx: &mut Context<Self>) {
         change(&mut self.filter);
-        self.list = List::Files;
+        if self.list != List::Map {
+            self.list = List::Files;
+        }
         cx.notify();
     }
 
@@ -157,8 +211,12 @@ impl HealthTab {
 
     /// How the analysis is. `None` before it was ever started.
     fn state<'a>(&self, cx: &'a App) -> Option<&'a Shown> {
+        self.process(ANALYSIS, cx)
+    }
+
+    fn process<'a>(&self, name: &str, cx: &'a App) -> Option<&'a Shown> {
         let mut all = self.processes.read(cx).iter();
-        all.find(|one| one.name == ANALYSIS)
+        all.find(|one| one.name == name)
     }
 
     /// Why there is nothing to see.

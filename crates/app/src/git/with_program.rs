@@ -15,7 +15,8 @@ use crate::{changes::patch, threads::blocking, Threads};
 use super::{
     program::{Answer, For, Program},
     repository::Repository,
-    status, Branch, Commit, Conflict, Git, List, ListedFile, Order, Standing, Unfinished,
+    status, Branch, Commit, Conflict, Git, List, ListedFile, Moment, OldFile, Order, Standing,
+    Unfinished,
 };
 
 /// More than this is not shown.
@@ -241,6 +242,19 @@ impl Git for GitProgram {
         let (git, repository, path) = (self.clone(), PathBuf::from(repository), path.to_owned());
         let show = async move { git.version(&repository, &path, "HEAD").await };
         self.threads.run(show).await
+    }
+
+    // The process that asks for the past must be able to stop, so these do not go on without it.
+    async fn moments(&self, repository: &Path) -> Result<Vec<Moment>, String> {
+        self.list_moments(repository).await
+    }
+
+    async fn files_at(&self, repository: &Path, commit: &str) -> Result<Vec<OldFile>, String> {
+        self.list_files_at(repository, commit).await
+    }
+
+    async fn contents(&self, repository: &Path, names: &[&str]) -> Result<Vec<Vec<u8>>, String> {
+        self.read_contents(repository, names).await
     }
 
     async fn conflict(&self, repository: &Path, path: &str) -> Result<Option<Conflict>, String> {

@@ -20,6 +20,14 @@ struct Opened {
     folder: TempDir,
 }
 
+fn show_list(place: usize, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    let click = window.update(cx, |_, window, cx| {
+        window.within("health-lists").click(place, cx);
+    });
+    click.unwrap();
+    settle(cx);
+}
+
 /// The repository `one` with a bad file and a good one, and the tab in front.
 fn open_health(cx: &mut TestAppContext) -> Opened {
     let bench = bench();
@@ -72,11 +80,7 @@ fn a_kind_of_issue_shows_its_files_until_it_is_taken_away(cx: &mut TestAppContex
         folder: _folder,
         ..
     } = open_health(cx);
-    let issues = window.update(cx, |_, window, cx| {
-        window.within("health-lists").click(1_usize, cx);
-    });
-    issues.unwrap();
-    settle(cx);
+    show_list(1, window, cx);
     click("issue Nested complexity", window, cx);
     assert!(is_there("file bad.js", window, cx));
     assert!(!is_there("file good.js", window, cx));
@@ -95,4 +99,32 @@ fn a_line_opens_in_the_file(cx: &mut TestAppContext) {
     settle(cx);
     let text = fs::read_to_string(folder.path().join("one/bad.js")).unwrap();
     assert!(text.starts_with("// function deep"), "{text}");
+}
+
+#[gpui_kit::test]
+fn a_file_is_picked_on_the_map(cx: &mut TestAppContext) {
+    let opened = open_health(cx);
+    let window = opened.window;
+    show_list(3, window, cx);
+    assert!(is_there("map good.js", window, cx));
+    click("map bad.js", window, cx);
+    assert!(is_there("improve-file", window, cx));
+    // The map stays, beside what is wrong with the file.
+    assert!(is_there("map good.js", window, cx));
+}
+
+#[gpui_kit::test]
+fn the_past_shows_what_got_worse(cx: &mut TestAppContext) {
+    let opened = open_health(cx);
+    let window = opened.window;
+    show_list(4, window, cx);
+    for _ in 0..50 {
+        if is_there("moved bad.js", window, cx) {
+            break;
+        }
+        settle(cx);
+    }
+    assert!(is_there("health-since", window, cx));
+    click("moved bad.js", window, cx);
+    assert!(is_there("improve-file", window, cx));
 }

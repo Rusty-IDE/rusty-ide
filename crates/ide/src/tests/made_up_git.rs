@@ -10,8 +10,8 @@ use std::{
 
 use async_trait::async_trait;
 use rusty_app::git::{
-    Branch, Change, Commit, Conflict, Git, Head, List, ListedFile, Order, Part, Side, Standing,
-    Unfinished,
+    Branch, Change, Commit, Conflict, Git, Head, List, ListedFile, Moment, OldFile, Order, Part,
+    Side, Standing, Unfinished,
 };
 
 /// Remembers what it should do, and does nothing. In each repository `a.txt` is changed and `b.txt` is new.
@@ -84,6 +84,28 @@ impl Git for MadeUpGit {
 
     async fn committed(&self, _: &Path, _: &str) -> Result<Option<Vec<u8>>, String> {
         Ok(None)
+    }
+
+    async fn moments(&self, _: &Path) -> Result<Vec<Moment>, String> {
+        let moment = |commit: &str| Moment {
+            commit: commit.into(),
+            time: 0,
+            day: "1 Jan 1970".into(),
+        };
+        Ok(vec![moment("first"), moment("second")])
+    }
+
+    /// `bad.js` was always there, and it was good.
+    async fn files_at(&self, _: &Path, _: &str) -> Result<Vec<OldFile>, String> {
+        Ok(vec![OldFile {
+            path: "bad.js".into(),
+            content: "good".into(),
+            size: 9,
+        }])
+    }
+
+    async fn contents(&self, _: &Path, names: &[&str]) -> Result<Vec<Vec<u8>>, String> {
+        Ok(names.iter().map(|_| b"good();\n".to_vec()).collect())
     }
 
     async fn conflict(&self, _: &Path, _: &str) -> Result<Option<Conflict>, String> {

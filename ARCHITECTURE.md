@@ -340,6 +340,21 @@ A file that is selected says what is wrong with it and what helps. That advice i
 issue, and a test sees to it that none is missing. "Improve with the agent" writes these into a new chat with the skill
 `refactor`. The user sends it, so nothing is spent and nothing changes by a click alone.
 
+The map is laid out by `map.rs` in `app/src/analysis/health`: every file is as large as its code and lies in the frame of its folder.
+The tab only draws what comes out of it.
+
+### The past
+
+"Over time" shows how easy the code was to change at up to 40 commits of the current branch, spread over its whole history, and
+which files got better or worse since one of them (`app/src/analysis/past`).
+
+- Nothing is written down for that while the user works. `ScorePast` reads the old files from Git, without changing those on the
+  disk. It starts when the user opens the list, because the first time takes as long as several analyses.
+- The scores are saved in the folder `past` beside the settings. Later only new commits need one. When the limits in the rules of
+  the project change, all are made again.
+- Only the code counts, because nobody knows who used a file back then. The files of now get such a score as well, so it can
+  differ a little from the one at the top of the tab.
+
 ### What the agent gets from it
 
 The core has three tools for the agent that ask the app: `repo_context` (what is this, and who uses it), `repo_impact` (what can a
@@ -434,6 +449,8 @@ What has to be done, as far as we know today:
 - Which files belong together comes from imports only. For Ruby, not even these are known.
 - When one repository uses another one, `repo_impact` does not see that. Its answer says so.
 - Rules about imports look at the files on the disk, so they do not see the drafts of virtual mode.
+- The points of the line "Over time" have the same distance from each other, however many days are between them.
+- A file that was renamed is a new one for "Over time".
 - A program that writes into a folder that Git ignores can start an analysis that finds nothing new.
 - The analysis of a repository that is gone stays on the disk, a few megabytes for a large one.
 - The editor does not complete code, and cannot go to a definition yet.

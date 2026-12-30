@@ -1,32 +1,30 @@
-//! Keeps the last analysis of each repository on the disk, beside the settings. A repository gets nothing written into it.
+//! Keeps what was found out about each repository on the disk, beside the settings. A repository gets nothing written into it.
 
 use std::{
     fs,
     path::{Path, PathBuf},
 };
 
+use serde::{de::DeserializeOwned, Serialize};
 use sha2::{Digest as _, Sha256};
 
 use crate::files::replace_file;
 
-use super::Analysis;
-
-/// The folder for them.
+/// A folder with one file for each repository.
 #[derive(Clone)]
 pub struct Kept(pub PathBuf);
 
 impl Kept {
-    /// `None` when there is none, or none that this version of Rusty understands. It is only made again then.
-    pub fn read(&self, repository: &Path) -> Option<Analysis> {
+    /// `None` when there is none, or none that this version of Rusty can read. It is only made again then.
+    pub fn read<T: DeserializeOwned>(&self, repository: &Path) -> Option<T> {
         let text = fs::read(self.file(repository)).ok()?;
-        let analysis = serde_json::from_slice::<Analysis>(&text).ok()?;
-        analysis.is_understood().then_some(analysis)
+        serde_json::from_slice(&text).ok()
     }
 
-    pub fn write(&self, repository: &Path, analysis: &Analysis) -> Result<(), String> {
+    pub fn write(&self, repository: &Path, what: &impl Serialize) -> Result<(), String> {
         let write = || {
             fs::create_dir_all(&self.0)?;
-            replace_file(&self.file(repository), &serde_json::to_string(analysis)?)
+            replace_file(&self.file(repository), &serde_json::to_string(what)?)
         };
         write().map_err(|why| format!("The analysis could not be saved: {why}"))
     }

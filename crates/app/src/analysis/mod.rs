@@ -3,13 +3,13 @@
 //! # What it does
 //! Every repository of the project is analysed: each file gets a score from 1 to 10, and the reasons for it. `analyser.rs` does
 //! that for one repository. It reads the files with their imports (`languages.rs`) and the history in Git, measures each file
-//! (`measure.rs`), sees who uses it and which tests it has (`connections.rs`), and gives the scores (`judge.rs`). The project can have limits and rules of its own
-//! (`rules.rs`).
+//! (`measure.rs`), sees who uses it and which tests it has (`connections.rs`), and gives the scores (`judge.rs`). The project can have limits
+//! and rules of its own (`rules.rs`).
 //!
 //! `follow.rs` notices when an analysis is needed, and `process.rs` does what waits, one repository after the other.
 //!
 //! `code.rs` lets both the process and the agent use the same analysis. `health/` says what the result means for the user, and
-//! `answers/` what it means for the agent.
+//! `answers/` what it means for the agent. `past/` does the same for commits of the past, when the user wants to see it.
 //!
 //! # State it owns
 //! None. [`Analyses`] belong to the project, and `keep.rs` has the last one of each repository on the disk.
@@ -39,6 +39,7 @@ mod judge;
 mod keep;
 mod languages;
 mod measure;
+mod past;
 mod process;
 mod rules;
 #[cfg(test)]
@@ -56,7 +57,11 @@ pub use self::{
     answers::Answers,
     code::CodeAnalysis,
     follow::FollowCode,
-    health::{ask_to_fix, name_of_kind, Band, Filter, FolderHealth, Health, Issue, Kind, Severity},
+    health::{
+        ask_to_fix, map, name_of_kind, Band, Filter, FolderHealth, Health, Issue, Kind, Place,
+        Severity, Tile, What,
+    },
+    past::{FileMove, Past, PastScore, Pasts, ScorePast, Scores, PAST},
     process::{AnalyseCode, ANALYSIS},
 };
 

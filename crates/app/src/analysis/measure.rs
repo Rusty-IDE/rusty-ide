@@ -20,7 +20,7 @@ use tokio_util::sync::CancellationToken;
 use super::{AnalysedFile, Analysis};
 
 /// Longer files are not written by people.
-const LONGEST: u64 = 2 * 1024 * 1024;
+pub const LONGEST: u64 = 2 * 1024 * 1024;
 
 /// A file and its numbers.
 pub struct Measured {
@@ -40,28 +40,37 @@ pub fn measure(
     before: &Analysis,
     stop: &CancellationToken,
 ) -> Vec<Measured> {
-    let files = &snapshot.graph.source_files;
     let root = Path::new(&snapshot.graph.id.0);
-    // The other half of the computer is for the user.
+    let files = &snapshot.graph.source_files;
+    let mut measured = in_parallel(files, stop, |place| measure_one(root, place, before));
+    measured.sort_unstable_by(|one, other| one.place.cmp(&other.place));
+    measured
+}
+
+/// Does something with each of them, in any order, on half of the processors. The other half is for the user.
+pub fn in_parallel<T: Sync, D: Send>(
+    all: &[T],
+    stop: &CancellationToken,
+    one: impl Fn(&T) -> D + Sync,
+) -> Vec<D> {
     let workers = thread::available_parallelism().map_or(1, NonZero::get);
     let workers = workers.div_ceil(2);
-    let mut measured = thread::scope(|scope| {
+    let one = &one;
+    thread::scope(|scope| {
         let work = |worker| {
-            let mine = files.iter().skip(worker).step_by(workers);
+            let mine = all.iter().skip(worker).step_by(workers);
             let mine = mine.take_while(|_| !stop.is_cancelled());
-            mine.map(|place| measure_one(root, place, before)).collect()
+            mine.map(one).collect()
         };
         let started: Vec<ScopedJoinHandle<'_, Vec<_>>> = (0..workers)
             .map(|worker| scope.spawn(move || work(worker)))
             .collect();
-        // Without the files of a thread that broke, the result would be wrong.
+        // Without the results of a thread that broke, the whole would be wrong.
         let done = started
             .into_iter()
             .map(|one| one.join().unwrap_or_else(|why| resume_unwind(why)));
-        done.flatten().collect::<Vec<_>>()
-    });
-    measured.sort_unstable_by(|one, other| one.place.cmp(&other.place));
-    measured
+        done.flatten().collect()
+    })
 }
 
 fn measure_one(root: &Path, place: &RootRelativePath, before: &Analysis) -> Measured {

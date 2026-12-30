@@ -1,11 +1,13 @@
 //! What the analysis of a repository means for the user: how good all of it is, where it is worst, and what to do about it.
 //!
 //! [`Health`] is about the whole repository. `file.rs` adds what is to say about one file, `advice.rs` knows how each kind of issue
-//! is solved, and `request.rs` writes the message with which the agent does that.
+//! is solved, and `request.rs` writes the message with which the agent does that. `map.rs` lays the files out as a map.
 
 mod advice;
 mod file;
+mod map;
 mod request;
+mod squares;
 #[cfg(test)]
 mod tests;
 
@@ -18,7 +20,9 @@ pub use rusty_code_health::{Band, FolderHealth, Severity};
 
 pub use self::{
     file::{name_of_kind, Issue},
+    map::{map, Tile, What},
     request::ask_to_fix,
+    squares::Place,
 };
 
 use super::{AnalysedFile, Analysis};

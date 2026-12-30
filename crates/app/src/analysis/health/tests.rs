@@ -131,3 +131,71 @@ fn a_repository_without_code_has_no_score() {
     assert_eq!(health.numbers.average, None);
     assert!(health.kinds.is_empty() && health.folders.is_empty());
 }
+
+#[test]
+fn the_map_shows_files_by_size_in_their_folders() {
+    let line = "export const a = 1;\n";
+    let health = health(&[
+        ("src/main/a/large.ts", &line.repeat(60)),
+        ("src/main/a/small.ts", &line.repeat(20)),
+        ("src/main/b.ts", &line.repeat(20)),
+        ("src/main/empty.ts", ""),
+    ]);
+    let files = health.files(&Filter::default());
+    let tiles = map(&files, "", 400., 300.);
+    let named = |tile: &Tile<'_>| match &tile.what {
+        What::Folder { path, name } => format!("{path} as {}", name.as_deref().unwrap_or("-")),
+        What::File(file) => file.path.clone(),
+    };
+    let names: Vec<_> = tiles.iter().map(named).collect();
+    let expected = [
+        "src/main as src/main",
+        "src/main/a as a",
+        "src/main/a/large.ts",
+        "src/main/a/small.ts",
+        "src/main/b.ts",
+    ];
+    assert_eq!(names, expected);
+    let area = |tile: &Tile<'_>| tile.place.width * tile.place.height;
+    assert!((area(&tiles[2]) / area(&tiles[3]) - 3.).abs() < 0.001);
+    for inside in &tiles[1..] {
+        assert!(holds(&tiles[0].place, &inside.place), "{:?}", inside.place);
+    }
+
+    let only: Vec<_> = map(&files, "src/main/a", 400., 300.)
+        .iter()
+        .map(named)
+        .collect();
+    assert_eq!(only, expected[2..4]);
+    assert_eq!(map(&files, "", 0., 0.).len(), 0);
+}
+
+fn holds(outer: &Place, inner: &Place) -> bool {
+    outer.x <= inner.x
+        && outer.y <= inner.y
+        && inner.x + inner.width <= outer.x + outer.width + 0.001
+        && inner.y + inner.height <= outer.y + outer.height + 0.001
+}
+
+#[test]
+fn squares_fill_the_space_and_are_not_thin() {
+    let things = (1..=50).map(|weight| (weight, f64::from(weight)));
+    let room = Place {
+        x: 10.,
+        y: 20.,
+        width: 300.,
+        height: 200.,
+    };
+    let places = super::squares::squares(things.collect(), room);
+    assert_eq!(places.len(), 50);
+    let area: f64 = places
+        .iter()
+        .map(|(_, place)| place.width * place.height)
+        .sum();
+    assert!((area - 60_000.).abs() < 0.01);
+    for (weight, place) in &places {
+        assert!(holds(&room, place), "{place:?}");
+        let ratio = place.width / place.height;
+        assert!((0.2..5.).contains(&ratio), "{weight}: {place:?}");
+    }
+}

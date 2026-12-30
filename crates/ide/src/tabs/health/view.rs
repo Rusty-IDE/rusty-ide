@@ -16,10 +16,12 @@ use crate::{shared::name_of, theme};
 
 use super::{parts::quiet, HealthTab, List};
 
-const LISTS: [(List, &str); 3] = [
+const LISTS: [(List, &str); 5] = [
     (List::Files, "Files"),
     (List::Issues, "Issues"),
     (List::Folders, "Folders"),
+    (List::Map, "Map"),
+    (List::OverTime, "Over time"),
 ];
 
 impl HealthTab {
@@ -95,13 +97,14 @@ impl HealthTab {
             .selected_index(shown.unwrap_or_default())
             .children(LISTS.map(|(_, name)| Tab::new().label(name)))
             .on_click(cx.listener(|tab, place: &usize, _, cx| {
-                tab.list = LISTS[*place].0;
-                cx.notify();
+                tab.show(LISTS[*place].0, cx);
             }));
         let list = match self.list {
             List::Files => self.draw_files(health, cx),
             List::Issues => Self::draw_issues(health, cx),
             List::Folders => Self::draw_folders(health, cx),
+            List::Map => self.draw_map(health, cx),
+            List::OverTime => self.draw_past(cx),
         };
         let details = self.selected().map(|file| self.draw_details(file, cx));
         let left = v_flex()
