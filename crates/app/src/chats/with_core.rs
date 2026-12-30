@@ -176,7 +176,7 @@ async fn follow(core: ConnectedCore, said: Message, heard: Sender<Heard>, change
     for provider in &said.crew.providers {
         core.connect(provider);
     }
-    let started = core.start(recipe(&said)).await;
+    let started = core.start(recipe(&said, core.mcp.for_run())).await;
     drop(nobody_looks);
     let mut run = match started {
         Ok(run) => run,

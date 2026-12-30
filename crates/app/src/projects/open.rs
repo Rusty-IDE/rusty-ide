@@ -20,6 +20,7 @@ use crate::{
     git::GitProgram,
     intelligence::Decisions,
     library::{Library, Skills, Workflows},
+    mcp::ServersOfProject,
     models::ConnectedModels,
     platform::Platform,
     runs::CoreRuns,
@@ -46,35 +47,32 @@ pub fn project(
     let workspace =
         WorkspaceFolder::new(&folder, search_path.clone()).map_err(|e| e.to_string())?;
     let user = Arc::new(User::new(settings.clone()));
-    let decisions = Decisions::new(models.clone(), settings);
+    let decisions = Decisions::new(models.clone(), settings.clone());
     let data = platform.data_folder();
     let answers = Answers {
         code: Arc::new(CodeAnalysis::new(&folder, data.as_deref())),
         git: Arc::new(GitProgram::new(search_path, models.threads.clone())),
     };
     let core = core(workspace, decisions, user.clone(), answers.clone())?;
-    let files = FilesOnDisk {
-        threads: models.threads.clone(),
-        platform,
-    };
     let changes = CoreChanges::new(core.clone(), state.clone(), models.threads.clone());
-    let runs = CoreRuns::new(core.clone(), models.threads.clone());
-    let library = library(&core, &folder, &models.threads);
+    let mcp = ServersOfProject::new(core.clone(), folder.clone(), settings, models);
     let chats = CoreChats::new(
-        ConnectedCore::new(core, models.connector()),
+        ConnectedCore::new(core.clone(), models.connector(), mcp.clone()),
         user,
         changes.clone(),
         state,
         models.threads.clone(),
     );
+    let threads = models.threads.clone();
     Ok(Project::new(
-        folder,
+        folder.clone(),
         Parts {
             chats: Arc::new(chats),
-            runs: Arc::new(runs),
-            files: Arc::new(files),
             changes: Arc::new(changes),
-            library,
+            library: library(&core, &folder, &threads),
+            runs: Arc::new(CoreRuns::new(core, threads.clone())),
+            files: Arc::new(FilesOnDisk { threads, platform }),
+            mcp: Arc::new(mcp),
             git: answers.git,
             code: answers.code,
         },

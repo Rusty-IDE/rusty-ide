@@ -77,6 +77,16 @@ This page of the settings is about small and special models. All of it can stay 
 - **Secrets Shield** hides keys and passwords from the models.
 - **Web search** needs a key for Tavily or Exa.
 
+## MCP servers
+
+MCP servers are outside programs that give the agent more tools, such as the issues of Jira. This tab has those of the open project.
+
+- There are ready forms for GitHub and Atlassian, and one each for any other program and any address.
+- Each server shows whether it works and which tools it has. The agent uses them without asking you. In plan mode and in virtual
+  mode it gets only those that change nothing, as the server says.
+- A switch turns a server off without forgetting it, and servers can be copied from another project.
+- Every tool costs some tokens with each message, so turn off what you do not need.
+
 ## What is saved, and where
 
 | What | Where |
@@ -86,8 +96,8 @@ This page of the settings is about small and special models. All of it can stay 
 | How good the code was at past commits, once you looked at it | `past` in the same folder as the settings |
 | The last analysis of each repository | `analyses` in the same folder as the settings. Nothing is written into the repository |
 | The Codex program, if you agreed to download it | `programs` in the same folder as the settings |
-| API keys, also those for searching the web, and the sign-in of Copilot | The Keychain of macOS, under the name "Rusty IDE keys" |
-| What you chose in the settings | `~/Library/Application Support/Rusty IDE/settings.json` |
+| API keys, also those for searching the web, the variables and headers of MCP servers, and the sign-in of Copilot | The Keychain of macOS, under the name "Rusty IDE keys" |
+| What you chose in the settings, and the MCP servers of each project | `~/Library/Application Support/Rusty IDE/settings.json` |
 | The last folders, and where the window was | `memory.json` in the same folder |
 
 ## The code
@@ -114,4 +124,4 @@ To look at the window from a script, build it with `--features driver` and set `
 MIT or Apache-2.0, as you like.
 
 The icons `files.svg`, `file-plus.svg`, `folder-plus.svg`, `git-branch.svg`, `square-terminal.svg`, `wand-sparkles.svg`,
-`list-checks.svg`, `target.svg`, `cloud-download.svg`, `git-merge.svg`, `git-merge-conflict.svg`, `git-commit-horizontal.svg`, `layers.svg`, `minus.svg`, `undo-2.svg`, `trash.svg`, `chart-no-axes-gantt.svg`, `brain.svg` and `cpu.svg` are from [Lucide](https://lucide.dev), under its [license](crates/ide/assets/LICENSE-LUCIDE).
+`list-checks.svg`, `target.svg`, `cloud-download.svg`, `git-merge.svg`, `git-merge-conflict.svg`, `git-commit-horizontal.svg`, `layers.svg`, `minus.svg`, `undo-2.svg`, `trash.svg`, `chart-no-axes-gantt.svg`, `brain.svg`, `plug.svg` and `cpu.svg` are from [Lucide](https://lucide.dev), under its [license](crates/ide/assets/LICENSE-LUCIDE).

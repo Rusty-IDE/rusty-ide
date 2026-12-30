@@ -1,9 +1,7 @@
-//! The form for a provider that the user adds, at any address and with any key. `view.rs` draws it, and `headers.rs` is its part
-//! for more headers.
+//! The form for a provider that the user adds, at any address and with any key. `view.rs` draws it.
 //!
 //! The key and the values of the headers go to the key store. They are never shown again.
 
-mod headers;
 mod view;
 
 use gpui_kit::{
@@ -16,9 +14,7 @@ use gpui_kit::{
 };
 use rusty_app::models::{KeyWish, OwnServer, ServerKind, ServerSecrets, SERVER_KINDS};
 
-use crate::shared::Shared;
-
-use self::headers::Headers;
+use crate::{secret_lines::SecretLines, shared::Shared};
 
 /// How an address looks.
 const ADDRESS: &str = "https://api.example.com/v1";
@@ -39,7 +35,7 @@ pub struct ServerForm {
     key_header: Entity<InputState>,
     window: Entity<InputState>,
     model: Entity<InputState>,
-    headers: Entity<Headers>,
+    headers: Entity<SecretLines>,
     /// Whether the seldom needed fields are shown.
     shows_more: bool,
     works: bool,
@@ -89,7 +85,7 @@ impl ServerForm {
                 let field = InputState::new(window, cx).placeholder(key_hint);
                 field.masked(true)
             }),
-            headers: cx.new(|cx| Headers::new(&server.headers, window, cx)),
+            headers: cx.new(|cx| SecretLines::new("header", &server.headers, window, cx)),
             shows_more: server.has_more(),
             had_key: !server.name.is_empty() && server.needs_key,
             _follows: cx.subscribe_in(&kinds, window, Self::kind_picked),

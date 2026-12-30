@@ -7,6 +7,7 @@ mod drawer;
 mod files;
 mod intelligence;
 mod made_up;
+mod mcp;
 mod own_servers;
 mod picked_models;
 mod projects;

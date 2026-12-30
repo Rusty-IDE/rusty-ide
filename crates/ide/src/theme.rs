@@ -154,6 +154,11 @@ pub fn runs_icon() -> Icon {
     Icon::default().data(include_bytes!("../assets/chart-no-axes-gantt.svg"))
 }
 
+/// MCP servers, also of Lucide.
+pub fn mcp_icon() -> Icon {
+    Icon::default().data(include_bytes!("../assets/plug.svg"))
+}
+
 /// The integrations, also of Lucide.
 pub fn integrations_icon() -> Icon {
     Icon::default().data(include_bytes!("../assets/cpu.svg"))

@@ -20,6 +20,8 @@ pub enum What {
     CodeHealth,
     /// What the agent did, step by step.
     Runs,
+    /// The servers that give the agent more tools.
+    McpServers,
     /// The skills or the workflows.
     Library(Kind),
     Chat(ChatId),

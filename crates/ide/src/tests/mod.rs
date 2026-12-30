@@ -11,6 +11,8 @@ mod made_up;
 mod made_up_git;
 mod made_up_project;
 mod made_up_provider;
+mod made_up_servers;
+mod mcp;
 mod models;
 mod runs;
 mod search;

@@ -33,6 +33,7 @@ use super::{
     made_up_git::MadeUpGit,
     made_up_project::{Decisions, MadeUpShelf, Notebook},
     made_up_provider::OneProvider,
+    made_up_servers::MadeUpServers,
 };
 
 /// One project that is always open.
@@ -71,6 +72,7 @@ pub struct Bench {
     pub git: Arc<MadeUpGit>,
     pub said: Arc<Notebook>,
     pub decisions: Arc<Decisions>,
+    pub servers: Arc<MadeUpServers>,
     pub memory: Arc<JsonFile<Memory>>,
     pub settings: Arc<JsonFile<Settings>>,
     pub provider: OneProvider,
@@ -78,7 +80,12 @@ pub struct Bench {
     pub folder: tempfile::TempDir,
 }
 
-type MadeUpParts = (Arc<MadeUpGit>, Arc<Notebook>, Arc<Decisions>);
+type MadeUpParts = (
+    Arc<MadeUpGit>,
+    Arc<Notebook>,
+    Arc<Decisions>,
+    Arc<MadeUpServers>,
+);
 
 fn project(
     folder: &Path,
@@ -88,6 +95,7 @@ fn project(
     let git = Arc::new(MadeUpGit::default());
     let said = Arc::new(Notebook::default());
     let decisions = Arc::new(Decisions(Mutex::default(), state.clone()));
+    let servers = Arc::new(MadeUpServers::default());
     let project = Project::new(
         folder.into(),
         Parts {
@@ -99,11 +107,12 @@ fn project(
                 skills: Arc::new(MadeUpShelf),
                 workflows: Arc::new(MadeUpShelf),
             },
+            mcp: servers.clone(),
             git: git.clone(),
             code: Arc::new(CodeAnalysis::new(folder, None)),
         },
     );
-    (Arc::new(project), (git, said, decisions))
+    (Arc::new(project), (git, said, decisions, servers))
 }
 
 fn startup(
@@ -166,7 +175,7 @@ pub fn bench() -> Bench {
     let state = SharedState::default();
     let threads = Threads::new().unwrap();
     let files = files(&threads);
-    let (project, (git, said, decisions)) = project(folder.path(), files.clone(), &state);
+    let (project, (git, said, decisions, servers)) = project(folder.path(), files.clone(), &state);
     let memory = Arc::new(JsonFile::open(folder.path().join("memory.json")).0);
     let settings = Arc::new(JsonFile::<Settings>::open(folder.path().join("settings.json")).0);
     let provider = OneProvider::new(settings.clone());
@@ -195,6 +204,7 @@ pub fn bench() -> Bench {
         git,
         said,
         decisions,
+        servers,
         memory,
         settings,
         provider,

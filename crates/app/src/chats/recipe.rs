@@ -3,8 +3,8 @@
 use rusty_core::{
     analysis::CODE_NOT_WORSE,
     protocol::{
-        self, CheckName, GoalChoice, MessagePart, SkillName, ToolName, UserMessage, WorkflowChoice,
-        WorkflowName,
+        self, CheckName, GoalChoice, McpServer, MessagePart, SkillName, ToolName, UserMessage,
+        WorkflowChoice, WorkflowName,
     },
     recipe::{Recipe, RecipeBuilder, WantedTools},
 };
@@ -20,7 +20,7 @@ const TASK_CHECKS: [&str; 2] = ["tasks_done", "tasks_not_dropped"];
 /// The tool with which the agent goes on with another skill.
 const SWITCH_SKILL: &str = "switch_skill";
 
-pub fn recipe(said: &Message) -> Recipe {
+pub fn recipe(said: &Message, servers: Vec<McpServer>) -> Recipe {
     let Wish {
         mode,
         skill,
@@ -33,6 +33,7 @@ pub fn recipe(said: &Message) -> Recipe {
     let (chat, crew) = (said.chat.into(), &said.crew);
     let mut recipe = RecipeBuilder::new(chat, message(said), crew.answers.clone(), tools(said))
         .mode(mode.into())
+        .mcp_servers(servers)
         .finish_checks(checks.collect())
         .smart_tools(crew.smart_tools)
         .secrets(crew.secrets);

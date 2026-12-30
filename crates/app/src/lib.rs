@@ -10,6 +10,7 @@
 //! - [`files`]: the files of a project, to look at them.
 //! - [`models`]: providers, their models, and the user's keys.
 //! - [`intelligence`]: what small and special models do beside the one that answers.
+//! - [`mcp`]: outside programs that give the agent more tools.
 //! - [`web_search`]: the services that search the web.
 //! - [`settings`] and [`memory`]: what the user chose, and what the app remembers. [`saved`] keeps both in files.
 //! - [`processes`]: work in the background. [`startup`] is what starts with the app.
@@ -27,6 +28,7 @@ pub mod files;
 pub mod git;
 pub mod intelligence;
 pub mod library;
+pub mod mcp;
 pub mod memory;
 pub mod models;
 pub mod platform;

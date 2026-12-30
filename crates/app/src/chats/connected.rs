@@ -11,21 +11,27 @@ use std::{
 
 use rusty_core::front_door::Core;
 
-use crate::models::{Connector, OwnServer, Provider};
+use crate::{
+    mcp::ServersOfProject,
+    models::{Connector, OwnServer, Provider},
+};
 
 /// See the module. Cheap to share.
 #[derive(Clone)]
 pub struct ConnectedCore {
     core: Core,
     connector: Connector,
+    /// The MCP servers of the project.
+    pub mcp: ServersOfProject,
     /// The servers as the core knows them.
     known: Arc<Mutex<BTreeMap<String, OwnServer>>>,
 }
 
 impl ConnectedCore {
-    pub fn new(core: Core, connector: Connector) -> Self {
+    pub fn new(core: Core, connector: Connector, mcp: ServersOfProject) -> Self {
         Self {
             core,
+            mcp,
             connector,
             known: Arc::default(),
         }

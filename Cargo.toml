@@ -49,6 +49,7 @@ serde = { version = "1", features = ["derive"] }
 # A number that is read back is exactly the one that was written. The analysis compares itself with the one before.
 serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.10"
+shlex = "2"
 # The same version as in GPUI Kit.
 similar = "2.7"
 tar = { version = "0.4", default-features = false }

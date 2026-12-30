@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     intelligence::Intelligence,
+    mcp::ByProject,
     models::{OwnServer, PickedModel},
 };
 
@@ -26,6 +27,8 @@ pub struct Settings {
     pub providers: Providers,
     /// How terminals work.
     pub terminal: Terminal,
+    /// The MCP servers of each project.
+    pub mcp_servers: ByProject,
 }
 
 /// How the app looks.

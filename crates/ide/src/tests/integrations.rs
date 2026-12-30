@@ -62,9 +62,9 @@ fn the_user_adds_a_provider_with_a_key_changes_and_removes_it(cx: &mut TestAppCo
     // The page shows the new one now. Its key stays when no other is entered.
     click("change-server", window, cx);
     click("more-settings", window, cx);
-    click("add-header", window, cx);
-    fill(("header-name", 0_usize), "x-org", window, cx);
-    fill(("header-value", 0_usize), "mine", window, cx);
+    click("add-line", window, cx);
+    fill(("line-name", 0_usize), "x-org", window, cx);
+    fill(("line-value", 0_usize), "mine", window, cx);
     click("save-server", window, cx);
     assert_eq!(servers()[0].headers, ["x-org"]);
     assert_eq!(servers().len(), 1);
@@ -80,7 +80,12 @@ fn the_user_adds_a_provider_with_a_key_changes_and_removes_it(cx: &mut TestAppCo
     assert!(!is_there("change-server", window, cx));
 }
 
-fn fill(field: impl Into<ElementId>, text: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+pub fn fill(
+    field: impl Into<ElementId>,
+    text: &str,
+    window: AnyWindowHandle,
+    cx: &mut TestAppContext,
+) {
     click(field, window, cx);
     cx.simulate_input(window, text);
 }

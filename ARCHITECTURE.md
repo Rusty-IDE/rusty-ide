@@ -35,6 +35,7 @@ The window only sees interfaces, so it can be tested with made-up ones, and a be
 | `Chats` | The chats of a project, and the agent at work | `CoreChats`, with the core |
 | `Models` | Providers and their models | `ConnectedModels`, with the core |
 | `Changes` | Keeping and undoing what the agent changed in a chat, and its drafts | `CoreChanges`, with the core |
+| `McpServers` | The MCP servers of a project: adding, asking, copying and removing them | `ServersOfProject`, with the core |
 | `Shelf` | Listing, making and copying files of one kind that the agent works with | `Skills` and `Workflows`, with the core |
 | `Account` | Who is signed in to a provider, and signing in and out | `KeyAccount`, `CopilotAccount`, `CodexAccount`, and `NoAccount` for a server that asks nobody |
 | `Saved<Settings>`, `Saved<Memory>` | What the user chose, and what the app remembers | `JsonFile` |
@@ -45,7 +46,7 @@ The window only sees interfaces, so it can be tested with made-up ones, and a be
 | `Terminals` | Starting a shell, typing in it, and what to show of it. It has one behaviour, and a real shell is quick enough for tests, so it is no trait | `Terminals`, with `alacritty_terminal` |
 | `Process` | Work in the background | The processes in `startup.rs`, `FindRepositories`, `FollowRepositories`, `WatchFiles`, `ReadLibrary`, `FollowCode`, `AnalyseCode`, `FollowUsage`, and `SignInOnPage` |
 | `Mountable` | What a tab and a panel have in common, in the crate `ide` | See the next two |
-| `Tab` | Something that is shown in a tab, in the crate `ide` | Chat, changes, difference, file, terminal, Code Health, runs, integrations, skills, workflows, settings and projects |
+| `Tab` | Something that is shown in a tab, in the crate `ide` | Chat, changes, difference, file, terminal, Code Health, runs, integrations, MCP servers, skills, workflows, settings and projects |
 | `Panel` | Something that is shown in the sidebar, in the crate `ide` | Files, chats and Git |
 | `Platform`, `KeyStore` | What differs per system | `macos` in the crate `platform` |
 
@@ -126,7 +127,7 @@ crates/ide/src
   window/            the frame: rail, title, bar at the bottom. `make.rs` makes the tabs, `open.rs` opens them
                      `bottom.rs` = the place of the terminals, below the others
   tabs/              tab.rs = what a tab is     space/ = where they are open     sides/ = two of these
-    changes/  chat/  difference/  file/  health/  integrations/  library/  projects/  runs/  settings/  terminal/
+    changes/  chat/  difference/  file/  health/  integrations/  library/  mcp/  projects/  runs/  settings/  terminal/
   mountable.rs       what a tab and a panel have in common
   lines.rs           shows changed lines, for the tabs that have some
   model_picker/      the list of models, for a chat and for the settings
@@ -234,6 +235,20 @@ have only the names of the headers. The core of an open project does not know a 
 connects it when a message goes to it.
 
 `tabs/integrations` shows all of them, and is the one place to sign in. The list of models of a chat leads there.
+
+## MCP servers
+
+`app/src/mcp` has the servers of a project, and `tabs/mcp` shows them. Every way to set one up is a `Form`: some questions, and a
+function that says what the answers mean. The window draws all forms in the same way and knows none of them, so a new one is a file
+in `mcp/forms` and a line in `FORMS`.
+
+- **Each project has its own servers,** because each works with other accounts. They are in the settings, by folder, and not in the
+  project, so that nobody commits them.
+- **All variables and headers are in the key store,** because nobody can tell which ones are secret. The settings have their names.
+  Forms often put several answers into one secret, so to change a server the user enters the token once more.
+- **The core connects them.** What the page shows comes from the connection that the next message uses. `CoreChats` gives each run
+  the servers that are on.
+- **A server that is off or removed ends** as soon as no run uses it.
 
 ## Accounts
 
@@ -486,6 +501,7 @@ What has to be done, as far as we know today:
 - The interfaces return errors as text for the user. That is enough while nothing has to react to a certain error.
 - When the app quits, a run that works breaks off. The core closes it the next time the project is opened.
 - One window, one project. Opening another folder closes the first one.
+- MCP servers cannot be signed in to in the browser (OAuth), only with a token. Each that is on is started when the page opens.
 - Terminals are not restored after a restart. A place such as `src/main.rs:12` is searched from the folder where the terminal
   was started, also after a `cd`.
 - There are two sides for tabs at most. A tab is moved with its menu or a key, not by dragging it, and the sides are not

@@ -26,7 +26,8 @@ impl MainWindow {
             let workflows = opens(What::Library(Kind::Workflows), "Workflows", workflows);
             let health = opens(What::CodeHealth, "Code Health", theme::health_icon());
             let runs = opens(What::Runs, "Runs", theme::runs_icon());
-            [runs, health, skills, workflows]
+            let servers = opens(What::McpServers, "MCP servers", theme::mcp_icon());
+            [runs, health, skills, workflows, servers]
         });
         let integrations = theme::integrations_icon();
         let integrations = opens(What::Integrations, "Integrations", integrations);

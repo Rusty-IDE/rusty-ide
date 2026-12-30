@@ -17,6 +17,7 @@ use crate::{
         history::HistoryTab,
         integrations::IntegrationsPage,
         library::{Kind, LibraryPage, Wanted},
+        mcp::McpPage,
         projects::{OpenFolder, ProjectsPage},
         runs::RunsTab,
         settings::SettingsPage,
@@ -44,11 +45,10 @@ impl MainWindow {
             What::Settings => Rc::new(cx.new(|cx| SettingsPage::new(shared, window, cx))),
             What::Integrations => Rc::new(cx.new(|cx| IntegrationsPage::new(shared, window, cx))),
             What::CodeHealth => Rc::new(self.make_health(window, cx)?),
-            What::Runs => {
+            What::Runs => Rc::new(self.make_runs(window, cx)?),
+            What::McpServers => {
                 let project = &self.open.as_ref()?.project;
-                let tab = cx.new(|cx| RunsTab::new(project, shared, window, cx));
-                open_what_it_wants(&tab, window, cx);
-                Rc::new(tab)
+                Rc::new(cx.new(|cx| McpPage::new(project, shared, cx)))
             }
             What::Library(kind) => Rc::new(self.make_library(*kind, window, cx)?),
             What::File(path) => Rc::new(self.make_file(path.clone(), window, cx)),
@@ -92,6 +92,13 @@ impl MainWindow {
         // It lives as long as the tab.
         opened.detach();
         tab
+    }
+
+    fn make_runs(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Entity<RunsTab>> {
+        let (project, shared) = (&self.open.as_ref()?.project, self.shared.clone());
+        let tab = cx.new(|cx| RunsTab::new(project, shared, window, cx));
+        open_what_it_wants(&tab, window, cx);
+        Some(tab)
     }
 
     fn make_projects(&self, window: &mut Window, cx: &mut Context<Self>) -> Entity<ProjectsPage> {

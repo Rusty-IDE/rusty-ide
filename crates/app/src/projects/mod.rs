@@ -29,6 +29,7 @@ use crate::{
     files::{Changed, Documents, Files, SystemWatcher},
     git::{FindRepositories, FollowRepositories, Git, Repositories},
     library::{Library, ReadLibrary},
+    mcp::McpServers,
     memory::Memory,
     models::ConnectedModels,
     platform::Platform,
@@ -85,6 +86,8 @@ pub struct Parts {
     /// The skills and workflows.
     pub library: Library,
     pub git: Arc<dyn Git>,
+    /// They give the agent more tools.
+    pub mcp: Arc<dyn McpServers>,
     /// Knows the repositories and what is in them.
     pub code: Arc<CodeAnalysis>,
 }
@@ -152,6 +155,11 @@ impl Project {
     /// Analyses its repositories.
     pub fn code(&self) -> &Arc<CodeAnalysis> {
         &self.parts.code
+    }
+
+    /// The servers that give the agent more tools here.
+    pub fn mcp(&self) -> &Arc<dyn McpServers> {
+        &self.parts.mcp
     }
 
     /// Works with its repositories.

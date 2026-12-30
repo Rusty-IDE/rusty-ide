@@ -1,4 +1,4 @@
-//! The headers that a provider wants besides the key, each in a line.
+//! Names with secret values that the user enters, each in a line: the headers of a provider, or the variables of a program.
 
 use gpui_kit::{
     component::{
@@ -11,7 +11,9 @@ use gpui_kit::{
 };
 
 /// See the module.
-pub struct Headers {
+pub struct SecretLines {
+    /// What a line is for, such as `header`.
+    what: &'static str,
     lines: Vec<Line>,
 }
 
@@ -23,13 +25,19 @@ struct Line {
     saved: Option<String>,
 }
 
-/// The names of all headers, and the new values by their names.
+/// The names of all lines, and the new values by their names.
 type Described = (Vec<String>, Vec<(String, String)>);
 
-impl Headers {
-    pub fn new(names: &[String], window: &mut Window, cx: &mut Context<Self>) -> Self {
+impl SecretLines {
+    pub fn new(
+        what: &'static str,
+        names: &[String],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let lines = names.iter().map(|name| Line::new(Some(name), window, cx));
         Self {
+            what,
             lines: lines.collect(),
         }
     }
@@ -46,7 +54,7 @@ impl Headers {
             if !value.is_empty() {
                 values.push((name.clone(), value));
             } else if line.saved.as_ref() != Some(&name) {
-                return Err(format!("The header “{name}” has no value."));
+                return Err(format!("The {} “{name}” has no value.", self.what));
             }
             names.push(name);
         }
@@ -72,28 +80,28 @@ impl Line {
     }
 }
 
-impl Render for Headers {
+impl Render for SecretLines {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let add = Button::new("add-header")
+        let add = Button::new("add-line")
             .small()
             .icon(IconName::Plus)
-            .label("Add a header")
-            .on_click(cx.listener(|headers, _, window, cx| {
-                headers.lines.push(Line::new(None, window, cx));
+            .label(format!("Add a {}", self.what))
+            .on_click(cx.listener(|lines, _, window, cx| {
+                lines.lines.push(Line::new(None, window, cx));
                 cx.notify();
             }));
         let lines = self.lines.iter().enumerate().map(|(place, line)| {
-            let remove = Button::new(("remove-header", place))
+            let remove = Button::new(("remove-line", place))
                 .ghost()
                 .small()
                 .icon(IconName::Close)
-                .tooltip("Remove this header")
-                .on_click(cx.listener(move |headers, _, _, cx| {
-                    headers.lines.remove(place);
+                .tooltip(format!("Remove this {}", self.what))
+                .on_click(cx.listener(move |lines, _, _, cx| {
+                    lines.lines.remove(place);
                     cx.notify();
                 }));
-            let name = Input::new(&line.name).id(("header-name", place));
-            let value = Input::new(&line.value).id(("header-value", place));
+            let name = Input::new(&line.name).id(("line-name", place));
+            let value = Input::new(&line.value).id(("line-value", place));
             h_flex()
                 .gap_2()
                 .child(div().flex_1().child(name))

@@ -19,6 +19,7 @@ mod mountable;
 mod name;
 mod orders;
 mod rows;
+mod secret_lines;
 mod shared;
 mod sidebar;
 mod tabs;
