@@ -154,6 +154,21 @@ pub fn runs_icon() -> Icon {
     Icon::default().data(include_bytes!("../assets/chart-no-axes-gantt.svg"))
 }
 
+/// Upper and lower case, also of Lucide.
+pub fn case_icon() -> Icon {
+    Icon::default().data(include_bytes!("../assets/case-sensitive.svg"))
+}
+
+/// Whole words, also of Lucide.
+pub fn word_icon() -> Icon {
+    Icon::default().data(include_bytes!("../assets/whole-word.svg"))
+}
+
+/// A pattern to search for, also of Lucide.
+pub fn pattern_icon() -> Icon {
+    Icon::default().data(include_bytes!("../assets/regex.svg"))
+}
+
 /// MCP servers, also of Lucide.
 pub fn mcp_icon() -> Icon {
     Icon::default().data(include_bytes!("../assets/plug.svg"))

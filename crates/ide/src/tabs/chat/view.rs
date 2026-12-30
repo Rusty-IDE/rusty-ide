@@ -31,6 +31,7 @@ impl Render for Chat {
                     .children(self.draw_changes(cx))
                     .children(self.draw_request(cx))
                     .children(self.draw_commands(cx))
+                    .children(self.draw_files(cx))
                     .child(self.draw_composer(cx)),
             )
     }

@@ -26,7 +26,6 @@ use gpui_kit::{
     component::{
         h_flex,
         resizable::{h_resizable, resizable_panel, v_resizable},
-        status_bar::StatusBar,
         v_flex, ActiveTheme as _, Sizable as _, TitleBar,
     },
     TestSupportExt as _, *,
@@ -42,9 +41,9 @@ use rusty_app::{
 
 use crate::{
     shared::{follow, name_of, Shared},
-    sidebar::{chats::ChatList, OpenTab, Sidebar},
+    sidebar::{chats::ChatList, search::SearchPanel, OpenTab, Sidebar},
     tabs::{Duplicate, Sides, What},
-    theme, CloseTab, MoveTab, OtherSide, ToggleTerminals,
+    theme, CloseTab, FindInAll, MoveTab, OtherSide, ToggleTerminals,
 };
 
 use self::bottom::Bottom;
@@ -71,6 +70,7 @@ struct OpenProject {
     repositories: Entity<Vec<Repository>>,
     /// Knows which chats are saved.
     chats: Entity<ChatList>,
+    search: Entity<SearchPanel>,
 }
 
 impl MainWindow {
@@ -250,14 +250,6 @@ impl MainWindow {
             .child(sidebar)
             .child(resizable_panel().child(tabs))
     }
-
-    fn draw_status(&self, cx: &App) -> StatusBar {
-        let open = self.open.as_ref();
-        let folder = open.map(|open| open.project.folder().display().to_string());
-        StatusBar::new()
-            .left(self.draw_processes(cx))
-            .right(folder.unwrap_or_default())
-    }
 }
 
 impl Render for MainWindow {
@@ -283,6 +275,7 @@ impl Render for MainWindow {
             .on_action(cx.listener(|main, _: &OtherSide, window, cx| {
                 main.sides.update(cx, |sides, cx| sides.switch(window, cx));
             }))
+            .on_action(cx.listener(|main, _: &FindInAll, window, cx| main.search(window, cx)))
             .on_action(cx.listener(|main, _: &ToggleTerminals, window, cx| {
                 main.toggle_terminals(window, cx);
             }))

@@ -50,6 +50,12 @@ workflow with `ask me` still wait for you. It is off until you turn it on.
 
 `cmd-F` searches in a chat.
 
+Type `@` and a part of a name to put a file or folder into the message. The agent gets its path, and reads what it needs of it.
+
+**Search in all files** with `cmd-shift-F`. It finds files by their name and lines by their text, in all repositories of the
+folder. The arrow keys and Enter open what was found, and the results stay beside the file. Switches match the case, whole words or a regular
+expression. What Git ignores is not searched.
+
 **A chat inside a file** opens with `cmd-enter`, below the line or the lines you selected. The agent gets these lines, and can do everything it can in
 other chats, but only builds: it has no other skills, workflows or goals. It stays there while you work elsewhere, until you close
 it with its button. Then it is still in the list of chats.
@@ -124,4 +130,4 @@ To look at the window from a script, build it with `--features driver` and set `
 MIT or Apache-2.0, as you like.
 
 The icons `files.svg`, `file-plus.svg`, `folder-plus.svg`, `git-branch.svg`, `square-terminal.svg`, `wand-sparkles.svg`,
-`list-checks.svg`, `target.svg`, `cloud-download.svg`, `git-merge.svg`, `git-merge-conflict.svg`, `git-commit-horizontal.svg`, `layers.svg`, `minus.svg`, `undo-2.svg`, `trash.svg`, `chart-no-axes-gantt.svg`, `brain.svg`, `plug.svg` and `cpu.svg` are from [Lucide](https://lucide.dev), under its [license](crates/ide/assets/LICENSE-LUCIDE).
+`list-checks.svg`, `target.svg`, `cloud-download.svg`, `git-merge.svg`, `git-merge-conflict.svg`, `git-commit-horizontal.svg`, `layers.svg`, `minus.svg`, `undo-2.svg`, `trash.svg`, `chart-no-axes-gantt.svg`, `brain.svg`, `plug.svg`, `case-sensitive.svg`, `whole-word.svg`, `regex.svg` and `cpu.svg` are from [Lucide](https://lucide.dev), under its [license](crates/ide/assets/LICENSE-LUCIDE).

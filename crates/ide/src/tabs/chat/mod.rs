@@ -3,7 +3,7 @@
 //! # What it does
 //! Shows a [`Conversation`], which knows everything that is said and done, and passes on what the user does. `tab.rs`
 //! says what it is as a tab, and `view.rs` draws it: with `items.rs` for the list, `composer.rs` for the text field, `top.rs`
-//! for the bar above, `pickers.rs` for what is in that bar, `commands.rs` for what fits a "/", `plan.rs` and `goal.rs` for how far the work
+//! for the bar above, `pickers.rs` for what is in that bar, `commands.rs` for what fits a "/", `mention.rs` for the files that fit an "@", `plan.rs` and `goal.rs` for how far the work
 //! is, `requests.rs` for what the agent asks, and `changes.rs` for what it changed.
 //! `search.rs` finds a text in it, and `in_file.rs` is for a chat that is in a file, and not a tab.
 //!
@@ -16,6 +16,7 @@ mod composer;
 mod goal;
 mod in_file;
 mod items;
+mod mention;
 mod pickers;
 mod plan;
 mod requests;
@@ -63,6 +64,8 @@ pub struct Chat {
     opened: HashSet<usize>,
     list: Entity<MessageScrollerState>,
     text: Entity<TextareaState>,
+    /// The files for what the user types after an `@`.
+    offered: mention::Offered,
     model: Entity<ModelPicker>,
     /// Why the message was not sent.
     problem: Option<String>,
@@ -115,6 +118,7 @@ impl Chat {
             opened: HashSet::new(),
             list,
             text,
+            offered: mention::Offered::new(project.search().clone()),
             model,
             problem: None,
             decide,
@@ -132,11 +136,15 @@ impl Chat {
     fn follow_parts(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<Subscription> {
         vec![
             cx.subscribe_in(&self.model, window, Self::model_picked),
-            cx.subscribe_in(&self.text, window, |chat, _, event, window, cx| {
-                if matches!(event, InputEvent::PressEnter { shift: false, .. }) {
-                    chat.send(window, cx);
-                }
-            }),
+            cx.subscribe_in(
+                &self.text,
+                window,
+                |chat, _, event, window, cx| match event {
+                    InputEvent::PressEnter { shift: false, .. } => chat.send(window, cx),
+                    InputEvent::Change => chat.offer_files(cx),
+                    _ => {}
+                },
+            ),
             cx.observe_in(&self.shared.state, window, |chat, _, window, cx| {
                 chat.follow_undone(window, cx);
                 chat.show_model(window, cx);

@@ -36,3 +36,16 @@ async fn the_agent_knows_the_lines_and_the_user_sees_only_their_words() {
     assert_eq!(saved.transcript.items()[0], said);
     assert_eq!(chats.list().await.unwrap()[0].title, "/goal of this?");
 }
+
+#[tokio::test]
+async fn the_agent_is_told_what_an_at_sign_means() {
+    let bench = bench(vec![Turn::Say("done")]).await;
+    let app = app(&bench);
+    let (mut chat, mut heard) = Conversation::new(bench.chat, bench.project.chats().clone(), &app);
+    chat.say("read @src/a.rs".into()).unwrap();
+    until(&mut chat, &mut heard, |chat| !chat.is_working()).await;
+    let body = bench.provider.bodies.lock().unwrap()[0].clone();
+    let told = body["messages"].to_string();
+    assert!(told.contains("read @src/a.rs") && told.contains("A path after an @"));
+    assert_eq!(chat.items()[0], Item::User("read @src/a.rs".into()));
+}

@@ -9,6 +9,8 @@ use rusty_core::{
     recipe::{Recipe, RecipeBuilder, WantedTools},
 };
 
+use crate::search::has_mention;
+
 use super::{GoalWish, Message, Mode, Spot, Wish, WorkflowWish};
 
 /// What must be true before the agent may say that it is done.
@@ -77,10 +79,17 @@ fn tools(said: &Message) -> WantedTools {
     }
 }
 
-/// What the user wrote, and then where.
+/// Goes with a message that names a file or folder with an `@`.
+const MENTIONS: &str =
+    "(A path after an @ is a file or folder of the project. The @ is not a part of it.)";
+
+/// What the user wrote, and then what the agent should know about it.
 pub fn message(said: &Message) -> UserMessage {
     let spot = said.spot.as_ref().map(Spot::told);
-    let texts = [Some(said.text.clone()), spot].into_iter().flatten();
+    let mentions = has_mention(&said.text).then(|| MENTIONS.into());
+    let texts = [Some(said.text.clone()), mentions, spot]
+        .into_iter()
+        .flatten();
     UserMessage {
         parts: texts.map(MessagePart::Text).collect(),
     }

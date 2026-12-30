@@ -36,6 +36,7 @@ use crate::{
     processes::Processes,
     runs::Runs,
     saved::Saved,
+    search::Search,
     settings::Settings,
     state::SharedState,
     threads::blocking,
@@ -81,6 +82,8 @@ pub struct Parts {
     /// What the agent did in them.
     pub runs: Arc<dyn Runs>,
     pub files: Arc<dyn Files>,
+    /// Finds files and lines.
+    pub search: Search,
     /// What the agent changed in the chats.
     pub changes: Arc<dyn Changes>,
     /// The skills and workflows.
@@ -120,6 +123,11 @@ impl Project {
     /// Its files.
     pub fn files(&self) -> &Arc<dyn Files> {
         &self.parts.files
+    }
+
+    /// Finds files and lines in it.
+    pub fn search(&self) -> &Search {
+        &self.parts.search
     }
 
     /// What the agent changed in its chats.

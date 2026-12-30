@@ -46,6 +46,7 @@ actions!(
         Save,
         AskHere,
         Find,
+        FindInAll,
         ToggleTerminals
     ]
 );
@@ -81,6 +82,7 @@ fn open_window(app: RustyApp, cx: &mut App) {
             MenuItem::action("Close tab", CloseTab),
         ]),
         Menu::new("View").items([
+            MenuItem::action("Search in all files", FindInAll),
             MenuItem::action("Move tab to the other side", MoveTab),
             MenuItem::action("Go to the other side", OtherSide),
             MenuItem::action("Terminals", ToggleTerminals),
@@ -107,7 +109,7 @@ const IN_CODE: &str = "Input && mode == editor";
 fn bind_keys(cx: &mut App) {
     // Nothing but the lines that the user edits.
     let in_code = KeyBindingContextPredicate::parse(IN_CODE).ok().map(Rc::new);
-    let keys: [(&str, Box<dyn Action>, _); 7] = [
+    let keys: [(&str, Box<dyn Action>, _); 8] = [
         ("q", Box::new(Quit), None),
         ("w", Box::new(CloseTab), None),
         ("s", Box::new(Save), None),
@@ -115,6 +117,7 @@ fn bind_keys(cx: &mut App) {
         ("alt-\\", Box::new(OtherSide), None),
         // In a file the editor has its own search.
         ("f", Box::new(Find), None),
+        ("shift-f", Box::new(FindInAll), None),
         ("enter", Box::new(AskHere), in_code),
     ];
     // The main key of the system: `cmd` on a Mac, and `ctrl` elsewhere.

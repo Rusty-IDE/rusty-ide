@@ -11,6 +11,7 @@ use crate::{
         chats::ChatList,
         files::{FileTree, Moved},
         git::Repositories,
+        search::SearchPanel,
         AnyPanel,
     },
     tabs::{Side, What},
@@ -34,10 +35,12 @@ impl MainWindow {
         });
         // It lives as long as the tree.
         moved.detach();
+        let search = cx.new(|cx| SearchPanel::new(shared.clone(), project.clone(), window, cx));
         let panels: Vec<Rc<dyn AnyPanel>> = vec![
             Rc::new(files),
             Rc::new(chats.clone()),
             Rc::new(cx.new(|cx| Repositories::new(shared, project.clone(), window, cx))),
+            Rc::new(search.clone()),
         ];
         self.sidebar
             .update(cx, |sidebar, cx| sidebar.mount(panels, window, cx));
@@ -48,7 +51,18 @@ impl MainWindow {
             project,
             repositories,
             chats,
+            search,
         });
+    }
+
+    /// Shows the search of the whole project, for the next text.
+    pub(super) fn search(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(open) = &self.open {
+            // It is the last panel that is mounted above.
+            self.sidebar.update(cx, |sidebar, cx| sidebar.show(3, cx));
+            open.search
+                .update(cx, |search, cx| search.focus(window, cx));
+        }
     }
 
     /// The tabs go along with a file or folder that has another place now.

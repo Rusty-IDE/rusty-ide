@@ -2,7 +2,7 @@
 //!
 //! # What it does
 //! Shows one panel at a time, with a line above it for its title and its buttons. `panel.rs` says what a panel is. Each has a
-//! folder: [`files`], [`chats`] and [`git`]. In it, `mod.rs` has the state and the logic, `panel.rs` what it is as a [`Panel`],
+//! folder: [`files`], [`chats`], [`git`] and [`search`]. In it, `mod.rs` has the state and the logic, `panel.rs` what it is as a [`Panel`],
 //! and `view.rs` draws it.
 //!
 //! # State it owns
@@ -15,6 +15,7 @@ pub mod chats;
 pub mod files;
 pub mod git;
 mod panel;
+pub mod search;
 
 use std::rc::Rc;
 
@@ -78,6 +79,12 @@ impl Sidebar {
     /// Whether a panel is shown now.
     pub fn is_open(&self) -> bool {
         self.panel_shown().is_some()
+    }
+
+    /// Shows the panel in this place.
+    pub fn show(&mut self, place: usize, cx: &mut Context<Self>) {
+        self.shown = Some(place);
+        cx.notify();
     }
 
     /// Shows the panel in this place, or hides it when it is shown.

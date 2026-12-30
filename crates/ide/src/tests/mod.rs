@@ -16,6 +16,7 @@ mod mcp;
 mod models;
 mod runs;
 mod search;
+mod search_all;
 mod sides;
 mod steering;
 mod terminals;

@@ -47,7 +47,7 @@ The window only sees interfaces, so it can be tested with made-up ones, and a be
 | `Process` | Work in the background | The processes in `startup.rs`, `FindRepositories`, `FollowRepositories`, `WatchFiles`, `ReadLibrary`, `FollowCode`, `AnalyseCode`, `FollowUsage`, and `SignInOnPage` |
 | `Mountable` | What a tab and a panel have in common, in the crate `ide` | See the next two |
 | `Tab` | Something that is shown in a tab, in the crate `ide` | Chat, changes, difference, file, terminal, Code Health, runs, integrations, MCP servers, skills, workflows, settings and projects |
-| `Panel` | Something that is shown in the sidebar, in the crate `ide` | Files, chats and Git |
+| `Panel` | Something that is shown in the sidebar, in the crate `ide` | Files, chats, Git and search |
 | `Platform`, `KeyStore` | What differs per system | `macos` in the crate `platform` |
 
 Things that can be grouped share one interface, and what uses them is built on that interface alone. So a new tab, panel,
@@ -133,7 +133,7 @@ crates/ide/src
   model_picker/      the list of models, for a chat and for the settings
   rows.rs            the lines of a list with columns, in every tab the same
   sidebar/           panel.rs = what a panel is     mod.rs = where one is shown
-    files/  chats/  git/
+    files/  chats/  git/  search/
 ```
 
 Each tab and each panel has a folder of its own, always with the same files: `mod.rs` has the state and the logic, `tab.rs` or
@@ -300,6 +300,18 @@ nothing is written:
 - `WatchFiles` tells the open files and the tree what changed. The tree then reads only the folders that are shown.
 - Before a file or folder is renamed or deleted, its open files are saved. When that is not possible, nothing is done.
 - Quitting and opening another folder ask first when something would be lost. Both go through `window/leave.rs`.
+
+## Search
+
+`app/src/search` finds names and lines for the panel `sidebar/search`, and the files that a message names with an `@`
+(`tabs/chat/mention.rs`). `Search` is no trait, because it has one behaviour and is quick enough for tests.
+
+- **It is the search of the agent.** `DiskFiles` of the core walks the folder, so the user and the agent see the same files. The
+  switches become a regular expression, because that is what the core understands.
+- **There is no index.** The disk is read each time, so nothing can be out of date. 25,000 files take about two seconds, and a
+  new letter ends the search before it.
+- **An `@` sends a path, not a file.** The agent reads the parts it needs, with the tools that keep an answer small. A sentence
+  beside the message tells it what the `@` means. The user does not see it.
 
 ## Git
 
@@ -502,6 +514,7 @@ What has to be done, as far as we know today:
 - When the app quits, a run that works breaks off. The core closes it the next time the project is opened.
 - One window, one project. Opening another folder closes the first one.
 - MCP servers cannot be signed in to in the browser (OAuth), only with a token. Each that is on is started when the page opens.
+- A search shows 2,000 lines at most, and says how many more there are. It cannot replace. Drafts of virtual mode are not searched.
 - Terminals are not restored after a restart. A place such as `src/main.rs:12` is searched from the folder where the terminal
   was started, also after a `cd`.
 - There are two sides for tabs at most. A tab is moved with its menu or a key, not by dragging it, and the sides are not

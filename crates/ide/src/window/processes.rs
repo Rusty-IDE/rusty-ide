@@ -5,6 +5,7 @@ use gpui_kit::{
         button::{Button, ButtonVariants as _},
         h_flex,
         popover::Popover,
+        status_bar::StatusBar,
         v_flex, ActiveTheme as _, Sizable as _,
     },
     *,
@@ -16,7 +17,16 @@ use crate::shared::heading;
 use super::MainWindow;
 
 impl MainWindow {
-    pub(super) fn draw_processes(&self, cx: &App) -> impl IntoElement {
+    /// The bar at the bottom: the work in the background, and the folder.
+    pub(super) fn draw_status(&self, cx: &App) -> StatusBar {
+        let open = self.open.as_ref();
+        let folder = open.map(|open| open.project.folder().display().to_string());
+        StatusBar::new()
+            .left(self.draw_processes(cx))
+            .right(folder.unwrap_or_default())
+    }
+
+    fn draw_processes(&self, cx: &App) -> impl IntoElement {
         let all = self.processes.read(cx).clone();
         let working = all.iter().filter(|one| one.state == State::Working);
         let working: Vec<_> = working.map(|one| one.name.clone()).collect();

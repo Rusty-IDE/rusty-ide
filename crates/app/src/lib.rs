@@ -8,6 +8,7 @@
 //! - [`changes`]: what the agent changed, to keep or undo it.
 //! - [`library`]: its skills and workflows.
 //! - [`files`]: the files of a project, to look at them.
+//! - [`search`]: finding files and lines in all of it.
 //! - [`models`]: providers, their models, and the user's keys.
 //! - [`intelligence`]: what small and special models do beside the one that answers.
 //! - [`mcp`]: outside programs that give the agent more tools.
@@ -37,6 +38,7 @@ pub mod programs;
 pub mod projects;
 pub mod runs;
 pub mod saved;
+pub mod search;
 pub mod settings;
 pub mod startup;
 pub mod state;

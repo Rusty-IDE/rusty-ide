@@ -29,6 +29,7 @@ gpui-kit = { version = "=1.2.0", features = ["syntect"] }
 keyring-core = "1"
 # The same version as in GPUI Kit.
 notify = "9"
+regex = "1"
 rusty-core = { git = "https://github.com/Rusty-IDE/rusty-core" }
 rusty-code-analysis = { git = "https://github.com/Rusty-IDE/rusty-core" }
 rusty-code-health = { git = "https://github.com/Rusty-IDE/rusty-core" }

@@ -15,7 +15,7 @@ use super::Chat;
 
 impl Chat {
     pub(super) fn draw_composer(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        v_flex()
+        let composer = v_flex()
             .w_full()
             .p_2()
             .gap_2()
@@ -28,14 +28,15 @@ impl Chat {
                     .appearance(false)
                     .aria_label("Message"),
             )
-            .child(self.draw_buttons(cx))
+            .child(self.draw_buttons(cx));
+        self.with_keys_for_files(composer, cx)
     }
 
     fn draw_buttons(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let is_empty = self.text.read(cx).value().trim().is_empty();
         let hint = match self.conversation.pace() {
             Pace::Paused => "The agent reads your messages when it goes on",
-            _ => "Enter to send, Shift+Enter for a new line",
+            _ => "Enter to send, Shift+Enter for a new line, @ for a file",
         };
         let hint = div()
             .flex_1()

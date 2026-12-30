@@ -18,6 +18,7 @@ use rusty_app::{
     processes::{Process, Processes, SignsOfLife},
     projects::{Parts, Place, Project, Projects},
     saved::JsonFile,
+    search::Search,
     settings::Settings,
     startup::ReachProviders,
     state::SharedState,
@@ -90,6 +91,7 @@ type MadeUpParts = (
 fn project(
     folder: &Path,
     files: Arc<dyn Files>,
+    threads: &Threads,
     state: &SharedState,
 ) -> (Arc<Project>, MadeUpParts) {
     let git = Arc::new(MadeUpGit::default());
@@ -107,6 +109,7 @@ fn project(
                 skills: Arc::new(MadeUpShelf),
                 workflows: Arc::new(MadeUpShelf),
             },
+            search: Search::new(folder, threads.clone()).unwrap(),
             mcp: servers.clone(),
             git: git.clone(),
             code: Arc::new(CodeAnalysis::new(folder, None)),
@@ -172,10 +175,10 @@ fn accounts(
 
 pub fn bench() -> Bench {
     let folder = folder();
-    let state = SharedState::default();
-    let threads = Threads::new().unwrap();
+    let (state, threads) = (SharedState::default(), Threads::new().unwrap());
     let files = files(&threads);
-    let (project, (git, said, decisions, servers)) = project(folder.path(), files.clone(), &state);
+    let (project, (git, said, decisions, servers)) =
+        project(folder.path(), files.clone(), &threads, &state);
     let memory = Arc::new(JsonFile::open(folder.path().join("memory.json")).0);
     let settings = Arc::new(JsonFile::<Settings>::open(folder.path().join("settings.json")).0);
     let provider = OneProvider::new(settings.clone());
