@@ -48,6 +48,7 @@ The window only sees interfaces, so it can be tested with made-up ones, and a be
 | `Mountable` | What a tab and a panel have in common, in the crate `ide` | See the next two |
 | `Tab` | Something that is shown in a tab, in the crate `ide` | Chat, changes, difference, file, terminal, Code Health, runs, integrations, MCP servers, skills, workflows, settings and projects |
 | `Panel` | Something that is shown in the sidebar, in the crate `ide` | Files, chats, Git and search |
+| `Notifier` | Showing a notification, and hearing the click on it | `NotificationCenter`, in the crate `platform` |
 | `Platform`, `KeyStore` | What differs per system | `macos` in the crate `platform` |
 
 Things that can be grouped share one interface, and what uses them is built on that interface alone. So a new tab, panel,
@@ -217,6 +218,16 @@ then is kept and done as soon as the run is there.
 The core ends such a run as `UsedUp`, with the time when the limit starts again. When the provider names none, `CoreChats` asks its
 quota. `chats/limit.rs` does the rest: it tells the user, waits, and says "Continue." The time is looked at every 20 seconds, because
 counting stands still while the computer sleeps. A wait is in `memory.json`, and `open_waiting` opens its chat with the project.
+
+## Notifications
+
+`Conversation` hears everything that happens in a chat. `chats/worth_telling.rs` picks what the user wants to hear about, and
+`notifications.rs` decides with the settings and `is_in_front` whether to show it. A click sets `show_chat` in the state, and the window goes
+there. When the user comes back in another way, the notification is taken away.
+
+A notification can be read on a locked screen. So it has only the name of the chat, and nothing can be allowed in it.
+
+macOS wants a signed app in a normal folder. It refuses one in a temporary folder, as if it did not exist, so a trial has to be somewhere else.
 
 ## Auto mode
 
@@ -506,6 +517,7 @@ What has to be done, as far as we know today:
 | Trash | Not built | Not built |
 | Terminals | `unix/shell.rs` works as it is | The library supports it. `shell` and `is_busy` are missing |
 | Keys | `ctrl-W`, `ctrl-S` and `ctrl-Q` are ours, but belong to the program in a terminal | The same |
+| Notifications | Not built. `notify-rust` can do it | Not built. `notify-rust` can do it |
 | Key store | `zbus-secret-service-keyring-store` | `windows-native-keyring-store` |
 | Where the user's programs are | `unix/search_path.rs` works as it is | Programs already get the right `PATH` |
 | The core: stopping a command with all it started | Works | Only the command itself is stopped |

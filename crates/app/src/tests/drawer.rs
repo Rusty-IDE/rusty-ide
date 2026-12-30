@@ -8,12 +8,13 @@ use std::{
 };
 
 use crate::{
+    notifications::Notifier,
     platform::{KeyStore, Platform},
     programs::Program,
     terminals::{IsBusy, Pty, Shell},
 };
 
-use super::codex_program::CODEX;
+use super::{codex_program::CODEX, notifications::Board};
 
 /// Keeps keys only in memory, so that no test touches the real ones.
 #[derive(Clone, Default)]
@@ -46,6 +47,10 @@ impl KeyStore for Drawer {
 impl Platform for Drawer {
     fn trash(&self, path: &Path) -> Result<(), String> {
         std::fs::remove_file(path).map_err(|why| why.to_string())
+    }
+
+    fn notifier(&self) -> Arc<dyn Notifier> {
+        Arc::new(Board::default())
     }
 
     fn shell(&self) -> Shell {

@@ -17,7 +17,7 @@ use rusty_core::{
 use serde::{Deserialize, Serialize};
 use tokio::time::sleep;
 
-use crate::{memory::Memory, models::Provider};
+use crate::{memory::Memory, models::Provider, notifications::Event};
 
 use super::{Change, ChatId, Chats, Conversation, Heard, Item, News};
 
@@ -121,12 +121,19 @@ impl Conversation {
         if !matches!(self.limit, Some(limit) if limit.stage == Stage::Waits) {
             return vec![];
         }
-        self.go_on_after_limit().unwrap_or_else(|why| {
-            if let Some(limit) = &mut self.limit {
-                limit.stage = Stage::Over;
+        match self.go_on_after_limit() {
+            Ok(said) => {
+                self.notify(Event::GoesOn);
+                said
             }
-            vec![self.transcript.add(Item::Problem(why))]
-        })
+            Err(why) => {
+                self.notify(Event::Stopped);
+                if let Some(limit) = &mut self.limit {
+                    limit.stage = Stage::Over;
+                }
+                vec![self.transcript.add(Item::Problem(why))]
+            }
+        }
     }
 
     /// Waits again after the app was started again.

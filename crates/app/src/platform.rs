@@ -8,6 +8,7 @@ use std::{
 };
 
 use crate::{
+    notifications::Notifier,
     programs::Program,
     terminals::{IsBusy, Pty, Shell},
 };
@@ -27,6 +28,9 @@ pub trait Platform: Send + Sync {
 
     /// Puts a file or folder into the trash, where the user can get it back.
     fn trash(&self, path: &Path) -> Result<(), String>;
+
+    /// Shows notifications.
+    fn notifier(&self) -> Arc<dyn Notifier>;
 
     /// The shell for terminals.
     fn shell(&self) -> Shell;

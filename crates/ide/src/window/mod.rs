@@ -93,10 +93,9 @@ impl MainWindow {
             cx.observe_in(&shared.settings, window, |main, _, window, cx| {
                 main.look(window, cx)
             }),
-            cx.observe_window_appearance(window, Self::look),
-            cx.observe_window_bounds(window, Self::moved),
         ];
         subscriptions.extend(bottom.follow(window, cx));
+        subscriptions.extend(Self::follow_window(window, cx));
         let mut main = Self {
             shared,
             place: place.clone(),
@@ -110,6 +109,7 @@ impl MainWindow {
             _subscriptions: subscriptions,
         };
         Self::ask_before_quitting(window, cx);
+        main.note_whether_in_front(window, cx);
         main.look(window, cx);
         main.open(What::Projects, window, cx);
         main.place_changed(place, window, cx);
@@ -126,6 +126,7 @@ impl MainWindow {
         if state.read(cx).show_provider.is_some() {
             self.open(What::Integrations, window, cx);
         }
+        self.open_clicked(window, cx);
         cx.notify();
     }
 

@@ -25,6 +25,8 @@ pub struct Settings {
     pub auto_mode: bool,
     /// How providers are reached.
     pub providers: Providers,
+    /// What the user hears about while they do something else.
+    pub notifications: NotifyAbout,
     /// How terminals work.
     pub terminal: Terminal,
     /// The MCP servers of each project.
@@ -78,6 +80,31 @@ impl Default for AtStartup {
     fn default() -> Self {
         Self {
             open_last_project: true,
+        }
+    }
+}
+
+/// What the user hears about in a notification.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NotifyAbout {
+    /// Only while the user looks at another app.
+    pub only_in_background: bool,
+    /// The agent needs a permission.
+    pub permissions: bool,
+    /// The agent has a question.
+    pub questions: bool,
+    /// The agent finished or stopped, or goes on after a limit.
+    pub runs: bool,
+}
+
+impl Default for NotifyAbout {
+    fn default() -> Self {
+        Self {
+            only_in_background: true,
+            permissions: true,
+            questions: true,
+            runs: true,
         }
     }
 }

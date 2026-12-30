@@ -15,6 +15,7 @@
 //! - [`web_search`]: the services that search the web.
 //! - [`settings`] and [`memory`]: what the user chose, and what the app remembers. [`saved`] keeps both in files.
 //! - [`processes`]: work in the background. [`startup`] is what starts with the app.
+//! - [`mod@notifications`]: telling the user what happened in a chat while they do something else.
 //! - [`state`]: what is selected now, for every part to read and change.
 //! - [`programs`]: programs of others that are downloaded when the user agrees.
 //! - [`platform`]: what each system has to offer.
@@ -32,6 +33,7 @@ pub mod library;
 pub mod mcp;
 pub mod memory;
 pub mod models;
+pub mod notifications;
 pub mod platform;
 pub mod processes;
 pub mod programs;
@@ -59,6 +61,7 @@ use self::{
     files::{Documents, FilesOnDisk},
     memory::Memory,
     models::{Accounts, ConnectedModels, Models, Offers, Usages},
+    notifications::Notifications,
     platform::Platform,
     processes::{Process, Processes},
     projects::{OpenedProjects, Projects},
@@ -93,6 +96,8 @@ pub struct RustyApp {
     pub documents: Documents,
     /// Starts terminals.
     pub terminals: Terminals,
+    /// Tells the user what happened in a chat.
+    pub notifications: Notifications,
     /// The work in the background.
     pub processes: Processes,
     /// Is started once the window is there, with [`RustyApp::begin`].
@@ -115,8 +120,7 @@ impl RustyApp {
             .ok_or("This user has no folder for settings.")?;
         let mut saved = SavedFiles::open(&data);
         let models = Arc::new(connect(platform.as_ref(), &data, threads, &mut saved)?);
-        let processes = Processes::new(threads.clone());
-        let state = SharedState::default();
+        let (processes, state) = (Processes::new(threads.clone()), SharedState::default());
         let offers = Offers {
             models: models.clone(),
             state: state.clone(),
@@ -134,6 +138,7 @@ impl RustyApp {
             documents: documents.clone(),
         }));
         let mut app = Self {
+            notifications: notifications(platform.as_ref(), &accounts, &saved),
             terminals: Terminals::new(platform.clone()),
             documents,
             settings: saved.settings,
@@ -157,6 +162,19 @@ impl RustyApp {
         for process in &self.startup {
             self.processes.start(process.clone());
         }
+    }
+}
+
+fn notifications(
+    platform: &dyn Platform,
+    accounts: &Accounts,
+    saved: &SavedFiles,
+) -> Notifications {
+    Notifications {
+        notifier: platform.notifier(),
+        settings: saved.settings.clone(),
+        state: accounts.offers.state.clone(),
+        threads: accounts.offers.threads.clone(),
     }
 }
 

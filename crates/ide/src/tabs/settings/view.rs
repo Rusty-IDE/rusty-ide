@@ -123,6 +123,7 @@ impl Render for SettingsPage {
             self.appearance(),
             self.agent(),
             self.intelligence(),
+            self.notifications(),
             self.terminal(),
             self.startup(),
         ]))

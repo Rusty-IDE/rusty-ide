@@ -6,6 +6,8 @@ use tokio::sync::mpsc::Receiver;
 use crate::{
     chats::{Change, ChatId, Conversation, Heard, Item},
     models::ChosenModel,
+    notifications::Notifications,
+    platform::Platform as _,
     processes::Processes,
     saved::{JsonFile, Saved},
     settings::Settings,
@@ -26,12 +28,20 @@ pub fn app(bench: &Bench) -> RustyApp {
     };
     let edit = |settings: &mut Settings| settings.model = Some(model.into());
     settings.change(Box::new(edit)).unwrap();
+    let settings = Arc::new(settings);
+    let state = bench.accounts.offers.state.clone();
     RustyApp {
+        notifications: Notifications {
+            notifier: bench.drawer.notifier(),
+            settings: settings.clone(),
+            state: state.clone(),
+            threads: Threads::current(),
+        },
         documents: bench.documents.clone(),
         terminals: Terminals::new(Arc::new(bench.drawer.clone())),
-        settings: Arc::new(settings),
+        settings,
         memory: bench.memory.clone(),
-        state: bench.accounts.offers.state.clone(),
+        state,
         usages: bench.usages(),
         search_keys: SearchKeys::of(&bench.models),
         models: bench.models.clone(),

@@ -9,6 +9,7 @@ mod intelligence;
 mod limit;
 mod made_up;
 mod mcp;
+mod notifications;
 mod own_servers;
 mod picked_models;
 mod projects;

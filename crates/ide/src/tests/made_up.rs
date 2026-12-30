@@ -15,6 +15,7 @@ use rusty_app::{
     library::{Library, ReadLibrary},
     memory::Memory,
     models::{Accounts, FollowUsage, Offers, Usages},
+    notifications::Notifications,
     processes::{Process, Processes, SignsOfLife},
     projects::{Parts, Place, Project, Projects},
     saved::JsonFile,
@@ -30,7 +31,7 @@ use tokio::sync::watch;
 use crate::{theme, window::MainWindow};
 
 use super::{
-    computer::{files, folder, terminals},
+    computer::{files, folder, terminals, NoNotifications},
     made_up_git::MadeUpGit,
     made_up_project::{Decisions, MadeUpShelf, Notebook},
     made_up_provider::OneProvider,
@@ -159,18 +160,30 @@ fn accounts(
     state: &SharedState,
     processes: &Processes,
     settings: &Arc<JsonFile<Settings>>,
-) -> (Accounts, Arc<dyn Process>) {
+    memory: &Arc<JsonFile<Memory>>,
+) -> (Accounts, Usages, [Arc<dyn Process>; 2]) {
     let offers = Offers {
         models: Arc::new(provider.clone()),
         state: state.clone(),
         threads: Threads::new().unwrap(),
     };
     let accounts = Accounts::new(offers, processes.clone());
+    let usages = Usages::new(&accounts.offers, memory.clone());
+    let follow_usage = Arc::new(FollowUsage(usages.clone()));
     let asks = ReachProviders {
         settings: settings.clone(),
         accounts: accounts.clone(),
     };
-    (accounts, Arc::new(asks))
+    (accounts, usages, [Arc::new(asks), follow_usage])
+}
+
+fn no_notifications(accounts: &Accounts, settings: &Arc<JsonFile<Settings>>) -> Notifications {
+    Notifications {
+        notifier: Arc::new(NoNotifications),
+        settings: settings.clone(),
+        state: accounts.offers.state.clone(),
+        threads: accounts.offers.threads.clone(),
+    }
 }
 
 pub fn bench() -> Bench {
@@ -185,10 +198,10 @@ pub fn bench() -> Bench {
     let processes = Processes::new(threads.clone());
     let mut startup = startup(&project, &state, &processes);
     let account = provider.search_key.clone();
-    let (accounts, asks) = accounts(&provider, &state, &processes, &settings);
-    let usages = Usages::new(&accounts.offers, memory.clone());
-    startup.extend([asks, Arc::new(FollowUsage(usages.clone()))]);
+    let (accounts, usages, asks) = accounts(&provider, &state, &processes, &settings, &memory);
+    startup.extend(asks);
     let app = RustyApp {
+        notifications: no_notifications(&accounts, &settings),
         terminals: terminals(),
         documents: Documents::new(files, threads.clone()),
         accounts,

@@ -2,6 +2,7 @@
 
 mod codex;
 mod keychain;
+mod notifier;
 mod trash;
 
 use std::{
@@ -11,6 +12,7 @@ use std::{
 };
 
 use rusty_app::{
+    notifications::Notifier,
     platform::{KeyStore, Platform},
     programs::Program,
     terminals::{IsBusy, Pty, Shell},
@@ -18,7 +20,7 @@ use rusty_app::{
 
 use crate::unix::{search_path, shell};
 
-use self::keychain::Keychain;
+use self::{keychain::Keychain, notifier::NotificationCenter};
 
 /// See [`Platform`].
 #[derive(Default)]
@@ -45,6 +47,10 @@ impl Platform for ThisComputer {
 
     fn trash(&self, path: &Path) -> Result<(), String> {
         trash::put(path)
+    }
+
+    fn notifier(&self) -> Arc<dyn Notifier> {
+        Arc::new(NotificationCenter)
     }
 
     fn shell(&self) -> Shell {

@@ -15,6 +15,7 @@ mod made_up_provider;
 mod made_up_servers;
 mod mcp;
 mod models;
+mod notifications;
 mod runs;
 mod search;
 mod search_all;

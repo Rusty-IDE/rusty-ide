@@ -61,6 +61,10 @@ agent shortens the older part by itself.
 itself one minute after that. A message or *Cancel* ends the waiting. The chat has to be open, but you can quit Rusty in the
 meantime: the chat is opened with its folder, and asks you if the time has passed.
 
+**While you look at another app,** Rusty sends a notification when the agent needs your permission, has a question, or finished or
+stopped. A click on it opens the chat. It never says what the agent works on, only the name of the chat. You choose in the settings what you want to hear, and
+can try it there. macOS asks you the first time. It shows them only for the app that `make-app.sh` makes, in the folder Applications, and not for `cargo run`.
+
 **Auto mode** lets the agent work without asking you, in every chat. It runs every command, also one that deletes or publishes
 something, changes files, and takes the answers that the agent recommends. The chat says what was allowed. Only steps of a
 workflow with `ask me` still wait for you. It is off until you turn it on.

@@ -173,6 +173,36 @@ impl MainWindow {
         self.open(file, window, cx);
     }
 
+    pub(super) fn follow_window(window: &mut Window, cx: &mut Context<Self>) -> [Subscription; 3] {
+        [
+            cx.observe_window_appearance(window, Self::look),
+            cx.observe_window_bounds(window, Self::moved),
+            cx.observe_window_activation(window, Self::note_whether_in_front),
+        ]
+    }
+
+    /// Notifications are mostly for a user who looks at another app.
+    pub(super) fn note_whether_in_front(&mut self, window: &mut Window, _: &mut Context<Self>) {
+        let is_in_front = window.is_window_active();
+        let state = &self.shared.app.state;
+        state.change(|state| state.is_in_front = is_in_front);
+    }
+
+    /// Goes to the chat of a notification that the user clicked.
+    pub(super) fn open_clicked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(chat) = self.shared.state.read(cx).show_chat else {
+            return;
+        };
+        self.shared.app.state.change(|state| state.show_chat = None);
+        cx.activate(true);
+        window.activate_window();
+        // It may be of a project that is no longer open.
+        let open = self.open.as_ref();
+        if open.is_some_and(|open| open.chats.read(cx).has(chat)) {
+            self.open(What::Chat(chat), window, cx);
+        }
+    }
+
     /// Shows the last run of a chat, beside it when there are two sides.
     pub(super) fn show_run(&mut self, id: ChatId, window: &mut Window, cx: &mut Context<Self>) {
         let state = &self.shared.app.state;

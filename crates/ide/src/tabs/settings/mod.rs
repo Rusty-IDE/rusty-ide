@@ -1,7 +1,8 @@
 //! The settings. An option is a field in `rusty_app::settings`, and a line in `view.rs` or, when it is about small and special
-//! models, in `intelligence.rs`.
+//! models or notifications, in the file with that name.
 
 mod intelligence;
+mod notifications;
 mod search_keys;
 mod tab;
 mod view;
@@ -14,7 +15,7 @@ use crate::{
     shared::Shared,
 };
 
-use self::{intelligence::Pickers, search_keys::SearchKeysPart};
+use self::{intelligence::Pickers, notifications::TryOut, search_keys::SearchKeysPart};
 
 /// See the module.
 pub struct SettingsPage {
@@ -22,6 +23,7 @@ pub struct SettingsPage {
     default_model: Entity<ModelPicker>,
     models: Pickers,
     search_keys: Entity<SearchKeysPart>,
+    try_out: Entity<TryOut>,
     _follows: [Subscription; 2],
 }
 
@@ -35,6 +37,7 @@ impl SettingsPage {
             default_model: Setting::DEFAULT.picker(&shared, window, cx),
             models: Pickers::new(&shared, window, cx),
             search_keys: cx.new(|cx| SearchKeysPart::new(shared.clone(), window, cx)),
+            try_out: cx.new(|_| TryOut::new(shared.app.notifications.clone())),
             shared,
         }
     }

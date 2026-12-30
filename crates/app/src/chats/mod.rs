@@ -5,7 +5,8 @@
 //! asks, what it works on (`work.rs`), how it is held (`pace.rs`), how full it is (`fill.rs`), what happens at the limit of a
 //! provider (`limit.rs`), and what the user wants for the next message (`wish.rs`, or a `command.rs` in its text).
 //! `with_core.rs` is the bridge to the core and nothing else, `recipe.rs` says to it what the user wants, `spot.rs` where in a file, `connected.rs` adds the servers of the user, `user.rs` asks the user on behalf
-//! of the core, `auto_mode.rs` answers for a user who wants that, `ask.rs` puts what is asked into words, and `transcript` turns what happened into a list to show.
+//! of the core, `auto_mode.rs` answers for a user who wants that, `ask.rs` puts what is asked into words, `worth_telling.rs` is what the user
+//! hears about in a notification, and `transcript` turns what happened into a list to show.
 //!
 //! # State it owns
 //! None. The core saves the chats, in `.rusty/chats/chats.db` of the project.
@@ -32,6 +33,7 @@ mod user;
 mod wish;
 mod with_core;
 mod work;
+mod worth_telling;
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};

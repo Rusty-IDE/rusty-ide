@@ -6,8 +6,10 @@ use std::{
     sync::Arc,
 };
 
+use async_trait::async_trait;
 use rusty_app::{
     files::{Files, FilesOnDisk},
+    notifications::{Clicked, Notification, Notifier},
     platform::{KeyStore, Platform},
     programs::Program,
     terminals::{IsBusy, Pty, Shell, Terminals},
@@ -36,6 +38,10 @@ impl Platform for Computer {
         std::fs::remove_file(path).map_err(|why| why.to_string())
     }
 
+    fn notifier(&self) -> Arc<dyn Notifier> {
+        Arc::new(NoNotifications)
+    }
+
     fn shell(&self) -> Shell {
         Shell {
             program: "/bin/sh".into(),
@@ -51,6 +57,18 @@ impl Platform for Computer {
     fn codex(&self) -> &'static Program {
         &PROGRAM
     }
+}
+
+/// Says so, like a system that does not allow them.
+pub struct NoNotifications;
+
+#[async_trait]
+impl Notifier for NoNotifications {
+    async fn show(&self, _: Notification) -> Result<Clicked, String> {
+        Err("they are not allowed".into())
+    }
+
+    async fn put_away(&self, _: &str) {}
 }
 
 pub fn terminals() -> Terminals {

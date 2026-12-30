@@ -9,6 +9,7 @@ use crate::{
     intelligence::Crew,
     memory::Memory,
     models::{Models, PickedModel},
+    notifications::Notifications,
     saved::Saved,
     settings::Settings,
     state::SharedState,
@@ -16,8 +17,9 @@ use crate::{
 };
 
 use super::{
-    fill::Fill, limit::Limit, recipe::written, user::Reply, Ask, Change, ChatId, Chats, Heard,
-    Item, Loaded, Message, News, Pace, Request, Spot, Steer, Transcript, Wish, Work,
+    fill::Fill, limit::Limit, recipe::written, user::Reply, worth_telling::worth_telling, Ask,
+    Change, ChatId, Chats, Heard, Item, Loaded, Message, News, Pace, Request, Spot, Steer,
+    Transcript, Wish, Work,
 };
 
 /// How much a run may tell before it waits for the window.
@@ -32,6 +34,7 @@ pub struct Conversation {
     state: SharedState,
     pub(super) memory: Arc<dyn Saved<Memory>>,
     pub(super) threads: Threads,
+    pub(super) notifications: Notifications,
     /// What the user wants for the next message. Whether that is possible is checked when it is sent.
     pub wish: Wish,
     /// Where in a file the user writes the next message. Only an inline chat has one.
@@ -64,6 +67,7 @@ impl Conversation {
             state: app.state.clone(),
             memory: app.memory.clone(),
             threads: app.usages.threads.clone(),
+            notifications: app.notifications.clone(),
             wish: Wish::default(),
             spot: None,
             model: None,
@@ -201,6 +205,9 @@ impl Conversation {
 
     /// Something happened.
     pub fn hear(&mut self, heard: Heard) -> Vec<Change> {
+        if let Some(event) = worth_telling(&heard.0) {
+            self.notify(event);
+        }
         let changes = match heard.0 {
             News::Update(update) => self.updated(&update),
             News::Asked(request) => {

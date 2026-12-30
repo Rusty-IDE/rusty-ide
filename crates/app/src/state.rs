@@ -56,6 +56,10 @@ pub struct AppState {
     pub show_inline_chat: Option<ChatId>,
     /// The chat whose last run the user wants to see. Whoever shows the runs goes there, and takes it out.
     pub show_run: Option<ChatId>,
+    /// Whether the user looks at Rusty, and not at another app.
+    pub is_in_front: bool,
+    /// The chat of a notification that the user clicked. The window goes there, and takes it out.
+    pub show_chat: Option<ChatId>,
     /// The chats whose work was undone. Whoever shows one reads it again, and takes it out.
     pub undone: BTreeSet<ChatId>,
 }
