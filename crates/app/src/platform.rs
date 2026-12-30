@@ -11,6 +11,7 @@ use crate::{
     notifications::Notifier,
     programs::Program,
     terminals::{IsBusy, Pty, Shell},
+    updates::Installer,
 };
 
 /// The system the app runs on.
@@ -31,6 +32,9 @@ pub trait Platform: Send + Sync {
 
     /// Shows notifications.
     fn notifier(&self) -> Arc<dyn Notifier>;
+
+    /// Replaces the app with a new version.
+    fn installer(&self) -> Arc<dyn Installer>;
 
     /// The shell for terminals.
     fn shell(&self) -> Shell;

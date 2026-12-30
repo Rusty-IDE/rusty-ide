@@ -44,11 +44,12 @@ The window only sees interfaces, so it can be tested with made-up ones, and a be
 | `Watcher` | Hearing which files change, whoever does it | `SystemWatcher` |
 | `Git` | Looking at a repository, showing the lines of a file, its branches, commits and conflicts, and doing what the user wants (`Order`) | `GitProgram`, the Git that the user has installed |
 | `Terminals` | Starting a shell, typing in it, and what to show of it. It has one behaviour, and a real shell is quick enough for tests, so it is no trait | `Terminals`, with `alacritty_terminal` |
-| `Process` | Work in the background | The processes in `startup.rs`, `FindRepositories`, `FollowRepositories`, `WatchFiles`, `ReadLibrary`, `FollowCode`, `AnalyseCode`, `FollowUsage`, and `SignInOnPage` |
+| `Process` | Work in the background | The processes in `startup.rs`, `FindRepositories`, `FollowRepositories`, `WatchFiles`, `ReadLibrary`, `FollowCode`, `AnalyseCode`, `FollowUsage`, `LookForUpdates`, `GetUpdate`, and `SignInOnPage` |
 | `Mountable` | What a tab and a panel have in common, in the crate `ide` | See the next two |
 | `Tab` | Something that is shown in a tab, in the crate `ide` | Chat, changes, difference, file, terminal, Code Health, runs, integrations, MCP servers, skills, workflows, settings and projects |
 | `Panel` | Something that is shown in the sidebar, in the crate `ide` | Files, chats, Git and search |
 | `Notifier` | Showing a notification, and hearing the click on it | `NotificationCenter`, in the crate `platform` |
+| `Installer` | Putting a new version in the place of the app | `ReplaceApp`, in the crate `platform` |
 | `Platform`, `KeyStore` | What differs per system | `macos` in the crate `platform` |
 
 Things that can be grouped share one interface, and what uses them is built on that interface alone. So a new tab, panel,
@@ -287,6 +288,24 @@ The core signs in to Copilot and renews all tokens. No provider needs an SDK to 
 **Nothing has to be installed for a provider.** Rusty never looks for a Codex or Copilot of the user, and does not touch their
 files. So it works the same for everyone, and signing out of Rusty leaves the other programs signed in.
 
+## New versions
+
+`Updates` in `updates/mod.rs` reads `update.json` where the versions are published, and puts a newer one into the state. The window
+shows it (`window/update.rs`). Only *Update* starts the download, and then `leave` asks as it does for quitting before Rusty starts again.
+
+```json
+{"version": "0.3.0", "changes": "What is new, for the user.",
+ "files": {"macos-aarch64": {"name": "Rusty-IDE-0.3.0-macos-aarch64.tar.gz", "checksum": "SHA-512 in Base64", "size": 37907586}}}
+```
+
+- The file is beside `update.json`, and so is the signature `update.json.minisig`, made with [minisign](https://jedisct1.github.io/minisign/).
+  Nothing in the list is used before the signature is right. Everything else follows from it: the version, the size and the checksum.
+- On a Mac, `installer.rs` also wants an app with the same identifier and certificate. It unpacks beside the app, and the two change
+  places in one step. So the old version stays whole until the new one is there, and also when anything fails.
+- Two variables of the build decide about it. `RUSTY_UPDATE_KEY` is the public key. Without it, as in a build at home, Rusty never
+  looks. `RUSTY_UPDATE_ADDRESS` is another place, for trying it with made-up versions.
+- The secret key must not be lost or seen by anyone. Without it no Rusty accepts another version, and who has it can publish one.
+
 ## Programs that are downloaded
 
 Only signing in to Codex needs a program of its maker. `InBrowser::needs` says so, and the window asks the user before
@@ -503,7 +522,7 @@ it. The version comes from `Cargo.toml`.
   may change.
 - It has the hardened runtime, which Apple wants before it approves an app. So a build at home behaves like one that is published.
   `entitlements.plist` has the one right that the programs in the terminals need.
-- Publishing is not a part of it: no approval by Apple, no download, and only for the kind of processor it is built on.
+- Publishing is not a part of it: no approval by Apple, no `update.json`, and only for the kind of processor it is built on.
 
 ## Another system
 
@@ -523,7 +542,7 @@ What has to be done, as far as we know today:
 | The core: stopping a command with all it started | Works | Only the command itself is stopped |
 | The core: finding programs | Works | Only `.exe`, so `npm.cmd` is not found |
 | The core: repository tools and the call graph | Work | Switched off |
-| Installer and updates | Not built on any system | Not built on any system |
+| Updates | `Installer` is missing. How depends on how it is published there | `Installer` is missing. A program that runs cannot be overwritten |
 
 ## Known weaknesses
 

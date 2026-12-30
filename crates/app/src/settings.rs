@@ -74,12 +74,15 @@ pub enum Theme {
 pub struct AtStartup {
     /// Whether the last project is opened again.
     pub open_last_project: bool,
+    /// Whether it looks for a newer version, now and once a day.
+    pub look_for_updates: bool,
 }
 
 impl Default for AtStartup {
     fn default() -> Self {
         Self {
             open_last_project: true,
+            look_for_updates: true,
         }
     }
 }

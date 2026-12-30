@@ -23,6 +23,7 @@ use rusty_app::{
     settings::Settings,
     startup::ReachProviders,
     state::SharedState,
+    updates::Updates,
     web_search::SearchKeys,
     RustyApp, Threads,
 };
@@ -31,7 +32,7 @@ use tokio::sync::watch;
 use crate::{theme, window::MainWindow};
 
 use super::{
-    computer::{files, folder, terminals, NoNotifications},
+    computer::{files, folder, terminals, NoInstaller, NoNotifications},
     made_up_git::MadeUpGit,
     made_up_project::{Decisions, MadeUpShelf, Notebook},
     made_up_provider::OneProvider,
@@ -123,6 +124,7 @@ fn startup(
     project: &Arc<Project>,
     state: &SharedState,
     processes: &Processes,
+    asks: [Arc<dyn Process>; 2],
 ) -> Vec<Arc<dyn Process>> {
     let find_repositories = FindRepositories {
         project: project.clone(),
@@ -145,13 +147,14 @@ fn startup(
             state: state.clone(),
         }),
     };
-    vec![
+    let all: [Arc<dyn Process>; 5] = [
         Arc::new(Broken),
         Arc::new(find_repositories),
         Arc::new(follow_repositories),
         Arc::new(read_library),
         Arc::new(follow_code),
-    ]
+    ];
+    all.into_iter().chain(asks).collect()
 }
 
 /// The accounts, and what looks at them when the app starts.
@@ -177,6 +180,22 @@ fn accounts(
     (accounts, usages, [Arc::new(asks), follow_usage])
 }
 
+fn no_updates(
+    accounts: &Accounts,
+    settings: &Arc<JsonFile<Settings>>,
+    processes: &Processes,
+) -> Updates {
+    Updates {
+        source: None,
+        installer: Arc::new(NoInstaller),
+        settings: settings.clone(),
+        state: accounts.offers.state.clone(),
+        processes: processes.clone(),
+        threads: accounts.offers.threads.clone(),
+        file: PathBuf::new(),
+    }
+}
+
 fn no_notifications(accounts: &Accounts, settings: &Arc<JsonFile<Settings>>) -> Notifications {
     Notifications {
         notifier: Arc::new(NoNotifications),
@@ -196,11 +215,11 @@ pub fn bench() -> Bench {
     let settings = Arc::new(JsonFile::<Settings>::open(folder.path().join("settings.json")).0);
     let provider = OneProvider::new(settings.clone());
     let processes = Processes::new(threads.clone());
-    let mut startup = startup(&project, &state, &processes);
     let account = provider.search_key.clone();
     let (accounts, usages, asks) = accounts(&provider, &state, &processes, &settings, &memory);
-    startup.extend(asks);
+    let startup = startup(&project, &state, &processes, asks);
     let app = RustyApp {
+        updates: no_updates(&accounts, &settings, &processes),
         notifications: no_notifications(&accounts, &settings),
         terminals: terminals(),
         documents: Documents::new(files, threads.clone()),

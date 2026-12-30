@@ -65,6 +65,11 @@ meantime: the chat is opened with its folder, and asks you if the time has passe
 stopped. A click on it opens the chat. It never says what the agent works on, only the name of the chat. You choose in the settings what you want to hear, and
 can try it there. macOS asks you the first time. It shows them only for the app that `make-app.sh` makes, in the folder Applications, and not for `cargo run`.
 
+**When there is a new version,** a line at the top says what is new in it. *Update* downloads it and starts Rusty again. It asks first
+if an agent still works. *Later* hides the line until the next start. Rusty looks when it starts and once a day, and you can turn
+that off in the settings, or check there yourself. Only published versions do this. There is none yet, and an app that you built
+yourself is never replaced.
+
 **Auto mode** lets the agent work without asking you, in every chat. It runs every command, also one that deletes or publishes
 something, changes files, and takes the answers that the agent recommends. The chat says what was allowed. Only steps of a
 workflow with `ask me` still wait for you. It is off until you turn it on.
@@ -123,6 +128,7 @@ MCP servers are outside programs that give the agent more tools, such as the iss
 | How good the code was at past commits, once you looked at it | `past` in the same folder as the settings |
 | The last analysis of each repository | `analyses` in the same folder as the settings. Nothing is written into the repository |
 | The Codex program, if you agreed to download it | `programs` in the same folder as the settings |
+| A new version, until it is installed | `update.tar.gz` in the same folder as the settings |
 | API keys, also those for searching the web, the variables and headers of MCP servers, and the sign-in of Copilot | The Keychain of macOS, under the name "Rusty IDE keys" |
 | What you chose in the settings, and the MCP servers of each project | `~/Library/Application Support/Rusty IDE/settings.json` |
 | The last folders, and where the window was | `memory.json` in the same folder |

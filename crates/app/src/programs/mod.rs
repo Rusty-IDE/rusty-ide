@@ -1,7 +1,7 @@
 //! Programs of others that Rusty needs, such as the one that signs in to Codex.
 //!
 //! # What it does
-//! Downloads a [`Program`] and finds it again. `download.rs` gets it, and `unpack.rs` takes the one file out that is needed.
+//! Downloads a [`Program`] and finds it again. `unpack.rs` takes the one file out that is needed.
 //!
 //! # Why it is built this way
 //! - Nothing is downloaded unless the user agreed. Whoever calls [`Programs::download`] has asked first.
@@ -13,7 +13,6 @@
 //! # Known weaknesses
 //! When the app itself is ended during a download, a part of it stays until the next one.
 
-mod download;
 #[cfg(test)]
 mod tests;
 mod unpack;
@@ -23,7 +22,11 @@ use std::{fs, io, path::PathBuf};
 use async_trait::async_trait;
 use tempfile::TempDir;
 
-use crate::{processes::SignsOfLife, threads::blocking};
+use crate::{
+    download::{self, not_saved, Download},
+    processes::SignsOfLife,
+    threads::blocking,
+};
 
 /// How the folder of a download begins.
 const UNFINISHED: &str = "unfinished-";
@@ -46,6 +49,16 @@ pub struct Program {
     pub size: u64,
     /// The program in the archive. Nothing else is taken out of it.
     pub file: &'static str,
+}
+
+impl Program {
+    fn download(&self) -> Download {
+        Download {
+            address: self.address.into(),
+            checksum: self.checksum.into(),
+            size: self.download_size,
+        }
+    }
 }
 
 /// Has the programs that were downloaded.
@@ -79,7 +92,7 @@ impl Programs for ProgramsOnDisk {
         // Is deleted when this is dropped, unless it became the program.
         let folder = blocking(move || begin(all).map_err(not_saved)).await?;
         let archive = folder.path().join("archive");
-        download::to_file(program, &archive, signs).await?;
+        download::to_file(&program.download(), &archive, signs).await?;
         signs.tell("Unpacking");
         let place = self.place(program);
         blocking(move || {
@@ -120,9 +133,4 @@ fn delete_in(folder: &std::path::Path, which: impl Fn(&str) -> bool) -> io::Resu
         }
     }
     Ok(())
-}
-
-#[expect(clippy::needless_pass_by_value, reason = "it is given to map_err")]
-fn not_saved(problem: io::Error) -> String {
-    format!("the program could not be saved: {problem}")
 }

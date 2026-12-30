@@ -77,12 +77,15 @@ fn draw_line(one: &Shown, processes: &Processes, cx: &App) -> AnyElement {
             .label("Again")
             .on_click(move |_, _, _| processes.again(&wanted))
     };
+    // A word like "waiting" stays whole beside a long text. A long reason stands alone, and takes the next line.
     let facts = h_flex()
-        .gap_2()
+        .flex_wrap()
+        .gap_x_2()
         .text_xs()
-        .child(div().min_w_0().text_color(color).child(state))
+        .child(div().max_w_full().text_color(color).child(state))
         .child(
             div()
+                .max_w_full()
                 .text_color(theme.muted_foreground)
                 .child(one.how_far.clone()),
         );

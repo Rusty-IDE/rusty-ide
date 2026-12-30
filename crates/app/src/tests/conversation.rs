@@ -11,12 +11,26 @@ use crate::{
     processes::Processes,
     saved::{JsonFile, Saved},
     settings::Settings,
+    state::SharedState,
     terminals::Terminals,
+    updates::Updates,
     web_search::SearchKeys,
     RustyApp, Threads,
 };
 
-use super::{bench, Bench, Turn};
+use super::{bench, drawer::ReplacesNothing, Bench, Turn};
+
+fn no_updates(settings: &Arc<JsonFile<Settings>>, processes: &Processes) -> Updates {
+    Updates {
+        source: None,
+        installer: Arc::new(ReplacesNothing),
+        settings: settings.clone(),
+        state: SharedState::default(),
+        processes: processes.clone(),
+        threads: Threads::current(),
+        file: "nowhere".into(),
+    }
+}
 
 pub fn app(bench: &Bench) -> RustyApp {
     let settings = JsonFile::<Settings>::open(bench.folder.path().join("settings.json")).0;
@@ -30,7 +44,9 @@ pub fn app(bench: &Bench) -> RustyApp {
     settings.change(Box::new(edit)).unwrap();
     let settings = Arc::new(settings);
     let state = bench.accounts.offers.state.clone();
+    let processes = Processes::new(Threads::current());
     RustyApp {
+        updates: no_updates(&settings, &processes),
         notifications: Notifications {
             notifier: bench.drawer.notifier(),
             settings: settings.clone(),
@@ -47,7 +63,7 @@ pub fn app(bench: &Bench) -> RustyApp {
         models: bench.models.clone(),
         accounts: bench.accounts.clone(),
         projects: bench.projects.clone(),
-        processes: Processes::new(Threads::current()),
+        processes,
         startup: vec![],
         problems: vec![],
     }

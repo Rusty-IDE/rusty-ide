@@ -13,6 +13,7 @@ use rusty_app::{
     platform::{KeyStore, Platform},
     programs::Program,
     terminals::{IsBusy, Pty, Shell, Terminals},
+    updates::Installer,
     Threads,
 };
 
@@ -42,6 +43,10 @@ impl Platform for Computer {
         Arc::new(NoNotifications)
     }
 
+    fn installer(&self) -> Arc<dyn Installer> {
+        Arc::new(NoInstaller)
+    }
+
     fn shell(&self) -> Shell {
         Shell {
             program: "/bin/sh".into(),
@@ -69,6 +74,19 @@ impl Notifier for NoNotifications {
     }
 
     async fn put_away(&self, _: &str) {}
+}
+
+/// Says that it does not work, so that no test starts the app again.
+pub struct NoInstaller;
+
+impl Installer for NoInstaller {
+    fn system(&self) -> &'static str {
+        "made-up"
+    }
+
+    fn install(&self, _: &Path) -> Result<(), String> {
+        Err("it cannot be replaced".into())
+    }
 }
 
 pub fn terminals() -> Terminals {

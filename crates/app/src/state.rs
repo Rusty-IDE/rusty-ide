@@ -24,6 +24,7 @@ use crate::{
     chats::ChatId,
     library::Listed,
     models::{Offer, Step, Told, Who},
+    updates::Update,
 };
 
 /// See the module.
@@ -60,6 +61,10 @@ pub struct AppState {
     pub is_in_front: bool,
     /// The chat of a notification that the user clicked. The window goes there, and takes it out.
     pub show_chat: Option<ChatId>,
+    /// A newer version of Rusty, if there is one.
+    pub update: Option<Update>,
+    /// The new version was downloaded for the user. The window starts Rusty again, and takes it out.
+    pub restart_to_update: bool,
     /// The chats whose work was undone. Whoever shows one reads it again, and takes it out.
     pub undone: BTreeSet<ChatId>,
 }

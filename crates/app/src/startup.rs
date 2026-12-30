@@ -15,6 +15,7 @@ use crate::{
     saved::Saved,
     settings::Settings,
     threads::blocking,
+    updates::LookForUpdates,
     RustyApp,
 };
 
@@ -38,6 +39,7 @@ pub fn all(
             accounts: app.accounts.clone(),
         }),
         Arc::new(FollowUsage(app.usages.clone())),
+        Arc::new(LookForUpdates(app.updates.clone())),
     ]
 }
 

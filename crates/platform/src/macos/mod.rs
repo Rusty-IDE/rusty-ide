@@ -1,6 +1,7 @@
 //! macOS.
 
 mod codex;
+mod installer;
 mod keychain;
 mod notifier;
 mod trash;
@@ -16,11 +17,12 @@ use rusty_app::{
     platform::{KeyStore, Platform},
     programs::Program,
     terminals::{IsBusy, Pty, Shell},
+    updates::Installer,
 };
 
 use crate::unix::{search_path, shell};
 
-use self::{keychain::Keychain, notifier::NotificationCenter};
+use self::{installer::ReplaceApp, keychain::Keychain, notifier::NotificationCenter};
 
 /// See [`Platform`].
 #[derive(Default)]
@@ -51,6 +53,10 @@ impl Platform for ThisComputer {
 
     fn notifier(&self) -> Arc<dyn Notifier> {
         Arc::new(NotificationCenter)
+    }
+
+    fn installer(&self) -> Arc<dyn Installer> {
+        Arc::new(ReplaceApp)
     }
 
     fn shell(&self) -> Shell {

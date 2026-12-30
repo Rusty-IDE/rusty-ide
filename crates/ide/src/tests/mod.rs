@@ -22,6 +22,7 @@ mod search_all;
 mod sides;
 mod steering;
 mod terminals;
+mod updates;
 mod work;
 
 use std::{sync::Arc, time::Duration};

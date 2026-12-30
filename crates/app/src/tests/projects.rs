@@ -28,10 +28,11 @@ async fn the_startup_opens_the_last_project_and_asks_the_provider() {
     let bench = bench(vec![]).await;
     let app = app(&bench);
     let all = || startup::all(&app, bench.drawer.key_store(), None);
-    let mut processes = all();
-    // It follows the usage for as long as the app runs.
-    processes.pop();
-    for process in processes {
+    // The others follow something for as long as the app runs.
+    let end_by_themselves = all()
+        .into_iter()
+        .filter(|process| process.patience().is_some());
+    for process in end_by_themselves {
         let ended = process.run(SignsOfLife::default()).await;
         assert_eq!(ended, Ok(()), "{}", process.name());
     }

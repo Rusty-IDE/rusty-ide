@@ -12,6 +12,7 @@ use crate::{
     platform::{KeyStore, Platform},
     programs::Program,
     terminals::{IsBusy, Pty, Shell},
+    updates::Installer,
 };
 
 use super::{codex_program::CODEX, notifications::Board};
@@ -44,6 +45,19 @@ impl KeyStore for Drawer {
     }
 }
 
+/// For tests that are not about updates.
+pub struct ReplacesNothing;
+
+impl Installer for ReplacesNothing {
+    fn system(&self) -> &'static str {
+        "made-up"
+    }
+
+    fn install(&self, _: &Path) -> Result<(), String> {
+        Err("nothing is replaced".into())
+    }
+}
+
 impl Platform for Drawer {
     fn trash(&self, path: &Path) -> Result<(), String> {
         std::fs::remove_file(path).map_err(|why| why.to_string())
@@ -51,6 +65,10 @@ impl Platform for Drawer {
 
     fn notifier(&self) -> Arc<dyn Notifier> {
         Arc::new(Board::default())
+    }
+
+    fn installer(&self) -> Arc<dyn Installer> {
+        Arc::new(ReplacesNothing)
     }
 
     fn shell(&self) -> Shell {

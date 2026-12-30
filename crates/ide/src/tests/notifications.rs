@@ -42,8 +42,8 @@ fn the_user_can_try_one_and_hears_why_it_does_not_work(cx: &mut TestAppContext) 
     });
     page.unwrap();
     settle(cx);
-    assert!(!is_there("notification-result", window, cx));
+    assert!(!is_there("try-notification-result", window, cx));
     click("try-notification", window, cx);
-    assert!(is_there("notification-result", window, cx));
+    assert!(is_there("try-notification-result", window, cx));
     assert!(bench.settings.now().notifications.runs);
 }

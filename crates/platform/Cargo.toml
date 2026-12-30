@@ -19,10 +19,13 @@ keyring-core.workspace = true
 rusty-app.workspace = true
 
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1", features = ["termios"] }
+rustix = { version = "1", features = ["fs", "termios"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store = { version = "1", features = ["keychain"] }
+flate2.workspace = true
 mac-usernotifications = { version = "0.3", default-features = false }
 # The version that the window has, too.
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSError", "NSFileManager", "NSString", "NSURL"] }
+tar.workspace = true
+tempfile.workspace = true

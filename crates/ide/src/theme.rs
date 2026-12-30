@@ -109,7 +109,7 @@ pub fn conflict_icon() -> Icon {
     Icon::default().data(include_bytes!("../assets/git-merge-conflict.svg"))
 }
 
-/// To look what is new on the other side of Git, also of Lucide.
+/// To look what is new on the other side of Git, or of Rusty itself, also of Lucide.
 pub fn fetch_icon() -> Icon {
     Icon::default().data(include_bytes!("../assets/cloud-download.svg"))
 }

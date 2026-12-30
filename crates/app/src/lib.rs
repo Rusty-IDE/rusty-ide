@@ -18,6 +18,7 @@
 //! - [`mod@notifications`]: telling the user what happened in a chat while they do something else.
 //! - [`state`]: what is selected now, for every part to read and change.
 //! - [`programs`]: programs of others that are downloaded when the user agrees.
+//! - [`mod@updates`]: new versions of Rusty itself.
 //! - [`platform`]: what each system has to offer.
 //!
 //! [`RustyApp`] is all of it. The window sees only the interfaces in it, and [`RustyApp::start`] is the only place that picks
@@ -26,6 +27,7 @@
 pub mod analysis;
 pub mod changes;
 pub mod chats;
+mod download;
 pub mod files;
 pub mod git;
 pub mod intelligence;
@@ -48,12 +50,10 @@ pub mod terminals;
 #[cfg(test)]
 mod tests;
 mod threads;
+pub mod updates;
 pub mod web_search;
 
-use std::{
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::{path::PathBuf, sync::Arc};
 
 use rusty_core::models::Http;
 
@@ -69,6 +69,7 @@ use self::{
     settings::Settings,
     state::SharedState,
     terminals::Terminals,
+    updates::{Source, Updates},
     web_search::SearchKeys,
 };
 
@@ -98,6 +99,8 @@ pub struct RustyApp {
     pub terminals: Terminals,
     /// Tells the user what happened in a chat.
     pub notifications: Notifications,
+    /// New versions of Rusty.
+    pub updates: Updates,
     /// The work in the background.
     pub processes: Processes,
     /// Is started once the window is there, with [`RustyApp::begin`].
@@ -115,11 +118,8 @@ impl RustyApp {
         threads: &Threads,
         folder: Option<PathBuf>,
     ) -> Result<Self, String> {
-        let data = platform
-            .data_folder()
-            .ok_or("This user has no folder for settings.")?;
-        let mut saved = SavedFiles::open(&data);
-        let models = Arc::new(connect(platform.as_ref(), &data, threads, &mut saved)?);
+        let mut saved = SavedFiles::open(platform.as_ref())?;
+        let models = Arc::new(connect(platform.as_ref(), threads, &mut saved)?);
         let (processes, state) = (Processes::new(threads.clone()), SharedState::default());
         let offers = Offers {
             models: models.clone(),
@@ -139,6 +139,7 @@ impl RustyApp {
         }));
         let mut app = Self {
             notifications: notifications(platform.as_ref(), &accounts, &saved),
+            updates: updates(platform.as_ref(), &accounts, &saved, &processes),
             terminals: Terminals::new(platform.clone()),
             documents,
             settings: saved.settings,
@@ -165,6 +166,23 @@ impl RustyApp {
     }
 }
 
+fn updates(
+    platform: &dyn Platform,
+    accounts: &Accounts,
+    saved: &SavedFiles,
+    processes: &Processes,
+) -> Updates {
+    Updates {
+        source: Source::of_this_build(),
+        installer: platform.installer(),
+        settings: saved.settings.clone(),
+        state: accounts.offers.state.clone(),
+        processes: processes.clone(),
+        threads: accounts.offers.threads.clone(),
+        file: saved.folder.join("update.tar.gz"),
+    }
+}
+
 fn notifications(
     platform: &dyn Platform,
     accounts: &Accounts,
@@ -188,6 +206,8 @@ fn documents(platform: Arc<dyn Platform>, threads: &Threads) -> Documents {
 
 /// The files of the app itself.
 struct SavedFiles {
+    /// Where they are.
+    folder: PathBuf,
     settings: Arc<dyn Saved<Settings>>,
     memory: Arc<dyn Saved<Memory>>,
     /// What is wrong with them, for the user.
@@ -195,21 +215,23 @@ struct SavedFiles {
 }
 
 impl SavedFiles {
-    fn open(folder: &Path) -> Self {
+    fn open(platform: &dyn Platform) -> Result<Self, String> {
+        let folder = platform.data_folder();
+        let folder = folder.ok_or("This user has no folder for settings.")?;
         let (settings, damaged_settings) = JsonFile::open(folder.join("settings.json"));
         let (memory, damaged_memory) = JsonFile::open(folder.join("memory.json"));
         let problems = damaged_settings.into_iter().chain(damaged_memory);
-        Self {
+        Ok(Self {
+            folder,
             settings: Arc::new(settings),
             memory: Arc::new(memory),
             problems: problems.collect(),
-        }
+        })
     }
 }
 
 fn connect(
     platform: &dyn Platform,
-    data: &Path,
     threads: &Threads,
     saved: &mut SavedFiles,
 ) -> Result<ConnectedModels, String> {
@@ -217,7 +239,7 @@ fn connect(
     let (models, wrong_address) = ConnectedModels::new(
         Arc::new(network),
         platform,
-        data,
+        &saved.folder,
         threads.clone(),
         saved.settings.clone(),
     )?;

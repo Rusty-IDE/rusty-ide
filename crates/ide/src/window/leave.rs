@@ -1,4 +1,4 @@
-//! Quits, and opens another folder. Both close the tabs, so the user is asked first when something would be lost.
+//! Quits, and opens another folder. Restarting for a new version (`update.rs`) goes through here too. All of them close the tabs, so the user is asked first when something would be lost.
 
 use std::{path::PathBuf, rc::Rc, time::Duration};
 
@@ -15,13 +15,13 @@ use super::MainWindow;
 const PATIENCE: Duration = Duration::from_secs(5);
 
 /// What the user wants to do.
-struct Leaving {
-    title: &'static str,
-    yes: &'static str,
-    leave: Rc<Leave>,
+pub(super) struct Leaving {
+    pub title: &'static str,
+    pub yes: &'static str,
+    pub leave: Rc<Leave>,
 }
 
-type Leave = dyn Fn(&mut MainWindow, &mut Window, &mut Context<MainWindow>);
+pub(super) type Leave = dyn Fn(&mut MainWindow, &mut Window, &mut Context<MainWindow>);
 
 impl MainWindow {
     /// Every way to quit goes through here, except when the system ends the app. Then only what can be done at once is done.
@@ -91,7 +91,7 @@ impl MainWindow {
     }
 
     /// Saves everything first. Then it asks, or leaves at once.
-    fn leave(&self, leaving: Leaving, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn leave(&self, leaving: Leaving, window: &mut Window, cx: &mut Context<Self>) {
         let documents = self.shared.app.documents.clone();
         let clock = cx.background_executor().clone();
         cx.spawn_in(window, async move |main, cx| {

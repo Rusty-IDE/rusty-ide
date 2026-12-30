@@ -126,6 +126,7 @@ impl Render for SettingsPage {
             self.notifications(),
             self.terminal(),
             self.startup(),
+            self.updates(),
         ]))
     }
 }

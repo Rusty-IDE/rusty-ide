@@ -12,7 +12,7 @@ use rusty_app::processes::State;
 use super::MainWindow;
 
 impl MainWindow {
-    /// What went wrong, above the page.
+    /// A new version and what went wrong, above the page.
     pub(super) fn draw_notices(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let problems = self
             .shared
@@ -35,6 +35,7 @@ impl MainWindow {
         v_flex()
             .flex_none()
             .w_full()
+            .children(self.draw_update(cx))
             .children(problems)
             .children(failed)
     }

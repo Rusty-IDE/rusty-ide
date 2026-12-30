@@ -2,17 +2,14 @@
 
 use gpui_kit::{
     component::{
-        button::Button,
         setting::{SettingField, SettingGroup, SettingItem, SettingPage},
-        v_flex, IconName, Sizable as _,
+        IconName,
     },
-    TestSupportExt as _, *,
+    *,
 };
 use rusty_app::{notifications::Notifications, settings::NotifyAbout};
 
-use crate::rows::quiet;
-
-use super::{view::page, SettingsPage};
+use super::{attempt::Attempt, view::page, SettingsPage};
 
 impl SettingsPage {
     pub(super) fn notifications(&self) -> SettingPage {
@@ -62,55 +59,13 @@ impl SettingsPage {
     }
 }
 
-/// Shows a notification, and why that does not work.
-pub struct TryOut {
-    notifications: Notifications,
-    /// What came of it, for the user.
-    result: Option<SharedString>,
-}
-
-impl TryOut {
-    pub fn new(notifications: Notifications) -> Self {
-        Self {
-            notifications,
-            result: None,
+/// Shows a notification, or why that does not work.
+pub(super) fn try_out(notifications: Notifications) -> Attempt {
+    Attempt::new("try-notification", "Send one", move || {
+        let notifications = notifications.clone();
+        async move {
+            let sent = notifications.try_out().await;
+            sent.map_or_else(|why| why, |()| "It was sent.".into())
         }
-    }
-
-    fn try_out(&self, cx: &mut Context<Self>) {
-        let notifications = self.notifications.clone();
-        cx.spawn(async move |part, cx| {
-            let result = match notifications.try_out().await {
-                Ok(()) => "It was sent.".into(),
-                Err(why) => why.into(),
-            };
-            let shown = part.update(cx, |part, cx| {
-                part.result = Some(result);
-                cx.notify();
-            });
-            // The tab may be closed already.
-            drop(shown);
-        })
-        .detach();
-    }
-}
-
-impl Render for TryOut {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let result = self.result.clone();
-        let result = result.map(|result| {
-            let id = "notification-result";
-            quiet(result, cx).id(id).test_support()
-        });
-        v_flex()
-            .items_start()
-            .gap_2()
-            .child(
-                Button::new("try-notification")
-                    .small()
-                    .label("Send one")
-                    .on_click(cx.listener(|part, _, _, cx| part.try_out(cx))),
-            )
-            .children(result)
-    }
+    })
 }

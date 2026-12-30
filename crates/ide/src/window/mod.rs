@@ -4,7 +4,7 @@
 //! Draws the title bar, the rail (`rail.rs`), the [sidebar](crate::sidebar) beside the [tabs](crate::tabs) on one side or two, what went
 //! wrong (`notices.rs`) and the
 //! bar at the bottom with the work in the background (`processes.rs`). `bottom.rs` is the place of the terminals. `open.rs` opens the tabs and panels, `make.rs` makes the tabs, `leave.rs` asks before
-//! something is lost, and `place.rs` remembers where the window was. `usage.rs` tells what is left of a
+//! something is lost, and `place.rs` remembers where the window was. `update.rs` offers a new version, and `usage.rs` tells what is left of a
 //! subscription.
 //!
 //! # State it owns
@@ -18,6 +18,7 @@ mod open;
 pub mod place;
 mod processes;
 mod rail;
+mod update;
 mod usage;
 
 use std::{collections::HashSet, sync::Arc};
@@ -127,6 +128,7 @@ impl MainWindow {
             self.open(What::Integrations, window, cx);
         }
         self.open_clicked(window, cx);
+        self.follow_update(window, cx);
         cx.notify();
     }
 

@@ -5,7 +5,7 @@ use std::{fs::File, io, path::Path};
 use flate2::read::GzDecoder;
 use tar::{Archive, Entry};
 
-use super::not_saved;
+use crate::download::not_saved;
 
 /// Saves one file of the archive here, ready to run. The rest stays inside.
 pub fn one_file(archive: &Path, wanted: &str, target: &Path) -> Result<(), String> {
