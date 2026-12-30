@@ -1,6 +1,7 @@
 //! Everything that is shown in a tab.
 //!
-//! - `tab.rs` says what a tab is, and `space/` is the place where they are open.
+//! - `tab.rs` says what a tab is, and `space/` is a place where they are open. `sides/` puts two of these beside
+//!   each other.
 //! - Each kind of tab has a folder: [`changes`], [`chat`], [`conflict`], [`difference`], [`mod@file`], [`health`], [`history`], [`integrations`], [`library`], [`projects`], [`settings`] and
 //!   [`terminal`]. In it, `mod.rs` has the state and the logic, `tab.rs` what it is as a [`Tab`], and `view.rs` draws it. A bigger one has more files for its parts.
 //!
@@ -18,11 +19,13 @@ pub mod integrations;
 pub mod library;
 pub mod projects;
 pub mod settings;
+mod sides;
 mod space;
 mod tab;
 pub mod terminal;
 
 pub use self::{
-    space::{Duplicate, Tabs},
+    sides::{Side, Sides},
+    space::{Duplicate, Neighbour, Tabs},
     tab::{AnyTab, Features, State, Tab, What},
 };

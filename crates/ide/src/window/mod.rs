@@ -1,7 +1,7 @@
 //! The frame around everything.
 //!
 //! # What it does
-//! Draws the title bar, the rail (`rail.rs`), the [sidebar](crate::sidebar) beside the [tabs](crate::tabs), what went
+//! Draws the title bar, the rail (`rail.rs`), the [sidebar](crate::sidebar) beside the [tabs](crate::tabs) on one side or two, what went
 //! wrong (`notices.rs`) and the
 //! bar at the bottom with the work in the background (`processes.rs`). `bottom.rs` is the place of the terminals. `open.rs` opens the tabs and panels, `make.rs` makes the tabs, `leave.rs` asks before
 //! something is lost, and `place.rs` remembers where the window was.
@@ -40,8 +40,8 @@ use rusty_app::{
 use crate::{
     shared::{follow, name_of, Shared},
     sidebar::{chats::ChatList, OpenTab, Sidebar},
-    tabs::{Duplicate, Tabs, What},
-    theme, CloseTab, ToggleTerminals,
+    tabs::{Duplicate, Sides, What},
+    theme, CloseTab, MoveTab, OtherSide, ToggleTerminals,
 };
 
 use self::bottom::Bottom;
@@ -50,7 +50,7 @@ use self::bottom::Bottom;
 pub struct MainWindow {
     shared: Shared,
     place: Entity<Place>,
-    tabs: Entity<Tabs>,
+    sides: Entity<Sides>,
     bottom: Bottom,
     sidebar: Entity<Sidebar>,
     open: Option<OpenProject>,
@@ -76,7 +76,7 @@ impl MainWindow {
         let shared = Shared::new(app, cx);
         let place = follow(shared.app.projects.place(), cx);
         let processes = follow(shared.app.processes.shown(), cx);
-        let tabs = cx.new(|_| Tabs::new("Pick a file or a chat on the left.", Vec::new()));
+        let sides = cx.new(|cx| Sides::new(shared.app.memory.clone(), window, cx));
         let bottom = Bottom::new(cx);
         let sidebar = cx.new(|_| Sidebar::new());
         let mut subscriptions = vec![
@@ -86,7 +86,7 @@ impl MainWindow {
             cx.subscribe_in(&sidebar, window, Self::open_wanted),
             cx.observe(&shared.problems, |_, _, cx| cx.notify()),
             cx.observe(&shared.state, |_, _, cx| cx.notify()),
-            cx.subscribe_in(&tabs, window, Self::duplicate),
+            cx.subscribe_in(&sides, window, Self::duplicate),
             cx.observe_in(&shared.settings, window, |main, _, window, cx| {
                 main.look(window, cx)
             }),
@@ -97,7 +97,7 @@ impl MainWindow {
         let mut main = Self {
             shared,
             place: place.clone(),
-            tabs,
+            sides,
             bottom,
             sidebar,
             open: None,
@@ -124,9 +124,9 @@ impl MainWindow {
         self.open(wanted.0.clone(), window, cx);
     }
 
-    fn duplicate(
+    fn duplicate<T>(
         &mut self,
-        _: &Entity<Tabs>,
+        _: &Entity<T>,
         wanted: &Duplicate,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -165,7 +165,8 @@ impl MainWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        for place in [&self.tabs, self.bottom.tabs()] {
+        let [left, right] = self.sides.read(cx).both().map(Entity::clone);
+        for place in [&left, &right, self.bottom.tabs()] {
             place.update(cx, |tabs, cx| tabs.close_all(these, window, cx));
         }
     }
@@ -227,7 +228,7 @@ impl MainWindow {
             .visible(self.bottom.is_open(cx))
             .child(self.bottom.tabs().clone());
         let tabs = v_resizable("tabs-and-bottom")
-            .child(resizable_panel().child(self.tabs.clone()))
+            .child(resizable_panel().child(self.sides.clone()))
             .child(bottom);
         h_resizable("middle")
             .child(sidebar)
@@ -256,8 +257,15 @@ impl Render for MainWindow {
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .on_action(cx.listener(|main, _: &CloseTab, window, cx| {
-                main.tabs
-                    .update(cx, |tabs, cx| tabs.close_in_front(window, cx));
+                main.sides
+                    .update(cx, |sides, cx| sides.close_in_front(window, cx));
+            }))
+            .on_action(cx.listener(|main, _: &MoveTab, window, cx| {
+                main.sides
+                    .update(cx, |sides, cx| sides.move_in_front(window, cx));
+            }))
+            .on_action(cx.listener(|main, _: &OtherSide, window, cx| {
+                main.sides.update(cx, |sides, cx| sides.switch(window, cx));
             }))
             .on_action(cx.listener(|main, _: &ToggleTerminals, window, cx| {
                 main.toggle_terminals(window, cx);

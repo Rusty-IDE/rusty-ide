@@ -17,7 +17,7 @@ use super::ChatList;
 impl ChatList {
     fn draw_chat(&self, saved: &SavedChat, cx: &mut Context<Self>) -> impl IntoElement {
         let (id, what) = (saved.id, What::Chat(saved.id));
-        let is_shown = self.tabs.read(cx).in_front() == Some(&what);
+        let is_shown = self.sides.read(cx).is_in_front(&what, cx);
         let theme = cx.theme();
         let hover = theme.accent;
         v_flex()
@@ -67,7 +67,7 @@ impl ChatList {
 
     /// Whether the agent works in it or waits for the user.
     fn draw_state(&self, saved: &SavedChat, cx: &App) -> Option<impl IntoElement> {
-        let state = self.tabs.read(cx).state(&What::Chat(saved.id), cx)?;
+        let state = self.sides.read(cx).state(&What::Chat(saved.id), cx)?;
         let (text, color) = match state {
             State::Asks => ("asks you", cx.theme().warning),
             State::Working => ("working", cx.theme().primary),

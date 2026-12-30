@@ -13,7 +13,7 @@ use gpui_kit::{
 
 use crate::tabs::State;
 
-use super::{Duplicate, Open, Tabs};
+use super::{Duplicate, Move, Open, Tabs};
 
 /// A longer title is cut.
 const WIDEST: Pixels = px(220.);
@@ -84,7 +84,17 @@ impl Tabs {
             .on_click(move |_, window, cx| {
                 closes.update(cx, |tabs, cx| tabs.want_to_close(number, window, cx));
             });
-        menu.separator().item(duplicate).item(close)
+        let (moves, tabs) = (tabs.clone(), tabs.read(cx));
+        let move_away = tabs.neighbour.as_ref().map(|neighbour| {
+            PopupMenuItem::new(neighbour.label)
+                .disabled(!tabs.can_move(cx))
+                .on_click(move |_, _, cx| moves.update(cx, |_, cx| cx.emit(Move(number))))
+        });
+        let menu = menu.separator().item(duplicate);
+        move_away
+            .into_iter()
+            .fold(menu, PopupMenu::item)
+            .item(close)
     }
 }
 

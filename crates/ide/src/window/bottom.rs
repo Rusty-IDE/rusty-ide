@@ -79,7 +79,7 @@ impl MainWindow {
     pub(super) fn toggle_terminals(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.bottom.is_open(cx) {
             self.bottom.is_open = false;
-            self.tabs.update(cx, |tabs, cx| tabs.focus(window, cx));
+            self.sides.update(cx, |sides, cx| sides.focus(window, cx));
         } else if self.bottom.tabs.read(cx).in_front().is_some() {
             let tabs = self.bottom.show(cx);
             tabs.update(cx, |tabs, cx| tabs.focus(window, cx));
@@ -101,7 +101,7 @@ impl MainWindow {
         let is_empty = self.bottom.tabs.read(cx).in_front().is_none();
         if self.bottom.is_open && is_empty {
             self.bottom.is_open = false;
-            self.tabs.update(cx, |tabs, cx| tabs.focus(window, cx));
+            self.sides.update(cx, |sides, cx| sides.focus(window, cx));
         }
         cx.notify();
     }

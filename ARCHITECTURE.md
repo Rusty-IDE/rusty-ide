@@ -125,7 +125,7 @@ The window has two places in which things are mounted, and each place knows only
 crates/ide/src
   window/            the frame: rail, title, bar at the bottom. `make.rs` makes the tabs, `open.rs` opens them
                      `bottom.rs` = the place of the terminals, below the others
-  tabs/              tab.rs = what a tab is     space/ = where they are open
+  tabs/              tab.rs = what a tab is     space/ = where they are open     sides/ = two of these
     changes/  chat/  difference/  file/  health/  integrations/  library/  projects/  settings/  terminal/
   mountable.rs       what a tab and a panel have in common
   lines.rs           shows changed lines, for the tabs that have some
@@ -160,8 +160,14 @@ A panel opens nothing itself. It says what the user wants, and the window opens 
 What is in the background is not drawn, but keeps its state and goes on working. A new tab is a folder, a value of `What`, and
 a line in `window/make.rs`. A new panel is a folder and a line in `window/open.rs`.
 
-There are two places for tabs, both a `Tabs`: the large one, and the one at the bottom for terminals. `window/open.rs` decides
-where a tab goes.
+There are two places for tabs: the large one, and the one at the bottom for terminals. `window/open.rs` decides where a tab
+goes. The one at the bottom is a `Tabs`. The large one is `Sides`, which has two of them, left and right, and shows only those
+in which something is open:
+
+- The side the user clicked last is the one in use, with a line above it. What is opened goes there, or to the tab that has it
+  already, on any side.
+- The changes of a chat open on the side opposite the chat, so both are visible.
+- A tab that is moved is not closed. `Tabs::take` and `Tabs::put` hand it over, and it does not notice. So a chat goes on.
 
 ## What a message asks for
 
@@ -442,7 +448,9 @@ What has to be done, as far as we know today:
 - One window, one project. Opening another folder closes the first one.
 - Terminals are not restored after a restart. A place such as `src/main.rs:12` is searched from the folder where the terminal
   was started, also after a `cd`.
-- Two tabs side by side are not possible yet.
+- There are two sides for tabs at most. A tab is moved with its menu or a key, not by dragging it, and the sides are not
+  restored after a restart.
+- After a tab was moved, some lists in it begin at the top again, such as those of Code Health. Files keep their place.
 - What the user types while the agent runs a command may be listed as a change of the agent.
 - When the system shuts down, there are 200 ms to save. A slow disk may need longer.
 - A folder without Git is not analysed, and neither are worktrees that were not opened as the project.

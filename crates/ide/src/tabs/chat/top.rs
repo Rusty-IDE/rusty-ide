@@ -18,7 +18,7 @@ impl Chat {
     pub(super) fn draw_top(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let picks = h_flex()
             .min_w_0()
-            .overflow_hidden()
+            .flex_wrap()
             .gap_2()
             .child(self.draw_model(cx))
             .children(self.draw_efforts(cx))
@@ -33,10 +33,14 @@ impl Chat {
             .child(auto_mode::switch(&self.shared, cx).label("Auto mode"))
             .child(self.draw_state(cx));
         h_flex()
-            .h(rems(2.25))
+            // Beside another tab there may be no space for one line.
+            .min_h(rems(2.25))
             .flex_none()
+            .flex_wrap()
             .px_4()
-            .gap_3()
+            .py_1()
+            .gap_x_3()
+            .gap_y_1()
             .justify_between()
             .border_b_1()
             .border_color(cx.theme().border)

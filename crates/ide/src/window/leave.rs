@@ -97,7 +97,7 @@ impl MainWindow {
         cx.spawn_in(window, async move |main, cx| {
             let saved = documents.settle_all().with_timeout(PATIENCE, &clock).await;
             main.update_in(cx, |main, window, cx| {
-                let mut lost = main.tabs.read(cx).loses(cx);
+                let mut lost = main.sides.read(cx).loses(cx);
                 lost.extend(main.bottom.tabs().read(cx).loses(cx));
                 if !matches!(saved, Ok(Ok(()))) {
                     lost.insert(LOST);

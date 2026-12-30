@@ -13,7 +13,7 @@ use crate::{
         git::Repositories,
         AnyPanel,
     },
-    tabs::What,
+    tabs::{Side, What},
 };
 
 use super::{MainWindow, OpenProject};
@@ -26,8 +26,8 @@ impl MainWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (shared, tabs) = (self.shared.clone(), self.tabs.clone());
-        let chats = cx.new(|cx| ChatList::new(shared.clone(), project.clone(), tabs, cx));
+        let (shared, sides) = (self.shared.clone(), self.sides.clone());
+        let chats = cx.new(|cx| ChatList::new(shared.clone(), project.clone(), sides, cx));
         let files = cx.new(|cx| FileTree::new(shared.clone(), project.clone(), cx));
         let moved = cx.subscribe_in(&files, window, |main, _, moved, window, cx| {
             main.file_moved(moved, window, cx);
@@ -55,22 +55,29 @@ impl MainWindow {
     fn file_moved(&mut self, moved: &Moved, window: &mut Window, cx: &mut Context<Self>) {
         let is_old =
             |what: &What| matches!(what, What::File(path) if path.starts_with(&moved.from));
-        let open: Vec<_> = self
-            .tabs
-            .read(cx)
-            .all()
-            .filter(|what| is_old(what))
-            .cloned()
-            .collect();
+        let sides = self.sides.read(cx);
+        let in_use = sides.in_use();
+        let open_on = |side| {
+            let all = sides.tabs(side).read(cx).all();
+            let old = all.filter(|what| is_old(what)).cloned();
+            old.collect::<Vec<_>>()
+        };
+        let open = [Side::Left, Side::Right].map(|side| (side, open_on(side)));
         self.close_all(is_old, window, cx);
         let Some(to) = &moved.to else {
             return;
         };
-        for what in open {
-            if let Some(new) = what.moved(&moved.from, to) {
-                self.open(new, window, cx);
+        for (side, files) in open {
+            self.use_side(side, cx);
+            for new in files.iter().filter_map(|what| what.moved(&moved.from, to)) {
+                self.open_another(new, window, cx);
             }
         }
+        self.use_side(in_use, cx);
+    }
+
+    fn use_side(&self, side: Side, cx: &mut Context<Self>) {
+        self.sides.update(cx, |sides, cx| sides.use_side(side, cx));
     }
 
     /// Goes to the tab with this, or opens one.
@@ -78,8 +85,8 @@ impl MainWindow {
         // Another terminal is wanted, not one that may be busy.
         let is_open = !matches!(what, What::Terminal(_))
             && self
-                .tabs
-                .update(cx, |tabs, cx| tabs.show(&what, window, cx));
+                .sides
+                .update(cx, |sides, cx| sides.show(&what, window, cx));
         if !is_open {
             self.open_another(what, window, cx);
         }
@@ -88,12 +95,13 @@ impl MainWindow {
     /// Opens a tab, even when there is one with the same thing.
     pub(super) fn open_another(&mut self, what: What, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(tab) = self.make(&what, window, cx) {
-            let place = if matches!(what, What::Terminal(_)) {
-                self.bottom.show(cx)
+            if matches!(what, What::Terminal(_)) {
+                let bottom = self.bottom.show(cx);
+                bottom.update(cx, |tabs, cx| tabs.add(what, tab, window, cx));
             } else {
-                &self.tabs
-            };
-            place.update(cx, |tabs, cx| tabs.add(what, tab, window, cx));
+                self.sides
+                    .update(cx, |sides, cx| sides.add(what, tab, window, cx));
+            }
         }
     }
 
@@ -129,8 +137,8 @@ impl MainWindow {
             chat.pick_skill(skill, cx);
             chat.write(message, window, cx);
         });
-        self.tabs.update(cx, |tabs, cx| {
-            tabs.add(What::Chat(id), Rc::new(chat), window, cx);
+        self.sides.update(cx, |sides, cx| {
+            sides.add(What::Chat(id), Rc::new(chat), window, cx);
         });
     }
 

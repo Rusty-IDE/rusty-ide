@@ -158,6 +158,9 @@ impl MainWindow {
             &chat,
             window,
             move |main, _, _: &ShowChanges, window, cx| {
+                let chat = What::Chat(id);
+                main.sides
+                    .update(cx, |sides, cx| sides.keep_visible(&chat, cx));
                 main.open(What::Changes(id), window, cx);
             },
         );

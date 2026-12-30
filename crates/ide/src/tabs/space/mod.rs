@@ -8,9 +8,7 @@
 //!
 //! # Why it is built this way
 //! It knows only the interface, not what kinds of tabs there are. The [window](crate::window) makes them.
-//!
-//! # Known weaknesses
-//! Two tabs side by side, as in the first Rusty, are not possible yet.
+//! Two of them can be beside each other. That is [`Sides`](super::Sides), and here only the [`Neighbour`] is known.
 
 mod strip;
 
@@ -36,6 +34,13 @@ pub struct Tabs {
     shown: usize,
     /// So that every tab has a number of its own.
     opened: usize,
+    neighbour: Option<Neighbour>,
+}
+
+/// The place to which the user can move a tab.
+pub struct Neighbour {
+    pub tabs_there: WeakEntity<Tabs>,
+    pub label: &'static str,
 }
 
 struct Open {
@@ -48,7 +53,11 @@ struct Open {
 /// The user wants a second tab with the same thing.
 pub struct Duplicate(pub What);
 
+/// The user wants the tab with this number in the neighbour.
+pub struct Move(pub usize);
+
 impl EventEmitter<Duplicate> for Tabs {}
+impl EventEmitter<Move> for Tabs {}
 
 impl Tabs {
     pub fn new(hint: &'static str, buttons: Vec<AnyAction>) -> Self {
@@ -58,7 +67,19 @@ impl Tabs {
             open: Vec::new(),
             shown: 0,
             opened: 0,
+            neighbour: None,
         }
+    }
+
+    pub fn put_beside(&mut self, neighbour: Neighbour) {
+        self.neighbour = Some(neighbour);
+    }
+
+    /// Moving the only tab there is would change nothing.
+    pub fn can_move(&self, cx: &App) -> bool {
+        let there = self.neighbour.as_ref();
+        let there = there.and_then(|neighbour| neighbour.tabs_there.upgrade());
+        there.is_some_and(|there| self.open.len() > 1 || !there.read(cx).open.is_empty())
     }
 
     /// Gives the keys to the tab in front.
@@ -93,16 +114,27 @@ impl Tabs {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        tab.mount(window, cx);
+        self.put(what, tab, window, cx);
+    }
+
+    /// The same for a tab that was open in another place.
+    pub fn put(
+        &mut self,
+        what: What,
+        tab: Rc<dyn AnyTab>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.opened += 1;
         let place = self.place_shown().map_or(0, |shown| shown + 1);
         let open = Open {
             number: self.opened,
             what,
             _follows: tab.observe(cx),
-            tab: tab.clone(),
+            tab,
         };
         self.open.insert(place, open);
-        tab.mount(window, cx);
         self.bring_to_front(place, window, cx);
     }
 
@@ -174,15 +206,26 @@ impl Tabs {
     }
 
     fn close(&mut self, number: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(place) = self.open.iter().position(|open| open.number == number) else {
-            return;
-        };
-        let closed = self.open.remove(place);
-        closed.tab.unmount(window, cx);
+        if let Some((_, closed)) = self.take(Some(number), window, cx) {
+            closed.unmount(window, cx);
+        }
+    }
+
+    /// Takes a tab away without closing it, or the one in front. The next one comes to the front.
+    pub fn take(
+        &mut self,
+        number: Option<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<(What, Rc<dyn AnyTab>)> {
+        let number = number.unwrap_or(self.shown);
+        let place = self.open.iter().position(|open| open.number == number)?;
+        let taken = self.open.remove(place);
         cx.notify();
         if self.shown == number && !self.open.is_empty() {
             self.bring_to_front(place.min(self.open.len() - 1), window, cx);
         }
+        Some((taken.what, taken.tab))
     }
 
     fn bring_to_front(&mut self, place: usize, window: &mut Window, cx: &mut Context<Self>) {

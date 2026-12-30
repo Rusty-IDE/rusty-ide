@@ -50,6 +50,9 @@ Files save themselves while you type. When the agent or another program changes 
 text to keep. New files and folders are made in the panel, and a right click on a file renames or deletes it. Deleted files go to
 the Trash.
 
+Two tabs can be beside each other: right click a tab to move it to the other side, or press `cmd-\`. `cmd-alt-\` goes to the
+other side.
+
 Terminals are at the bottom: ``ctrl-` `` shows and hides them. `cmd-F` searches in one, `cmd-K` clears it, and a click with `cmd` opens
 an address or a place such as `src/main.rs:12`.
 

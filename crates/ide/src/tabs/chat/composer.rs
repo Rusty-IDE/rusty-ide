@@ -39,6 +39,8 @@ impl Chat {
         };
         let hint = div()
             .flex_1()
+            .min_w_0()
+            .truncate()
             .px_2()
             .text_xs()
             .text_color(cx.theme().muted_foreground)

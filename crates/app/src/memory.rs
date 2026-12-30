@@ -15,6 +15,8 @@ pub struct Memory {
     pub folders: Vec<PathBuf>,
     /// Where the window was.
     pub window: Option<WindowPlace>,
+    /// How much of the place for the tabs the right side has, when there are two. 1 is all of it.
+    pub right_side: Option<f32>,
 }
 
 /// Where a window is on the screen, in pixels.

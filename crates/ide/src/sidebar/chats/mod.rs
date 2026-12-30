@@ -11,14 +11,14 @@ use rusty_app::{
     projects::Project,
 };
 
-use crate::{shared::Shared, tabs::Tabs};
+use crate::{shared::Shared, tabs::Sides};
 
 /// See the module.
 pub struct ChatList {
     shared: Shared,
     project: Arc<Project>,
     /// Knows which chats are open, and how they are.
-    tabs: Entity<Tabs>,
+    sides: Entity<Sides>,
     /// The one used last first.
     saved: Vec<SavedChat>,
     _follows: Subscription,
@@ -29,14 +29,14 @@ impl ChatList {
     pub fn new(
         shared: Shared,
         project: Arc<Project>,
-        tabs: Entity<Tabs>,
+        sides: Entity<Sides>,
         cx: &mut Context<Self>,
     ) -> Self {
         Self {
             shared,
             project,
-            _follows: cx.observe(&tabs, |_, _, cx| cx.notify()),
-            tabs,
+            _follows: cx.observe(&sides, |_, _, cx| cx.notify()),
+            sides,
             saved: Vec::new(),
         }
     }
