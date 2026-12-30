@@ -7,7 +7,7 @@ use rusty_code_health::{Band, Category, FileHealth, Finding};
 
 use crate::analysis::AnalysedFile;
 
-use super::advice::how_to_fix;
+use super::{advice::how_to_fix, of_infrastructure};
 
 /// Something that is wrong with a file.
 pub struct Issue<'a> {
@@ -27,9 +27,16 @@ impl AnalysedFile {
         self.health().map(Band::of)
     }
 
+    /// Such as "Terraform". `None` for code.
+    pub fn technology(&self) -> Option<&'static str> {
+        self.runs_on.map(|one| of_infrastructure::name(one.kind))
+    }
+
     /// Its lines without empty ones and comments.
     pub fn lines(&self) -> u32 {
-        self.metrics.as_ref().map_or(0, |metrics| metrics.nloc)
+        let of_code = self.metrics.as_ref().map(|metrics| metrics.nloc);
+        let lines = of_code.or_else(|| Some(self.runs_on?.lines));
+        lines.unwrap_or_default()
     }
 
     /// Whether it changes more often than most, also in the last time.
@@ -104,7 +111,7 @@ impl<'a> Issue<'a> {
         name_of_kind(&self.finding.detector)
     }
 
-    /// The function or class. `None` when it is about the whole file.
+    /// The function or class, or what has the issue in Terraform and others. `None` when it has no name.
     pub fn place(&self) -> Option<&'a str> {
         let finding = self.finding;
         finding.function.as_deref().or(finding.class.as_deref())
@@ -113,6 +120,17 @@ impl<'a> Issue<'a> {
     /// The first and the last line.
     pub fn lines(&self) -> (u32, u32) {
         (self.finding.start_line, self.finding.end_line)
+    }
+
+    /// Whether it is about the whole file, and not about some lines.
+    pub fn is_whole_file(&self) -> bool {
+        let has_lines = self.is_dangerous() || is_about(self.finding, Category::Infrastructure);
+        self.place().is_none() && !has_lines
+    }
+
+    /// Whether somebody could misuse it.
+    pub fn is_dangerous(&self) -> bool {
+        is_about(self.finding, Category::Security)
     }
 
     /// Why it is one, in a sentence.
@@ -136,12 +154,19 @@ impl<'a> Issue<'a> {
 
     /// Whether it is about how the file was changed, and not about its code.
     pub fn is_history(&self) -> bool {
-        self.finding.category == Category::Organizational
+        is_about(self.finding, Category::Organizational)
     }
 }
 
-/// `nested_complexity` is "Nested complexity" for people.
+fn is_about(finding: &Finding, category: Category) -> bool {
+    finding.category == category
+}
+
+/// `nested_complexity` is "Nested complexity" for people, and `tf_unused_local` is "Terraform: unused local".
 pub fn name_of_kind(id: &str) -> String {
+    if let Some((topic, rest)) = of_infrastructure::topic(id) {
+        return format!("{topic}: {}", rest.replace('_', " "));
+    }
     let mut letters = id.chars();
     let first = letters.next().map(|first| first.to_ascii_uppercase());
     let name: String = first.into_iter().chain(letters).collect();

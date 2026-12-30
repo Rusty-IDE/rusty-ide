@@ -421,6 +421,17 @@ failed is tried again with the next change.
 
 A project of 1,800 files takes about 6 seconds the first time, and less than one after a change. It uses half of the processors at most.
 
+### Infrastructure
+
+Files such as Terraform, pipelines, Docker and Kubernetes are analysed with the code (`infrastructure.rs`). `RunsOn` in an
+`AnalysedFile` tells them apart. The core has the rules in the crate `rusty-infra-analysis`, and `of_infrastructure.rs` has the names
+and the advice for people.
+
+- Nobody imports them, so all folders are looked through. YAML counts only when its name, folder or beginning says what it is for.
+- Some rules compare files, such as a variable that no other file uses. So all are read and judged every time, which takes less
+  than half a second for 4,500 files.
+- A new issue about security is always worse for `code_not_worse`, whatever the score. One open door costs a good file few points.
+
 ### What the user sees of it
 
 The Code Health tab (`ide/src/tabs/health`) shows the selected repository. `Health` in `app/src/analysis/health` makes what it
@@ -573,7 +584,8 @@ What has to be done, as far as we know today:
 - What the user types while the agent runs a command may be listed as a change of the agent.
 - When the system shuts down, there are 200 ms to save. A slow disk may need longer.
 - A folder without Git is not analysed, and neither are worktrees that were not opened as the project.
-- Which files belong together comes from imports only. For Ruby, not even these are known.
+- Which files belong together comes from imports only. For Ruby, not even these are known, and neither is who uses a module of Terraform.
+- "Over time" shows only the code, and not files such as Terraform.
 - When one repository uses another one, `blast_radius` does not see that. Its answer says so.
 - Rules about imports look at the files on the disk, so they do not see the drafts of virtual mode.
 - The points of the line "Over time" have the same distance from each other, however many days are between them.

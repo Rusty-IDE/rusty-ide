@@ -14,9 +14,10 @@ use tokio_util::sync::CancellationToken;
 use crate::{processes::SignsOfLife, threads::blocking};
 
 use super::{
+    infrastructure::{self, Infrastructure},
     judge::Judge,
     languages,
-    measure::{measure, Measured},
+    measure::{in_parallel, measure, Measured},
     rules::Rules,
     AnalysedFile, Analysis,
 };
@@ -38,6 +39,7 @@ pub struct Known {
     /// `None` when nothing was committed yet, for example.
     pub history: Option<Arc<GitSnapshot>>,
     pub rules: Rules,
+    pub infrastructure: Infrastructure,
 }
 
 impl Known {
@@ -53,10 +55,18 @@ impl Known {
             .analysis
             .files
             .iter()
+            .filter(|file| file.runs_on.is_none())
             .filter_map(Measured::again)
             .collect();
         let history = self.history.as_ref().map(|history| &history.index);
-        Judge::new(&files, &self.snapshot, history, self.rules.limits())
+        let limits = self.rules.limits();
+        Judge::new(
+            &files,
+            &self.snapshot,
+            history,
+            limits,
+            &self.infrastructure,
+        )
     }
 }
 
@@ -104,12 +114,16 @@ impl Analyser {
         blocking(move || {
             let index = history.as_ref().map(|history| &history.index);
             let measured = measure(&files, &before, &stop);
-            let judge = Judge::new(&measured, &files, index, rules.limits());
+            let (infrastructure, texts) = infrastructure::read(Path::new(&files.graph.id.0), &stop);
+            let judge = Judge::new(&measured, &files, index, rules.limits(), &infrastructure);
+            let more = in_parallel(&texts, &stop, |(path, text)| {
+                judge.look_at_infrastructure(path, text)
+            });
+            let code = measured.into_iter().map(|file| judge.look_at(file));
+            let mut all: Vec<_> = code.chain(more.into_iter().flatten()).collect();
+            all.sort_unstable_by(|one, other| one.path.cmp(&other.path));
             let analysis = Analysis {
-                files: measured
-                    .into_iter()
-                    .map(|file| judge.look_at(file))
-                    .collect(),
+                files: all,
                 without_history,
                 without_rules: rules.problem.clone(),
                 ..Analysis::default()
@@ -119,6 +133,7 @@ impl Analyser {
                 snapshot: files,
                 history,
                 rules,
+                infrastructure,
             })
         })
         .await

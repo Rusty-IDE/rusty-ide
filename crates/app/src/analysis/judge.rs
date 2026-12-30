@@ -7,9 +7,11 @@ use rusty_code_health::{
     ScoringConfig,
 };
 use rusty_git_analysis::{FileSignals, GitIndex};
-use rusty_repo_model::repository_intelligence::RepositorySnapshot;
+use rusty_repo_model::repository_intelligence::{RepositorySnapshot, RootRelativePath};
 
-use super::{connections::Connections, measure::Measured, AnalysedFile};
+use super::{
+    connections::Connections, infrastructure::Infrastructure, measure::Measured, AnalysedFile,
+};
 
 /// Knows all files, because copies, tests and users of a file are in other files.
 pub struct Judge<'a> {
@@ -21,6 +23,7 @@ pub struct Judge<'a> {
     history: Option<&'a GitIndex>,
     limits: DetectorConfig,
     points: ScoringConfig,
+    infrastructure: &'a Infrastructure,
 }
 
 impl<'a> Judge<'a> {
@@ -29,6 +32,7 @@ impl<'a> Judge<'a> {
         snapshot: &'a RepositorySnapshot,
         history: Option<&'a GitIndex>,
         limits: DetectorConfig,
+        infrastructure: &'a Infrastructure,
     ) -> Self {
         let connections = Connections::new(snapshot, files);
         let measured = files
@@ -43,7 +47,26 @@ impl<'a> Judge<'a> {
             history,
             limits,
             points: ScoringConfig::default(),
+            infrastructure,
         }
+    }
+
+    /// This text of a file, whatever it is about.
+    pub fn look_at_text(&self, path: &str, text: &[u8]) -> Option<AnalysedFile> {
+        let infrastructure = str::from_utf8(text).ok();
+        let infrastructure =
+            infrastructure.and_then(|text| self.look_at_infrastructure(path, text));
+        infrastructure.or_else(|| {
+            let place = RootRelativePath::new(path).ok()?;
+            Some(self.look_at(Measured::new(place, text)))
+        })
+    }
+
+    /// `None` when it is something else.
+    pub fn look_at_infrastructure(&self, path: &str, text: &str) -> Option<AnalysedFile> {
+        let changes = self.changes.get(Path::new(path)).copied();
+        let changes = changes.zip(self.history.map(|history| &history.signal_summary));
+        self.infrastructure.look_at(path, text, changes)
     }
 
     pub fn look_at(&self, file: Measured) -> AnalysedFile {
@@ -70,6 +93,7 @@ impl<'a> Judge<'a> {
             content: file.content,
             is_test: file.is_test,
             metrics: file.metrics,
+            runs_on: None,
         }
     }
 }

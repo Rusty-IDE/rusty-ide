@@ -19,6 +19,7 @@ use crate::{
 use super::*;
 
 mod answers;
+mod infrastructure;
 mod with_agent;
 
 /// Two files with a test. One uses the other, and has a function that is too deep.

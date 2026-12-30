@@ -16,7 +16,7 @@ const RULES: &str = r#"{ "version": 1, "rules": [
   { "id": "no-console", "kind": "pattern", "regex": "console\\.log", "applies": ["src/**"], "severity": "warn", "message": "Use the log." }
 ] }"#;
 
-fn answers(project: &Project) -> Answers {
+pub fn answers(project: &Project) -> Answers {
     Answers {
         code: project.code().clone(),
         git: project.git().clone(),
@@ -198,7 +198,7 @@ async fn it_says_whether_a_score_is_reached() {
     has(&text, &["one: none of 2 files is below 1"]);
 }
 
-fn change(at: &str, before: Option<&str>, after: &str) -> ChangedFile {
+pub fn change(at: &str, before: Option<&str>, after: &str) -> ChangedFile {
     let bytes = |text: &str| text.as_bytes().to_vec();
     ChangedFile {
         before: before.map(bytes),

@@ -3,7 +3,8 @@
 //! # What it does
 //! Every repository of the project is analysed: each file gets a score from 1 to 10, and the reasons for it. `analyser.rs` does
 //! that for one repository. It reads the files with their imports (`languages.rs`) and the history in Git, measures each file
-//! (`measure.rs`), sees who uses it and which tests it has (`connections.rs`), and gives the scores (`judge.rs`). The project can have limits
+//! (`measure.rs`), sees who uses it and which tests it has (`connections.rs`), and gives the scores (`judge.rs`). Files such as Terraform and
+//! pipelines are judged by rules of their own (`infrastructure.rs`). The project can have limits
 //! and rules of its own (`rules.rs`).
 //!
 //! `follow.rs` notices when an analysis is needed, and `process.rs` does what waits, one repository after the other.
@@ -35,6 +36,7 @@ mod code;
 mod connections;
 mod follow;
 mod health;
+mod infrastructure;
 mod judge;
 mod keep;
 mod languages;
@@ -61,12 +63,13 @@ pub use self::{
         ask_to_fix, map, name_of_kind, Band, Filter, FolderHealth, Health, Issue, Kind, Place,
         Severity, Tile, What,
     },
+    infrastructure::RunsOn,
     past::{FileMove, Past, PastScore, Pasts, ScorePast, Scores, PAST},
     process::{AnalyseCode, ANALYSIS},
 };
 
 /// Is raised when [`Analysis`] is written differently.
-const FORMAT: u32 = 2;
+const FORMAT: u32 = 3;
 
 /// What is known about the code of one repository.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -81,7 +84,7 @@ pub struct Analysis {
     pub without_rules: Option<String>,
 }
 
-/// A file of code.
+/// A file of code, or of infrastructure.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AnalysedFile {
     /// From the folder of the repository.
@@ -93,6 +96,8 @@ pub struct AnalysedFile {
     pub users: u32,
     /// The numbers of its functions and classes. `None` when it could not be measured.
     pub metrics: Option<Arc<FileMetrics>>,
+    /// `None` for code.
+    pub runs_on: Option<RunsOn>,
     /// How it was changed in the past.
     pub changes: Option<FileSignals>,
     /// What lowers its score.

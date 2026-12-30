@@ -27,6 +27,7 @@ fn file(path: &str, text: &str) -> AnalysedFile {
             .as_ref()
             .map(|all| score_file(all, &ScoringConfig::default())),
         findings: findings.unwrap_or_default(),
+        runs_on: None,
     }
 }
 

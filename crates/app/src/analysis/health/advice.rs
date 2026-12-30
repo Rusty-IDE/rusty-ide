@@ -1,4 +1,6 @@
-//! How each kind of issue is solved. The user reads it beside the issue, and the agent gets it with the request.
+//! How each kind of issue is solved. `of_infrastructure.rs` has the advice for files such as Terraform. The user reads it beside the issue, and the agent gets it with the request.
+
+use super::of_infrastructure;
 
 /// `kind` is how the core calls it.
 pub fn how_to_fix(kind: &str) -> &'static str {
@@ -24,7 +26,9 @@ pub fn how_to_fix(kind: &str) -> &'static str {
         "prior_defect" => "Mistakes were corrected here again and again. Look at those corrections, find what makes this code fragile, and test exactly that.",
         "ownership_risk" | "developer_congestion" => "Many people change it, and nobody knows all of it. Split it by topic, and make clear with types and tests what must stay true.",
         "knowledge_loss" => "Who knew it best has not worked on it for long. Write down what it does and why, and fix its behaviour with tests.",
-        _ => "Simplify the code in these lines until the numbers are below their limits.",
+        _ => of_infrastructure::how_to_fix(kind).unwrap_or(
+            "Simplify the code in these lines until the numbers are below their limits.",
+        ),
     }
 }
 

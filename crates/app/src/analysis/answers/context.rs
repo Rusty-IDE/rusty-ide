@@ -35,23 +35,13 @@ pub fn say(view: &View<'_>, paths: &[String]) -> String {
 
 fn about_file(view: &View<'_>, file: &AnalysedFile) -> String {
     let path = &*file.path;
-    let users = view.graph.users(path);
-    let used_by = match users.len() {
-        0 => "nothing that imports it".into(),
-        number => format!(
-            "{}: {}",
-            count(number, "file"),
-            view.list(users, MOST_FILES)
-        ),
-    };
     let partners = view.partners(path).map(|pair| {
         let partner = view.shown(text(&pair.partner));
         format!("{partner} ({} times)", pair.support)
     });
     let lines = count(file.lines() as usize, "line");
-    let test = if file.is_test { ", a test" } else { "" };
     let defines = file.metrics.as_deref().map(defines).unwrap_or_default();
-    Card::new(format!("{} ({lines} of code{test})", view.shown(path)))
+    Card::new(format!("{} ({lines}{})", view.shown(path), what(file)))
         .line("Careful", risks(file).join(", "))
         .line("Rules for it", rules(view, path))
         .line("Defines", defines)
@@ -60,7 +50,7 @@ fn about_file(view: &View<'_>, file: &AnalysedFile) -> String {
             "Uses from outside",
             list(view.graph.libraries(path), MOST_OTHERS),
         )
-        .line("Used by", used_by)
+        .line("Used by", used_by(view, file))
         .line("Offers", list(view.offers([path]), MOST_OTHERS))
         .line(
             "Connected by a framework",
@@ -71,6 +61,28 @@ fn about_file(view: &View<'_>, file: &AnalysedFile) -> String {
         .line("History", history(view, file))
         .line("Code health", health(view, file))
         .finish()
+}
+
+fn what(file: &AnalysedFile) -> String {
+    match file.technology() {
+        Some(technology) => format!(", {technology}"),
+        None if file.is_test => " of code, a test".into(),
+        None => " of code".into(),
+    }
+}
+
+fn used_by(view: &View<'_>, file: &AnalysedFile) -> String {
+    let users = view.graph.users(&file.path);
+    match users.len() {
+        // Only imports are known.
+        0 if file.runs_on.is_some() => String::new(),
+        0 => "nothing that imports it".into(),
+        number => format!(
+            "{}: {}",
+            count(number, "file"),
+            view.list(users, MOST_FILES)
+        ),
+    }
 }
 
 /// Why a change of this file needs care.
@@ -87,7 +99,12 @@ pub fn risks(file: &AnalysedFile) -> Vec<String> {
         risks.push(format!("{fixes} commits corrected mistakes in it"));
     }
     if file.health().is_some_and(|score| score < LOW_SCORE) {
-        risks.push("its code is hard to change".into());
+        let why = if file.runs_on.is_some() {
+            "it has many or dangerous issues"
+        } else {
+            "its code is hard to change"
+        };
+        risks.push(why.into());
     }
     risks
 }

@@ -16,6 +16,8 @@ use rusty_repo_model::{
     repository_intelligence::{default_manifest_adapters, ignored_directory, ManifestAdapter},
 };
 
+use super::infrastructure::is_infrastructure;
+
 /// Those that have no list of their own in the core. Ruby is measured, but nobody understands its imports yet.
 const MORE_ENDINGS: [&str; 10] = [
     "rs", "ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs", "rb",
@@ -83,6 +85,9 @@ pub fn matters(path: &Path) -> bool {
     // The chats of Rusty are written all the time.
     if ignored_directory(path).is_some() || path.starts_with(".rusty") {
         return false;
+    }
+    if is_infrastructure(path) {
+        return true;
     }
     let Some(ending) = path.extension().and_then(|ending| ending.to_str()) else {
         // Perhaps a folder that was moved or deleted, with all that is in it.

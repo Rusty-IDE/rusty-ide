@@ -2,9 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use rusty_repo_model::repository_intelligence::RootRelativePath;
-
-use crate::analysis::{judge::Judge, measure::Measured, AnalysedFile, Issue};
+use crate::analysis::{judge::Judge, AnalysedFile, Issue};
 
 use super::{
     folder::hardest,
@@ -47,8 +45,7 @@ pub fn say(view: &View<'_>, paths: &[String], before: &Before) -> String {
 
 /// Another text of a file with its score.
 pub fn judged(judge: &Judge<'_>, path: &str, text: &[u8]) -> Option<AnalysedFile> {
-    let place = RootRelativePath::new(path).ok()?;
-    Some(judge.look_at(Measured::new(place, text)))
+    judge.look_at_text(path, text)
 }
 
 pub fn how_to_improve(advice: &Advice) -> Option<String> {

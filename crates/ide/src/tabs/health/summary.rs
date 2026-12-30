@@ -14,8 +14,8 @@ use super::{
     HealthTab,
 };
 
-const HOW: &str = "Every file starts at 10 and loses points for what is found: long, nested or copied code, missing tests, and a \
-                   restless history. A large file counts more than a small one.";
+const HOW: &str = "Every file starts at 10 and loses points for what is found: long, nested or copied code, missing tests, a \
+                   restless history, and in files such as Terraform and pipelines what is unsafe or left open. A large file counts more than a small one.";
 
 impl HealthTab {
     pub(super) fn draw_summary(&self, health: &Health, cx: &mut Context<Self>) -> impl IntoElement {

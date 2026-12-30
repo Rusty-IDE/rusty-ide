@@ -34,6 +34,7 @@ fn open_health(cx: &mut TestAppContext) -> Opened {
     let one = bench.folder.path().join("one");
     fs::write(one.join("bad.js"), DEEP).unwrap();
     fs::write(one.join("good.js"), "export const a = 1;\n").unwrap();
+    fs::write(one.join("Dockerfile"), "FROM ubuntu\n").unwrap();
     choose_a_model(&bench.settings);
     let window = open(bench.app, cx);
     click("Code Health", window, cx);
@@ -86,6 +87,23 @@ fn a_kind_of_issue_shows_its_files_until_it_is_taken_away(cx: &mut TestAppContex
     assert!(!is_there("file good.js", window, cx));
     click("not-only-Nested complexity", window, cx);
     assert!(is_there("file good.js", window, cx));
+}
+
+#[gpui_kit::test]
+fn infrastructure_can_be_shown_alone(cx: &mut TestAppContext) {
+    let opened = open_health(cx);
+    let window = opened.window;
+    assert!(is_there("file Dockerfile", window, cx));
+    click("only-infrastructure", window, cx);
+    assert!(!is_there("file bad.js", window, cx));
+    click("file Dockerfile", window, cx);
+    click("improve-file", window, cx);
+    click("send", window, cx);
+    let message = opened.said.0.lock().unwrap().join("");
+    assert!(
+        message.starts_with("Improve `one/Dockerfile` (Docker)."),
+        "{message}"
+    );
 }
 
 #[gpui_kit::test]

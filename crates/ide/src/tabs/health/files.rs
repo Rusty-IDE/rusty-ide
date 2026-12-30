@@ -57,6 +57,7 @@ impl HealthTab {
             .label("Without tests")
             .checked(self.filter.without_tests)
             .on_change(tests);
+        let infrastructure = self.draw_only_infrastructure(cx);
         h_flex()
             .flex_none()
             .flex_wrap()
@@ -66,8 +67,24 @@ impl HealthTab {
             .text_sm()
             .child(div().w(rems(14.)).child(Input::new(&self.text).small()))
             .child(tests)
+            .children(infrastructure)
             .children(self.draw_picked(cx))
             .child(quiet(about, cx))
+    }
+
+    /// `None` when there is no such file.
+    fn draw_only_infrastructure(&self, cx: &mut Context<Self>) -> Option<Checkbox> {
+        let is_there = self.health.as_ref()?.has_infrastructure();
+        let only = cx.listener(|tab, only: &bool, _, cx| {
+            tab.filter.only_infrastructure = *only;
+            cx.notify();
+        });
+        is_there.then(|| {
+            Checkbox::new("only-infrastructure")
+                .label("Only infrastructure")
+                .checked(self.filter.only_infrastructure)
+                .on_change(only)
+        })
     }
 
     /// What the user picked in another list, with a click to take it away.
@@ -124,7 +141,8 @@ fn draw_path(file: &AnalysedFile, cx: &App) -> Div {
     let (folder, name) = file.path.rsplit_once('/').unwrap_or(("", &file.path));
     let facts = [(file.is_hotspot(), "changes often"), (file.is_test, "test")];
     let facts = facts.into_iter().filter(|(is_so, _)| *is_so);
-    let facts = facts.map(|(_, fact)| quiet(fact, cx).flex_none().text_xs());
+    let facts = facts.map(|(_, fact)| fact).chain(file.technology());
+    let facts = facts.map(|fact| quiet(fact, cx).flex_none().text_xs());
     h_flex()
         .flex_1()
         .min_w_0()

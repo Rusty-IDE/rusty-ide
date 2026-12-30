@@ -6,6 +6,7 @@
 mod advice;
 mod file;
 mod map;
+mod of_infrastructure;
 mod request;
 mod squares;
 #[cfg(test)]
@@ -70,6 +71,8 @@ pub struct Filter {
     /// Has an issue of this [`Kind`].
     pub kind: Option<&'static str>,
     pub without_tests: bool,
+    /// Only files such as Terraform and pipelines.
+    pub only_infrastructure: bool,
 }
 
 impl Health {
@@ -93,6 +96,12 @@ impl Health {
     /// What it was made from.
     pub fn analysis(&self) -> &Arc<Analysis> {
         &self.analysis
+    }
+
+    /// Whether there are files such as Terraform and pipelines.
+    pub fn has_infrastructure(&self) -> bool {
+        let mut files = self.analysis.files.iter();
+        files.any(|file| file.runs_on.is_some())
     }
 
     /// The files that fit, the worst one first.
@@ -126,6 +135,7 @@ impl Filter {
             && self.band.is_none_or(|band| file.band() == Some(band))
             && self.kind.is_none_or(has)
             && !(self.without_tests && file.is_test)
+            && !(self.only_infrastructure && file.runs_on.is_none())
     }
 }
 
@@ -145,12 +155,16 @@ fn kinds(files: &[AnalysedFile]) -> Vec<Kind> {
             *worst = severity.max(*worst);
         }
     }
-    let known = registry();
-    let kinds = known.iter().filter_map(|kind| {
-        let (issues, files, worst) = found.remove(kind.id())?;
+    let of_code = registry()
+        .into_iter()
+        .map(|kind| (kind.id(), kind.summary()));
+    let of_others = rusty_infra_analysis::registry().into_iter();
+    let of_others = of_others.map(|kind| (kind.id(), kind.summary()));
+    let kinds = of_code.chain(of_others).filter_map(|(id, about)| {
+        let (issues, files, worst) = found.remove(id)?;
         Some(Kind {
-            id: kind.id(),
-            about: kind.summary(),
+            id,
+            about,
             issues,
             files,
             worst,

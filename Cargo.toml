@@ -21,6 +21,7 @@ anyhow = "1"
 async-trait = "0.1"
 base64 = "0.22"
 flate2 = "1"
+ignore = "0.4"
 jiff = { version = "1.1", features = ["serde"] }
 dirs = "6"
 # `syntect` colours code. The tree-sitter of GPUI Kit cannot be used: the core has another version of it, and a program can
@@ -37,6 +38,7 @@ rusty-code-health = { git = "https://github.com/Rusty-IDE/rusty-core" }
 rusty-frameworks = { git = "https://github.com/Rusty-IDE/rusty-core" }
 rusty-git-analysis = { git = "https://github.com/Rusty-IDE/rusty-core" }
 rusty-guidelines = { git = "https://github.com/Rusty-IDE/rusty-core" }
+rusty-infra-analysis = { git = "https://github.com/Rusty-IDE/rusty-core" }
 rusty-lang-api = { git = "https://github.com/Rusty-IDE/rusty-core" }
 rusty-lang-csharp = { git = "https://github.com/Rusty-IDE/rusty-core" }
 rusty-lang-go = { git = "https://github.com/Rusty-IDE/rusty-core" }

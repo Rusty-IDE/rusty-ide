@@ -6919,6 +6919,7 @@ dependencies = [
  "async-trait",
  "base64 0.22.1",
  "flate2",
+ "ignore",
  "jiff 1.1.1",
  "minisign-verify",
  "notify",
@@ -6930,6 +6931,7 @@ dependencies = [
  "rusty-frameworks",
  "rusty-git-analysis",
  "rusty-guidelines",
+ "rusty-infra-analysis",
  "rusty-lang-api",
  "rusty-lang-csharp",
  "rusty-lang-go",
@@ -6953,7 +6955,7 @@ dependencies = [
 [[package]]
 name = "rusty-code-analysis"
 version = "0.1.0"
-source = "git+https://github.com/Rusty-IDE/rusty-core#dbec7defe20dec3bfd78246aca40459b46166d79"
+source = "git+https://github.com/Rusty-IDE/rusty-core#3daf1c22cf1b2b9dd5cb74f75608b9d84dc09841"
 dependencies = [
  "async-trait",
  "libc",
@@ -6979,7 +6981,7 @@ dependencies = [
 [[package]]
 name = "rusty-code-health"
 version = "0.1.0"
-source = "git+https://github.com/Rusty-IDE/rusty-core#dbec7defe20dec3bfd78246aca40459b46166d79"
+source = "git+https://github.com/Rusty-IDE/rusty-core#3daf1c22cf1b2b9dd5cb74f75608b9d84dc09841"
 dependencies = [
  "rusty-code-analysis",
  "rusty-git-analysis",
@@ -6991,7 +6993,7 @@ dependencies = [
 [[package]]
 name = "rusty-core"
 version = "0.1.0"
-source = "git+https://github.com/Rusty-IDE/rusty-core#dbec7defe20dec3bfd78246aca40459b46166d79"
+source = "git+https://github.com/Rusty-IDE/rusty-core#3daf1c22cf1b2b9dd5cb74f75608b9d84dc09841"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -7041,7 +7043,7 @@ dependencies = [
 [[package]]
 name = "rusty-frameworks"
 version = "0.1.0"
-source = "git+https://github.com/Rusty-IDE/rusty-core#dbec7defe20dec3bfd78246aca40459b46166d79"
+source = "git+https://github.com/Rusty-IDE/rusty-core#3daf1c22cf1b2b9dd5cb74f75608b9d84dc09841"
 dependencies = [
  "rusty-repo-model",
  "tokio-util",
@@ -7059,7 +7061,7 @@ dependencies = [
 [[package]]
 name = "rusty-git-analysis"
 version = "0.1.0"
-source = "git+https://github.com/Rusty-IDE/rusty-core#dbec7defe20dec3bfd78246aca40459b46166d79"
+source = "git+https://github.com/Rusty-IDE/rusty-core#3daf1c22cf1b2b9dd5cb74f75608b9d84dc09841"
 dependencies = [
  "async-trait",
  "git2",
@@ -7076,7 +7078,7 @@ dependencies = [
 [[package]]
 name = "rusty-guidelines"
 version = "0.1.0"
-source = "git+https://github.com/Rusty-IDE/rusty-core#dbec7defe20dec3bfd78246aca40459b46166d79"
+source = "git+https://github.com/Rusty-IDE/rusty-core#3daf1c22cf1b2b9dd5cb74f75608b9d84dc09841"
 dependencies = [
  "regex",
  "rusty-code-analysis",
@@ -7102,9 +7104,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "rusty-infra-analysis"
+version = "0.1.0"
+source = "git+https://github.com/Rusty-IDE/rusty-core#3daf1c22cf1b2b9dd5cb74f75608b9d84dc09841"
+dependencies = [
+ "rusty-code-analysis",
+ "rusty-code-health",
+ "rusty-git-analysis",
+ "serde",
+ "tree-sitter",
+ "tree-sitter-bash",
+ "tree-sitter-hcl",
+ "tree-sitter-yaml",
+]
+
+[[package]]
 name = "rusty-lang-api"
 version = "0.1.0"
-source = "git+https://github.com/Rusty-IDE/rusty-core#dbec7defe20dec3bfd78246aca40459b46166d79"
+source = "git+https://github.com/Rusty-IDE/rusty-core#3daf1c22cf1b2b9dd5cb74f75608b9d84dc09841"
 dependencies = [
  "rusty-repo-model",
  "serde_json",
@@ -7118,7 +7135,7 @@ dependencies = [
 [[package]]
 name = "rusty-lang-csharp"
 version = "0.1.0"
-source = "git+https://github.com/Rusty-IDE/rusty-core#dbec7defe20dec3bfd78246aca40459b46166d79"
+source = "git+https://github.com/Rusty-IDE/rusty-core#3daf1c22cf1b2b9dd5cb74f75608b9d84dc09841"
 dependencies = [
  "rusty-repo-model",
  "tree-sitter",
@@ -7128,7 +7145,7 @@ dependencies = [
 [[package]]
 name = "rusty-lang-go"
 version = "0.1.0"
-source = "git+https://github.com/Rusty-IDE/rusty-core#dbec7defe20dec3bfd78246aca40459b46166d79"
+source = "git+https://github.com/Rusty-IDE/rusty-core#3daf1c22cf1b2b9dd5cb74f75608b9d84dc09841"
 dependencies = [
  "rusty-repo-model",
  "tree-sitter",
@@ -7138,7 +7155,7 @@ dependencies = [
 [[package]]
 name = "rusty-lang-java"
 version = "0.1.0"
-source = "git+https://github.com/Rusty-IDE/rusty-core#dbec7defe20dec3bfd78246aca40459b46166d79"
+source = "git+https://github.com/Rusty-IDE/rusty-core#3daf1c22cf1b2b9dd5cb74f75608b9d84dc09841"
 dependencies = [
  "rusty-repo-model",
  "tree-sitter",
@@ -7149,7 +7166,7 @@ dependencies = [
 [[package]]
 name = "rusty-lang-native"
 version = "0.1.0"
-source = "git+https://github.com/Rusty-IDE/rusty-core#dbec7defe20dec3bfd78246aca40459b46166d79"
+source = "git+https://github.com/Rusty-IDE/rusty-core#3daf1c22cf1b2b9dd5cb74f75608b9d84dc09841"
 dependencies = [
  "rusty-repo-model",
  "serde_json",
@@ -7160,7 +7177,7 @@ dependencies = [
 [[package]]
 name = "rusty-lang-php"
 version = "0.1.0"
-source = "git+https://github.com/Rusty-IDE/rusty-core#dbec7defe20dec3bfd78246aca40459b46166d79"
+source = "git+https://github.com/Rusty-IDE/rusty-core#3daf1c22cf1b2b9dd5cb74f75608b9d84dc09841"
 dependencies = [
  "rusty-repo-model",
  "serde_json",
@@ -7171,7 +7188,7 @@ dependencies = [
 [[package]]
 name = "rusty-lang-python"
 version = "0.1.0"
-source = "git+https://github.com/Rusty-IDE/rusty-core#dbec7defe20dec3bfd78246aca40459b46166d79"
+source = "git+https://github.com/Rusty-IDE/rusty-core#3daf1c22cf1b2b9dd5cb74f75608b9d84dc09841"
 dependencies = [
  "rusty-repo-model",
  "toml 1.2.3+spec-1.1.0",
@@ -7199,7 +7216,7 @@ dependencies = [
 [[package]]
 name = "rusty-repo-model"
 version = "0.1.0"
-source = "git+https://github.com/Rusty-IDE/rusty-core#dbec7defe20dec3bfd78246aca40459b46166d79"
+source = "git+https://github.com/Rusty-IDE/rusty-core#3daf1c22cf1b2b9dd5cb74f75608b9d84dc09841"
 dependencies = [
  "async-trait",
  "ignore",
@@ -8485,6 +8502,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tree-sitter-bash"
+version = "0.25.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9e5ec769279cc91b561d3df0d8a5deb26b0ad40d183127f409494d6d8fc53062"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
 name = "tree-sitter-c-sharp"
 version = "0.23.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8509,6 +8536,16 @@ name = "tree-sitter-go"
 version = "0.23.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b13d476345220dbe600147dd444165c5791bf85ef53e28acbedd46112ee18431"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-hcl"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5a7b2cc3d7121553b84309fab9d11b3ff3d420403eef9ae50f9fd1cd9d9cf012"
 dependencies = [
  "cc",
  "tree-sitter-language",
@@ -8595,6 +8632,16 @@ name = "tree-sitter-typescript"
 version = "0.23.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c5f76ed8d947a75cc446d5fccd8b602ebf0cde64ccf2ffa434d873d7a575eff"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-yaml"
+version = "0.7.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "53c223db85f05e34794f065454843b0668ebc15d240ada63e2b5939f43ce7c97"
 dependencies = [
  "cc",
  "tree-sitter-language",

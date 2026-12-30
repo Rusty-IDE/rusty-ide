@@ -70,12 +70,14 @@ fn less_healthy(
     let before = change.before.as_deref();
     let before = before.and_then(|text| judged(judge, &change.path, text));
     let was = before.as_ref().and_then(AnalysedFile::health);
-    if now >= GOOD || was.is_some_and(|was| was - now < WORSE) {
+    let issues = new_issues(&after, before.as_ref());
+    let is_worse = now < GOOD && was.is_none_or(|was| was - now >= WORSE);
+    // One open door in a good file costs few points.
+    if !is_worse && !issues.iter().any(Issue::is_dangerous) {
         return Vec::new();
     }
     let was = was.map_or("a new file".into(), |was| format!("it was {was:.1}"));
     let heading = format!("- Code health: {}, {was}", score(now));
-    let issues = new_issues(&after, before.as_ref());
     let issues = issues
         .iter()
         .map(|issue| format!("- {}", written(view, issue, advice)));

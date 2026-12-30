@@ -86,14 +86,15 @@ fn facts(file: &AnalysedFile) -> Vec<String> {
         1 => format!("1 {one}"),
         count => format!("{count} {many}"),
     };
+    let users = || count(file.users, "file imports it", "files import it");
     let mut facts = vec![
         count(file.lines(), "line", "lines"),
-        count(file.users, "file imports it", "files import it"),
+        file.technology().map_or_else(users, Into::into),
     ];
     if let Some(score) = &file.score {
         let (code, history) = (score.structure_deduction, score.history_deduction);
         facts.push(format!(
-            "loses {code:.1} for its code and {history:.1} for its history"
+            "loses {code:.1} for what is in it and {history:.1} for its history"
         ));
     }
     if let Some(changes) = &file.changes {
@@ -124,11 +125,15 @@ fn draw_issue(issue: &Issue<'_>, cx: &mut Context<HealthTab>) -> impl IntoElemen
         .tooltip("Improve only this with the agent")
         .on_click(cx.listener(move |tab, _, _, cx| tab.improve(Some(&id), cx)));
     let (first, last) = issue.lines();
-    let place = issue.place().map(|_| {
+    let lines = match first == last {
+        true => format!("Line {first}"),
+        false => format!("Lines {first} to {last}"),
+    };
+    let place = (!issue.is_whole_file()).then(|| {
         Button::new(SharedString::from(format!("see {}", issue.id())))
             .link()
             .xsmall()
-            .label(format!("Lines {first} to {last}"))
+            .label(lines)
             .on_click(cx.listener(move |tab, _, _, cx| tab.see(first, cx)))
     });
     let points = (issue.points > 0.).then(|| quiet(format!("−{:.2}", issue.points), cx));
@@ -143,17 +148,21 @@ fn draw_issue(issue: &Issue<'_>, cx: &mut Context<HealthTab>) -> impl IntoElemen
                 .gap_2()
                 .child(draw_dot(issue.severity(), cx))
                 .child(div().font_weight(FontWeight::BOLD).child(issue.name()))
-                .child(
-                    quiet(issue.place().unwrap_or("whole file").to_owned(), cx)
-                        .flex_1()
-                        .min_w_0()
-                        .truncate(),
-                )
+                .child(quiet(place_of(issue), cx).flex_1().min_w_0().truncate())
                 .children(points),
         )
         .child(issue.reason().to_owned())
         .child(quiet(issue.how_to_fix(), cx))
         .child(h_flex().gap_2().children(place).child(improve))
+}
+
+fn place_of(issue: &Issue<'_>) -> String {
+    let otherwise = if issue.is_whole_file() {
+        "whole file"
+    } else {
+        ""
+    };
+    issue.place().unwrap_or(otherwise).into()
 }
 
 fn draw_functions(
