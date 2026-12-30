@@ -483,6 +483,17 @@ opened, and puts it in the shared state. The bar in the chat and the tab with th
   someone else changed one of the files: then the user is asked which. As long as there are drafts, the chat stays in this mode.
 - The core refuses a chat that is in use, also for a look. So a run starts only while nobody looks (`nobody_looks`).
 
+## The app for a Mac
+
+`packaging/macos/make-app.sh` puts the program, the icon and `Info.plist` into a folder, which is what an app is on a Mac, and signs
+it. The version comes from `Cargo.toml`.
+
+- macOS remembers an app by its identifier, `io.github.rusty-ide`, and its certificate. Permissions and keys hang on both, so neither
+  may change.
+- It has the hardened runtime, which Apple wants before it approves an app. So a build at home behaves like one that is published.
+  `entitlements.plist` has the one right that the programs in the terminals need.
+- Publishing is not a part of it: no approval by Apple, no download, and only for the kind of processor it is built on.
+
 ## Another system
 
 Rusty runs on macOS. For Linux or Windows, write a folder beside `crates/platform/src/macos` and name it in `lib.rs`. The
