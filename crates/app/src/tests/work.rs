@@ -62,7 +62,7 @@ impl Bench {
 
     /// Waits for drafts.
     async fn drafts(&self) -> Arc<OpenChanges> {
-        let mut state = self.accounts.state.changes();
+        let mut state = self.accounts.offers.state.changes();
         let state = state.wait_for(|state| state.changes.contains_key(&self.chat));
         let state = tokio::time::timeout(Duration::from_secs(10), state).await;
         let open = state.expect("they come soon").unwrap().changes[&self.chat].clone();
@@ -82,7 +82,7 @@ impl Bench {
     async fn opened(&self) -> Conversation {
         let chats = self.project.chats().clone();
         let mut app = app(self);
-        app.state = self.accounts.state.clone();
+        app.state = self.accounts.offers.state.clone();
         let (mut chat, _) = Conversation::new(self.chat, chats.clone(), &app);
         chat.show(chats.load(self.chat).await);
         chat
@@ -108,7 +108,7 @@ async fn drafts_are_written_only_when_they_are_kept() {
         .unwrap();
     assert_eq!(bench.read("old.txt").as_deref(), Some("two\n"));
     assert_eq!(bench.read("new.txt").as_deref(), Some("new\n"));
-    assert!(bench.accounts.state.now().changes.is_empty());
+    assert!(bench.accounts.offers.state.now().changes.is_empty());
 }
 
 #[tokio::test]
@@ -124,7 +124,7 @@ async fn discarded_drafts_leave_the_project_alone() {
         .unwrap();
     assert_eq!(bench.read("old.txt").as_deref(), Some("mine\n"));
     assert_eq!(bench.read("new.txt"), None);
-    assert!(bench.accounts.state.now().changes.is_empty());
+    assert!(bench.accounts.offers.state.now().changes.is_empty());
 }
 
 #[tokio::test]

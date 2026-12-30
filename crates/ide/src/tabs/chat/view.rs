@@ -13,7 +13,9 @@ impl Render for Chat {
             .size_full()
             .min_w_0()
             .bg(cx.theme().background)
+            .on_action(cx.listener(Self::find))
             .child(self.draw_top(cx))
+            .children(self.draw_search(cx))
             .child(self.draw_items(cx))
             .child(
                 v_flex()

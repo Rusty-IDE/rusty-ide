@@ -53,7 +53,7 @@ fn a_slash_shows_what_can_be_typed(cx: &mut TestAppContext) {
     let sent = window.update(cx, |_, window, cx| window.press("enter", cx));
     sent.unwrap();
     settle(cx);
-    assert_eq!(*bench.said.0.lock().unwrap(), ["it works to large"]);
+    assert_eq!(*bench.said.0.lock().unwrap(), ["it works to Large"]);
 }
 
 #[gpui_kit::test]

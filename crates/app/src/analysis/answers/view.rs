@@ -1,6 +1,6 @@
 //! What is known about one repository, with paths as the agent writes them.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use rusty_git_analysis::{CoChange, GitIndex};
 use rusty_repo_model::framework_relations::{FrameworkRelation, RelationKind};
@@ -33,9 +33,14 @@ impl<'a> View<'a> {
         }
     }
 
+    /// Where a file of the repository is on the disk.
+    pub fn full(&self, path: &str) -> PathBuf {
+        self.repository.join(path)
+    }
+
     /// A path of the repository, as the agent has to write it.
     pub fn shown(&self, path: &str) -> String {
-        self.place(&self.repository.join(path))
+        self.place(&self.full(path))
     }
 
     /// The same for a full path.

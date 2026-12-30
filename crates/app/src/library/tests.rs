@@ -13,7 +13,7 @@ impl Bench {
         which: fn(&AppState) -> &Arc<Listed>,
         is_so: impl Fn(&Listed) -> bool,
     ) -> Arc<Listed> {
-        let mut state = self.accounts.state.changes();
+        let mut state = self.accounts.offers.state.changes();
         let listed = state.wait_for(|state| is_so(which(state)));
         let listed = tokio::time::timeout(Duration::from_secs(20), listed).await;
         let state = listed.expect("it comes soon").unwrap().clone();

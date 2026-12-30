@@ -1,25 +1,21 @@
 //! Signing in on a page of the provider, in the background.
 
-use std::{
-    sync::{Arc, OnceLock},
-    time::Duration,
-};
+use std::{sync::OnceLock, time::Duration};
 
 use async_trait::async_trait;
 
 use crate::{
-    models::{Models, Provider},
+    models::Provider,
     processes::{Process, SignsOfLife},
     state::SharedState,
 };
 
-use super::{Step, Way};
+use super::{Accounts, Step, Way};
 
 /// The process. While it waits, what the user has to do is in the shared state.
 pub struct SignInOnPage {
     pub provider: Provider,
-    pub models: Arc<dyn Models>,
-    pub state: SharedState,
+    pub accounts: Accounts,
     /// Whether the user agreed to download what is needed.
     pub may_download: bool,
 }
@@ -37,7 +33,7 @@ impl Process for SignInOnPage {
     }
 
     async fn run(&self, signs: SignsOfLife) -> Result<(), String> {
-        let account = self.models.account(&self.provider);
+        let account = self.accounts.of(&self.provider);
         let Way::Browser(browser) = account.way() else {
             return Err(account.way().hint().into());
         };
@@ -47,12 +43,11 @@ impl Process for SignInOnPage {
         signs.tell("Signing in");
         let shown = Shown {
             provider: &self.provider.name,
-            state: &self.state,
+            state: &self.accounts.offers.state,
             step: OnceLock::new(),
         };
         let who = browser.sign_in(&|step| shown.show(step, &signs)).await?;
-        self.state
-            .change(|state| drop(state.accounts.insert(self.provider.name.clone(), who)));
+        self.accounts.tell(&self.provider, who);
         signs.tell("Signed in");
         Ok(())
     }

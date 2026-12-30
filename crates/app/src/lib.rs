@@ -9,6 +9,8 @@
 //! - [`library`]: its skills and workflows.
 //! - [`files`]: the files of a project, to look at them.
 //! - [`models`]: providers, their models, and the user's keys.
+//! - [`intelligence`]: what small and special models do beside the one that answers.
+//! - [`web_search`]: the services that search the web.
 //! - [`settings`] and [`memory`]: what the user chose, and what the app remembers. [`saved`] keeps both in files.
 //! - [`processes`]: work in the background. [`startup`] is what starts with the app.
 //! - [`state`]: what is selected now, for every part to read and change.
@@ -23,6 +25,7 @@ pub mod changes;
 pub mod chats;
 pub mod files;
 pub mod git;
+pub mod intelligence;
 pub mod library;
 pub mod memory;
 pub mod models;
@@ -39,6 +42,7 @@ pub mod terminals;
 #[cfg(test)]
 mod tests;
 mod threads;
+pub mod web_search;
 
 use std::{
     path::{Path, PathBuf},
@@ -50,7 +54,7 @@ use rusty_core::models::Http;
 use self::{
     files::{Documents, FilesOnDisk},
     memory::Memory,
-    models::{Accounts, ConnectedModels, Models},
+    models::{Accounts, ConnectedModels, Models, Offers, Usages},
     platform::Platform,
     processes::{Process, Processes},
     projects::{OpenedProjects, Projects},
@@ -58,6 +62,7 @@ use self::{
     settings::Settings,
     state::SharedState,
     terminals::Terminals,
+    web_search::SearchKeys,
 };
 
 pub use self::threads::Threads;
@@ -74,6 +79,10 @@ pub struct RustyApp {
     pub models: Arc<dyn Models>,
     /// Who is signed in, and signing in and out.
     pub accounts: Accounts,
+    /// How much of the subscriptions is used.
+    pub usages: Usages,
+    /// The keys for searching the web.
+    pub search_keys: SearchKeys,
     /// The folder that is open.
     pub projects: Arc<dyn Projects>,
     /// The files that are open for editing.
@@ -104,8 +113,12 @@ impl RustyApp {
         let models = Arc::new(connect(platform.as_ref(), &data, threads, &mut saved)?);
         let processes = Processes::new(threads.clone());
         let state = SharedState::default();
-        let (now, works) = (state.clone(), processes.clone());
-        let accounts = Accounts::new(models.clone(), works, now, threads.clone());
+        let offers = Offers {
+            models: models.clone(),
+            state: state.clone(),
+            threads: threads.clone(),
+        };
+        let accounts = Accounts::new(offers, processes.clone());
         let documents = documents(platform.clone(), threads);
         let projects: Arc<dyn Projects> = Arc::new(OpenedProjects::new(projects::Needs {
             models: models.clone(),
@@ -116,27 +129,23 @@ impl RustyApp {
             state: state.clone(),
             documents: documents.clone(),
         }));
-        let startup = startup::all(&startup::Needs {
-            settings: saved.settings.clone(),
-            memory: saved.memory.clone(),
-            models: models.clone(),
-            projects: projects.clone(),
-            keys: platform.key_store(),
-            folder,
-        });
-        Ok(Self {
-            terminals: Terminals::new(platform),
+        let mut app = Self {
+            terminals: Terminals::new(platform.clone()),
             documents,
             settings: saved.settings,
+            usages: Usages::new(&accounts.offers, saved.memory.clone()),
             memory: saved.memory,
             state,
             accounts,
+            search_keys: SearchKeys::of(&models),
             models,
             projects,
             processes,
-            startup,
+            startup: Vec::new(),
             problems: saved.problems,
-        })
+        };
+        app.startup = startup::all(&app, platform.key_store(), folder);
+        Ok(app)
     }
 
     /// Starts what is done and checked at the beginning, while the user can already work.

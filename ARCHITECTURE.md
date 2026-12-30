@@ -43,7 +43,7 @@ The window only sees interfaces, so it can be tested with made-up ones, and a be
 | `Watcher` | Hearing which files change, whoever does it | `SystemWatcher` |
 | `Git` | Looking at a repository, showing the lines of a file, its branches, commits and conflicts, and doing what the user wants (`Order`) | `GitProgram`, the Git that the user has installed |
 | `Terminals` | Starting a shell, typing in it, and what to show of it. It has one behaviour, and a real shell is quick enough for tests, so it is no trait | `Terminals`, with `alacritty_terminal` |
-| `Process` | Work in the background | The processes in `startup.rs`, `FindRepositories`, `FollowRepositories`, `WatchFiles`, `ReadLibrary`, `FollowCode`, `AnalyseCode`, and `SignInOnPage` |
+| `Process` | Work in the background | The processes in `startup.rs`, `FindRepositories`, `FollowRepositories`, `WatchFiles`, `ReadLibrary`, `FollowCode`, `AnalyseCode`, `FollowUsage`, and `SignInOnPage` |
 | `Mountable` | What a tab and a panel have in common, in the crate `ide` | See the next two |
 | `Tab` | Something that is shown in a tab, in the crate `ide` | Chat, changes, difference, file, terminal, Code Health, runs, integrations, skills, workflows, settings and projects |
 | `Panel` | Something that is shown in the sidebar, in the crate `ide` | Files, chats and Git |
@@ -109,8 +109,8 @@ What the window cannot do without comes first: the settings, the threads and the
 does not wait for anyone.
 
 Then the window opens, and the processes in `startup.rs` run while the user can already work: the last project is opened, the
-key store is tried, and the provider of the chosen model is asked for its list of models, which costs nothing. They run at the
-same time and do not know each other. A new check is a new `Process` there.
+key store is tried, and every provider with an account is asked for its list of models, which costs nothing. `FollowUsage` asks every few minutes
+how much of the subscriptions is left. They run at the same time and do not know each other. A new check is a new `Process` there.
 
 Opening a project starts six more processes. `FindRepositories` looks for the Git repositories in it, and `FollowRepositories`
 keeps all of them up to date. `WatchFiles` notices when its files change.
@@ -129,6 +129,7 @@ crates/ide/src
     changes/  chat/  difference/  file/  health/  integrations/  library/  projects/  runs/  settings/  terminal/
   mountable.rs       what a tab and a panel have in common
   lines.rs           shows changed lines, for the tabs that have some
+  model_picker/      the list of models, for a chat and for the settings
   rows.rs            the lines of a list with columns, in every tab the same
   sidebar/           panel.rs = what a panel is     mod.rs = where one is shown
     files/  chats/  git/
@@ -184,6 +185,26 @@ chat reads it again when something in it changed. The plan above the message fie
 
 A step that has neither a command that proves it nor a question for the user is shown as not proven.
 
+## Which model answers
+
+`Offers` asks the providers for their models and puts them into the shared state. Every list of models (`ide/src/model_picker`) shows that and asks nobody itself.
+
+A chat has a `PickedModel`: one model, or Auto. `Conversation::model` gives the one of the chat, or the usual one of the settings when
+the chat has none or its own is gone. The core saves it with the chat.
+
+`Crew` in `app/src/intelligence` turns the settings into who works on a message: the model that answers, or one for each level of
+work with JEV to pick between them, and the small model for smart tools. It is the only place that knows how these belong together.
+`Decisions` gives the agent the tool with which JEV decides, and looks at the settings at the start of each run. `web_search.rs` has the services that search the web.
+
+## A chat inside a file
+
+It is the same `Chat` as in a tab. What is different is that it has a `Spot`: the file, the lines and their text. A message takes it along
+as a second part, which the agent reads and the chat does not show. A message with a spot cannot change the skill.
+
+The editor cannot hold another view between its lines. `tabs/file/inline_chat` lets it leave rows blank and draws the chat over
+them. A mark of the editor follows the lines while the text changes. The shared state says which chats are in a file, so the list of
+chats leads there and does not open them twice.
+
 ## Steering a run
 
 `Chats::steer` stops, pauses and resumes. The core ends the current step before it holds, so a long command or a helper agent
@@ -212,7 +233,7 @@ changes, because its key and its chats belong to it. The key and the values of e
 have only the names of the headers. The core of an open project does not know a provider that is added later, so `ConnectedCore`
 connects it when a message goes to it.
 
-`tabs/integrations` shows all of them. Signing in and picking a model are the same parts in the page and in the dialog of a chat.
+`tabs/integrations` shows all of them, and is the one place to sign in. The list of models of a chat leads there.
 
 ## Accounts
 
@@ -364,8 +385,8 @@ which files got better or worse since one of them (`app/src/analysis/past`).
 
 ### What the agent gets from it
 
-The core has three tools for the agent that ask the app: `repo_context` (what is this, and who uses it), `repo_impact` (what can a
-change break, and which tests to run) and `repo_health` (is it better or worse now). `Answers` in `app/src/analysis/answers`
+The core has three tools for the agent that ask the app: `repo_context` (what is this, and who uses it), `blast_radius` (how far does a
+change reach, who uses a name, and which tests to run) and `repo_health` (is it better or worse now). `Answers` in `app/src/analysis/answers`
 answers them, with one file for each question. Without a path, they are about all repositories of the project.
 
 - `CodeAnalysis` analyses one repository. The process in the background and the answers share it, so nothing is done twice. An
@@ -476,7 +497,7 @@ What has to be done, as far as we know today:
 - When the system shuts down, there are 200 ms to save. A slow disk may need longer.
 - A folder without Git is not analysed, and neither are worktrees that were not opened as the project.
 - Which files belong together comes from imports only. For Ruby, not even these are known.
-- When one repository uses another one, `repo_impact` does not see that. Its answer says so.
+- When one repository uses another one, `blast_radius` does not see that. Its answer says so.
 - Rules about imports look at the files on the disk, so they do not see the drafts of virtual mode.
 - The points of the line "Over time" have the same distance from each other, however many days are between them.
 - A file that was renamed is a new one for "Over time".

@@ -7,8 +7,9 @@ use tokio::sync::mpsc::Receiver;
 
 use crate::{
     chats::{Conversation, Heard, Item, WorkflowWish},
+    models::{ChosenModel, PickedModel},
     saved::Saved,
-    settings::{ChosenModel, Settings},
+    settings::Settings,
 };
 
 use super::{
@@ -37,11 +38,11 @@ impl Bench {
         let mut app = app(self);
         app.settings = self.settings.clone();
         let model = |settings: &mut Settings| {
-            settings.model = Some(ChosenModel {
+            settings.model = Some(PickedModel::One(ChosenModel {
                 provider: "openrouter".into(),
                 name: "large".into(),
                 ..ChosenModel::default()
-            });
+            }));
         };
         app.settings.change(Box::new(model)).unwrap();
         Conversation::new(self.chat, self.project.chats().clone(), &app)

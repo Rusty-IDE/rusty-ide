@@ -1,20 +1,27 @@
 //! A file, to read and to edit it.
 //!
 //! What the user types is saved by itself. That is done by the [document](Editing) behind the tab, which also notices when someone
-//! else changes the file. Two tabs with the same file share it.
+//! else changes the file. Two tabs with the same file share it. `inline_chat.rs` puts a chat between the lines.
 
+mod inline_chat;
 mod tab;
 mod view;
 
-use std::{mem::replace, path::PathBuf};
+use std::{mem::replace, path::PathBuf, sync::Arc};
 
 use gpui_kit::{
     component::input::{EditorState, InputEvent, Position},
     *,
 };
-use rusty_app::files::{edits, moved, Editing, Shown};
+use rusty_app::{
+    files::{edits, moved, Editing, Shown},
+    projects::Project,
+};
 
 use crate::shared::{follow, Shared};
+
+pub use self::inline_chat::ChatOpened;
+use self::inline_chat::InlineChat;
 
 /// What is lost when a file that is not saved is closed.
 pub const LOST: &str = "Some changes in a file are not saved. They will be lost.";
@@ -29,11 +36,19 @@ pub struct FileTab {
     text: Entity<EditorState>,
     /// The editor has the text of the file. Before that nothing can be undone.
     has_text: bool,
+    project: Option<Arc<Project>>,
+    inline: Option<InlineChat>,
     _subscriptions: [Subscription; 3],
 }
 
 impl FileTab {
-    pub fn new(path: PathBuf, shared: Shared, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        path: PathBuf,
+        project: Option<Arc<Project>>,
+        shared: Shared,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let extension = path.extension().unwrap_or(path.as_os_str());
         let language = extension.to_string_lossy().into_owned();
         let text = cx.new(|cx| {
@@ -47,6 +62,7 @@ impl FileTab {
         let subscriptions = [
             cx.observe_in(&shared.state, window, |tab, _, window, cx| {
                 tab.go_to_place(window, cx);
+                tab.go_to_chat(window, cx);
             }),
             cx.observe_in(&shown, window, |tab, _, window, cx| {
                 tab.take_news(window, cx);
@@ -65,6 +81,8 @@ impl FileTab {
             shown,
             text,
             has_text: false,
+            project,
+            inline: None,
             _subscriptions: subscriptions,
         };
         // Another tab may have the file open already.

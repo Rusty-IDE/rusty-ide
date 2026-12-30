@@ -8,12 +8,12 @@ use gpui_kit::{
 };
 use rusty_app::files::State;
 
-use crate::Save;
+use crate::{AskHere, Save};
 
 use super::FileTab;
 
 impl Render for FileTab {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.shown.read(cx).state.clone();
         let is_read_only = matches!(state, State::Reading | State::ReadOnly(_));
         let body = match &state {
@@ -31,8 +31,18 @@ impl Render for FileTab {
             .size_full()
             .bg(cx.theme().background)
             .on_action(cx.listener(|tab, _: &Save, _, _| tab.editing.save()))
+            .on_action(cx.listener(|tab, _: &AskHere, window, cx| tab.ask_here(window, cx)))
             .children(draw_notice(&state, cx))
-            .child(div().flex_1().min_h_0().w_full().child(body))
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .overflow_hidden()
+                    .child(body)
+                    .children(self.draw_chat(window, cx)),
+            )
     }
 }
 

@@ -24,11 +24,22 @@ impl Mountable for FileTab {
     }
 
     fn actions(&self) -> Vec<Action<Self>> {
-        vec![Action {
-            label: "Copy path",
-            icon: Icon::new(IconName::Copy),
-            run: Self::copy_path,
-        }]
+        vec![
+            Action {
+                label: "Copy path",
+                icon: Icon::new(IconName::Copy),
+                run: Self::copy_path,
+            },
+            Action {
+                label: "Chat about these lines",
+                icon: Icon::new(IconName::Bot),
+                run: Self::ask_here,
+            },
+        ]
+    }
+
+    fn unmount(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_chat(window, cx);
     }
 }
 
@@ -42,12 +53,12 @@ impl Tab for FileTab {
 
     fn state(&self, cx: &App) -> tabs::State {
         match self.shown.read(cx).state {
-            State::Reading | State::Saved | State::ReadOnly(_) | State::NotShown(_) => {
-                tabs::State::Quiet
-            }
-            State::Waits => tabs::State::Working,
-            State::Conflict | State::Failed(_) => tabs::State::Asks,
+            State::Conflict | State::Failed(_) => return tabs::State::Asks,
+            State::Waits => return tabs::State::Working,
+            State::Reading | State::Saved | State::ReadOnly(_) | State::NotShown(_) => {}
         }
+        let chat = self.inline.as_ref();
+        chat.map_or(tabs::State::Quiet, |inline| inline.chat.read(cx).state(cx))
     }
 
     fn loses(&self, cx: &App) -> Option<&'static str> {
@@ -55,7 +66,9 @@ impl Tab for FileTab {
             self.shown.read(cx).state,
             State::Conflict | State::Failed(_)
         );
-        is_stuck.then_some(LOST)
+        let chat = self.inline.as_ref();
+        let by_chat = chat.and_then(|inline| inline.chat.read(cx).loses(cx));
+        is_stuck.then_some(LOST).or(by_chat)
     }
 
     fn shown(&mut self, window: &mut Window, cx: &mut Context<Self>) {

@@ -11,8 +11,7 @@ use tokio::{
 
 use crate::{
     chats::{Change, Conversation, Heard, Item, Pace, Steer},
-    models::{Effort, OfferedModel},
-    settings::{ChosenModel, Settings},
+    models::{ChosenModel, Effort, OfferedModel, PickedModel},
 };
 
 use super::{
@@ -58,7 +57,13 @@ async fn a_paused_run_ends_its_step_and_holds() {
     until(&mut chat, &mut heard, |chat| chat.pace() == Pace::Paused).await;
     assert!(chat.is_working());
     // The Git panel asks before a pull then.
-    assert!(bench.accounts.state.now().working.contains(&bench.chat));
+    assert!(bench
+        .accounts
+        .offers
+        .state
+        .now()
+        .working
+        .contains(&bench.chat));
 
     chat.say("two".into()).unwrap();
     assert_eq!(chat.pace(), Pace::Paused, "a message does not end it");
@@ -101,10 +106,11 @@ async fn the_model_thinks_as_hard_as_the_user_wants() {
     let chats = bench.project.chats().clone();
     let (mut chat, mut heard) = Conversation::new(bench.chat, chats, &app);
     for effort in [None, Some(Effort::High)] {
-        let edit = |settings: &mut Settings| {
-            settings.model.as_mut().unwrap().effort = effort;
+        let Some(PickedModel::One(model)) = chat.model() else {
+            panic!("the user picked one");
         };
-        app.settings.change(Box::new(edit)).unwrap();
+        let model = ChosenModel { effort, ..model };
+        chat.pick_model(model.into()).unwrap();
         chat.say("hi".into()).unwrap();
         until(&mut chat, &mut heard, |chat| !chat.is_working()).await;
     }

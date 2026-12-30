@@ -14,22 +14,10 @@ use rusty_app::models::{OwnServer, Provider, Way, Who};
 
 use crate::shared::heading;
 
-use super::{picker, IntegrationsPage};
+use super::IntegrationsPage;
 
 impl IntegrationsPage {
     fn draw_default(&self, cx: &App) -> impl IntoElement {
-        let model = self.shared.settings.read(cx).model.as_ref();
-        let label = model.map_or("Pick a model".into(), |model| {
-            let provider = self.shared.app.models.provider(&model.provider);
-            let provider = provider.map_or(model.provider.clone(), |provider| provider.label);
-            format!("{} · {provider}", model.label)
-        });
-        let shared = self.shared.clone();
-        let pick = Button::new("default-model")
-            .outline()
-            .label(label)
-            .dropdown_caret(true)
-            .on_click(move |_, window, cx| picker::open(&shared, window, cx));
         h_flex()
             .p_4()
             .gap_4()
@@ -43,10 +31,10 @@ impl IntegrationsPage {
                     div()
                         .text_sm()
                         .text_color(cx.theme().muted_foreground)
-                        .child("Answers in every chat."),
+                        .child("Answers in every new chat, until you pick another one there."),
                 ),
             )
-            .child(pick)
+            .child(self.default_model.clone())
     }
 
     fn draw_list(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -153,8 +141,9 @@ impl IntegrationsPage {
                     .child(div().text_lg().child(self.chosen.label.clone()))
                     .children(own),
             )
-            .child(self.connection.clone())
-            .child(self.usage.clone())
+            .child(self.account.clone())
+            .children(self.draw_models(cx))
+            .children(self.draw_usage(cx))
             .child(
                 v_flex()
                     .gap_1()

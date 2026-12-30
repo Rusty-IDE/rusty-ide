@@ -23,14 +23,17 @@ cargo run
 cargo run -- path/to/a/project
 ```
 
-The first build takes a few minutes. Then pick a model above the chat: from Codex or GitHub Copilot, where you
+The first build takes a few minutes. Then pick a model above the chat. The list has the models of every provider you are signed in to: of Codex or GitHub Copilot, where you
 sign in in the browser, or from OpenRouter, OpenAI, Anthropic, Mistral or OpenCode with an API key. The tab "Integrations" shows
 all of them, how much of a subscription is used, and adds any other provider: a server such as Ollama, one of your
 company, or a service such as Groq or DeepSeek. You enter its address and its API key there.
 
+Each chat keeps its own model. A new one begins with the first model you picked. The title bar shows how much is left of a Codex or Copilot
+subscription.
+
 Above the chat you also pick what counts for your next message:
 
-- **The effort**: how hard the model thinks. It is kept for all chats, and is there only when the model lets you choose.
+- **The effort**: how hard the model thinks. It is kept with the model of the chat, and is there only when the model lets you choose.
 - **The mode.** *Work* changes files. *Plan only* looks, and answers with a plan. *Virtual* writes drafts, which are in no file until
   you keep them.
 - **A skill**, which tells the agent how to do one kind of work. The agent also switches by itself.
@@ -45,6 +48,12 @@ why something happens. Skills and workflows have tabs of their own, where you op
 something, changes files, and takes the answers that the agent recommends. The chat says what was allowed. Only steps of a
 workflow with `ask me` still wait for you. It is off until you turn it on.
 
+`cmd-F` searches in a chat.
+
+**A chat inside a file** opens with `cmd-enter`, below the line or the lines you selected. The agent gets these lines, and can do everything it can in
+other chats, but only builds: it has no other skills, workflows or goals. It stays there while you work elsewhere, until you close
+it with its button. Then it is still in the list of chats.
+
 When the agent is done, the chat says how many files it changed. You can look at the lines, and keep or undo them.
 
 Files save themselves while you type. When the agent or another program changes a file that you are typing in, Rusty asks which
@@ -57,6 +66,17 @@ other side.
 Terminals are at the bottom: ``ctrl-` `` shows and hides them. `cmd-F` searches in one, `cmd-K` clears it, and a click with `cmd` opens
 an address or a place such as `src/main.rs:12`.
 
+## Intelligence
+
+This page of the settings is about small and special models. All of it can stay empty.
+
+- **Auto** picks the model for each message. JEV, a model that only makes decisions, says whether the work is light, standard or heavy,
+  and you pick a model for each. It needs an API key for OpenRouter. The chat says which model was picked, and why.
+- **Smart tools**: a small model finds what matters in the code, in long files and on web pages, so the large one reads less.
+- **Decisions**: the agent can let JEV decide between ways to go on.
+- **Secrets Shield** hides keys and passwords from the models.
+- **Web search** needs a key for Tavily or Exa.
+
 ## What is saved, and where
 
 | What | Where |
@@ -66,7 +86,7 @@ an address or a place such as `src/main.rs:12`.
 | How good the code was at past commits, once you looked at it | `past` in the same folder as the settings |
 | The last analysis of each repository | `analyses` in the same folder as the settings. Nothing is written into the repository |
 | The Codex program, if you agreed to download it | `programs` in the same folder as the settings |
-| API keys, and the sign-in of Copilot | The Keychain of macOS, under the name "Rusty IDE keys" |
+| API keys, also those for searching the web, and the sign-in of Copilot | The Keychain of macOS, under the name "Rusty IDE keys" |
 | What you chose in the settings | `~/Library/Application Support/Rusty IDE/settings.json` |
 | The last folders, and where the window was | `memory.json` in the same folder |
 
@@ -94,4 +114,4 @@ To look at the window from a script, build it with `--features driver` and set `
 MIT or Apache-2.0, as you like.
 
 The icons `files.svg`, `file-plus.svg`, `folder-plus.svg`, `git-branch.svg`, `square-terminal.svg`, `wand-sparkles.svg`,
-`list-checks.svg`, `target.svg`, `cloud-download.svg`, `git-merge.svg`, `git-merge-conflict.svg`, `git-commit-horizontal.svg`, `layers.svg`, `minus.svg`, `undo-2.svg`, `trash.svg`, `chart-no-axes-gantt.svg` and `cpu.svg` are from [Lucide](https://lucide.dev), under its [license](crates/ide/assets/LICENSE-LUCIDE).
+`list-checks.svg`, `target.svg`, `cloud-download.svg`, `git-merge.svg`, `git-merge-conflict.svg`, `git-commit-horizontal.svg`, `layers.svg`, `minus.svg`, `undo-2.svg`, `trash.svg`, `chart-no-axes-gantt.svg`, `brain.svg` and `cpu.svg` are from [Lucide](https://lucide.dev), under its [license](crates/ide/assets/LICENSE-LUCIDE).

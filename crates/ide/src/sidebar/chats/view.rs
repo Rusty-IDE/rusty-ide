@@ -67,7 +67,10 @@ impl ChatList {
 
     /// Whether the agent works in it or waits for the user.
     fn draw_state(&self, saved: &SavedChat, cx: &App) -> Option<impl IntoElement> {
-        let state = self.sides.read(cx).state(&What::Chat(saved.id), cx)?;
+        let in_tab = self.sides.read(cx).state(&What::Chat(saved.id), cx);
+        // One that is in a file has no tab.
+        let works = self.shared.state.read(cx).working.contains(&saved.id);
+        let state = in_tab.or(works.then_some(State::Working))?;
         let (text, color) = match state {
             State::Asks => ("asks you", cx.theme().warning),
             State::Working => ("working", cx.theme().primary),

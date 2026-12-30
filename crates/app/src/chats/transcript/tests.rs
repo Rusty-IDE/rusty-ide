@@ -5,7 +5,7 @@ use rusty_core::protocol::{
 };
 use serde_json::json;
 
-use super::{Change, Item, ToolState, Transcript};
+use super::{said_with, Change, Item, ToolState, Transcript};
 
 fn call(id: &str) -> ToolCallRequest {
     ToolCallRequest {
@@ -191,4 +191,16 @@ fn a_check_that_did_not_pass_is_told_in_words() {
     let worse = "some of the changed code got worse, or breaks a rule of the project";
     let other = "the check another did not pass";
     assert_eq!(text, format!("Finished, but {worse}; {other}."));
+}
+
+#[test]
+fn a_text_is_found_in_what_was_said() {
+    let items = [
+        Item::User("Look at the Parser".into()),
+        Item::Note("parser".into()),
+        Item::Answer("It is fine".into()),
+        Item::Answer("the parser is slow".into()),
+    ];
+    assert_eq!(said_with(&items, "parser"), [0, 3]);
+    assert!(said_with(&items, "").is_empty());
 }

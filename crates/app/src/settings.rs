@@ -2,7 +2,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Effort, OfferedModel, OwnServer, Provider};
+use crate::{
+    intelligence::Intelligence,
+    models::{OwnServer, PickedModel},
+};
 
 /// The options, a section for each feature. The names are also those in the file `settings.json`, so changing one loses what
 /// the user chose there.
@@ -13,8 +16,10 @@ pub struct Settings {
     pub appearance: Appearance,
     /// What happens when it starts.
     pub startup: AtStartup,
-    /// The model that answers. `None` until the user picks one.
-    pub model: Option<ChosenModel>,
+    /// The model that answers in a new chat. `None` until the user picks one.
+    pub model: Option<PickedModel>,
+    /// What small and special models do beside it.
+    pub intelligence: Intelligence,
     /// Whether Rusty answers the agent in place of the user, see `chats/auto_mode.rs`.
     pub auto_mode: bool,
     /// How providers are reached.
@@ -99,34 +104,4 @@ pub struct Providers {
     pub company_github: String,
     /// The servers of the user.
     pub own_servers: Vec<OwnServer>,
-}
-
-/// A model the user picked.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct ChosenModel {
-    /// The name of its provider.
-    pub provider: String,
-    /// Its name with the provider.
-    pub name: String,
-    /// Its name for people.
-    pub label: String,
-    /// How hard it can think, from little to much. Empty when that cannot be chosen.
-    pub efforts: Vec<Effort>,
-    /// How hard it thinks. `None` leaves that to the provider.
-    pub effort: Option<Effort>,
-}
-
-impl ChosenModel {
-    /// It thinks as hard as the model `before`, when it knows how to.
-    pub fn new(provider: &Provider, model: &OfferedModel, before: Option<&Self>) -> Self {
-        let effort = before.and_then(|before| before.effort);
-        Self {
-            provider: provider.name.clone(),
-            name: model.name.clone(),
-            label: model.label.clone(),
-            effort: effort.filter(|effort| model.efforts.contains(effort)),
-            efforts: model.efforts.clone(),
-        }
-    }
 }

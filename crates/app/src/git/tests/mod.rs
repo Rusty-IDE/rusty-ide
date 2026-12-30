@@ -108,7 +108,7 @@ async fn every_one_is_kept_up_to_date_also_when_it_is_not_selected() {
     let ios = path.join("apps/mobile/ios");
     until(&project, |all| how(all, &ios).is_some()).await;
     let selected = Some(path.join("api"));
-    let state = bench.accounts.state.changes();
+    let state = bench.accounts.offers.state.changes();
     state
         .clone()
         .wait_for(|state| state.repository == selected)
@@ -154,7 +154,7 @@ async fn new_ones_appear_and_deleted_ones_are_gone() {
     })
     .await;
     let next = Some(path.join("apps/admin"));
-    let mut state = bench.accounts.state.changes();
+    let mut state = bench.accounts.offers.state.changes();
     let state = timeout(
         Duration::from_secs(5),
         state.wait_for(|state| state.repository == next),

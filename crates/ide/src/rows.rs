@@ -1,7 +1,7 @@
 //! The lines of a list with columns, in every tab the same.
 
 use gpui_kit::{
-    component::{h_flex, ActiveTheme as _},
+    component::{h_flex, v_flex, ActiveTheme as _},
     prelude::FluentBuilder,
     TestSupportExt as _, *,
 };
@@ -61,4 +61,10 @@ pub fn wide() -> Div {
 /// A column that is so wide in every line.
 pub fn column(width: f32) -> Div {
     div().w(rems(width)).flex_none().truncate()
+}
+
+/// A line of a menu, with what it means below it.
+pub fn explained(title: SharedString, about: SharedString, cx: &App) -> Div {
+    let about = quiet(about, cx).text_xs().whitespace_normal().line_clamp(2);
+    v_flex().max_w(rems(26.)).py_1().child(title).child(about)
 }

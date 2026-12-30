@@ -1,17 +1,15 @@
 use std::sync::Arc;
 
-use tempfile::TempDir;
-
 use crate::{
+    models::ChosenModel,
     platform::Platform as _,
     processes::SignsOfLife,
     projects::{Place, Projects as _},
-    saved::JsonFile,
-    settings::{ChosenModel, Settings},
-    startup::{self, Needs},
+    settings::Settings,
+    startup,
 };
 
-use super::{bench, Bench};
+use super::{bench, conversation::app};
 
 #[tokio::test]
 async fn a_folder_that_cannot_be_opened_leaves_the_old_project_open() {
@@ -25,23 +23,15 @@ async fn a_folder_that_cannot_be_opened_leaves_the_old_project_open() {
     assert_eq!(bench.memory.now().folders, [folder]);
 }
 
-fn needs(bench: Bench) -> (TempDir, Needs) {
-    let file = bench.folder.path().join("settings.json");
-    let needs = Needs {
-        settings: Arc::new(JsonFile::<Settings>::open(file).0),
-        memory: bench.memory,
-        models: bench.models,
-        projects: bench.projects,
-        keys: bench.drawer.key_store(),
-        folder: None,
-    };
-    (bench.folder, needs)
-}
-
 #[tokio::test]
 async fn the_startup_opens_the_last_project_and_asks_the_provider() {
-    let (_folder, needs) = needs(bench(vec![]).await);
-    for process in startup::all(&needs) {
+    let bench = bench(vec![]).await;
+    let app = app(&bench);
+    let all = || startup::all(&app, bench.drawer.key_store(), None);
+    let mut processes = all();
+    // It follows the usage for as long as the app runs.
+    processes.pop();
+    for process in processes {
         let ended = process.run(SignsOfLife::default()).await;
         assert_eq!(ended, Ok(()), "{}", process.name());
     }
@@ -52,9 +42,9 @@ async fn the_startup_opens_the_last_project_and_asks_the_provider() {
         label: "M".into(),
         ..ChosenModel::default()
     };
-    let edit = |settings: &mut Settings| settings.model = Some(model);
-    needs.settings.change(Box::new(edit)).unwrap();
-    let ask_provider = startup::all(&needs).pop().unwrap();
+    let edit = |settings: &mut Settings| settings.model = Some(model.into());
+    app.settings.change(Box::new(edit)).unwrap();
+    let ask_provider = all().swap_remove(2);
     let why = ask_provider.run(SignsOfLife::default()).await.unwrap_err();
-    assert_eq!(why, "Mistral: Enter an API key to see the models.");
+    assert_eq!(why, "Mistral: You are not signed in.");
 }

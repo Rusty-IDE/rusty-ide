@@ -9,6 +9,7 @@ use rusty_core::{
     front_door::{Core, OpenChat, RunHandle, StartError},
     protocol::{ConversationId, Fact, RunEvent, RunOutcome, SavedEvent, Sequence, Update},
 };
+use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 use tokio::sync::mpsc::Sender;
 
@@ -18,11 +19,12 @@ use super::{
     connected::ConnectedCore,
     recipe::{message, recipe},
     user::User,
-    ChatId, Chats, Heard, Loaded, Message, Mode, Request, SavedChat, Steer, Transcript, Work,
+    ChatId, Chats, Heard, Loaded, Message, Request, SavedChat, Steer, Transcript, Work,
 };
 
-/// How the mode of a chat is called in its settings.
+/// How the mode of a chat, and its model, are called in its settings.
 const MODE: &str = "mode";
+const MODEL: &str = "chosen_model";
 
 /// What a chat hears about its run.
 pub enum News {
@@ -84,7 +86,8 @@ impl Chats for CoreChats {
             changes.find(chat).await;
             Ok(Loaded {
                 transcript: Transcript::saved(&saved.entries),
-                mode: mode_of(&saved),
+                mode: setting(&saved, MODE).unwrap_or_default(),
+                model: setting(&saved, MODEL),
                 work: saved.into(),
             })
         };
@@ -97,7 +100,7 @@ impl Chats for CoreChats {
         let state = self.state.clone();
         self.threads.start(async move {
             if let Some(run) = working(&core, said.chat).await {
-                if run.send(message(&said.text)).await.is_ok() {
+                if run.send(message(&said)).await.is_ok() {
                     return;
                 }
                 // It ended in this moment. The chat is free once it is over.
@@ -170,7 +173,9 @@ async fn working(core: &Core, chat: ChatId) -> Option<RunHandle> {
 /// Starts a run and tells the chat about it until it ends. The run stops when the chat is gone.
 async fn follow(core: ConnectedCore, said: Message, heard: Sender<Heard>, changes: &CoreChanges) {
     let nobody_looks = changes.nobody_looks().await;
-    core.connect(&said.provider);
+    for provider in &said.crew.providers {
+        core.connect(provider);
+    }
     let started = core.start(recipe(&said)).await;
     drop(nobody_looks);
     let mut run = match started {
@@ -185,7 +190,7 @@ async fn follow(core: ConnectedCore, said: Message, heard: Sender<Heard>, change
             return;
         }
     };
-    remember_mode(&core, &said).await;
+    remember(&core, &said).await;
     let mut is_new = true;
     while let Some(update) = run.next().await {
         is_new |= changes_work(&update);
@@ -229,8 +234,8 @@ fn builds_input(update: &Update) -> bool {
     matches!(update, Update::Saved(saved) if matches!(saved.event, RunEvent::InputBuilt(_)))
 }
 
-/// The chat is opened in the same mode again. The older app may have settings of its own there.
-async fn remember_mode(core: &Core, said: &Message) {
+/// The chat is opened in the same mode and with the same model again. The older app may have settings of its own there.
+async fn remember(core: &Core, said: &Message) {
     let chat = said.chat.into();
     let Ok(open) = core.chat(chat).await else {
         return;
@@ -239,15 +244,14 @@ async fn remember_mode(core: &Core, said: &Message) {
     let settings = settings.filter(Value::is_object);
     let mut settings = settings.unwrap_or_else(|| json!({}));
     settings[MODE] = json!(said.wish.mode);
+    settings[MODEL] = json!(said.crew.picked);
     // Otherwise the chat is opened in the usual mode, and the user sees that.
     drop(core.save_app_settings(chat, AppSettings(settings)).await);
 }
 
-fn mode_of(chat: &OpenChat) -> Mode {
-    let settings = chat.app_settings.as_ref();
-    let mode = settings.and_then(|settings| settings.0.get(MODE));
-    let mode = mode.and_then(|mode| serde_json::from_value(mode.clone()).ok());
-    mode.unwrap_or_default()
+fn setting<T: DeserializeOwned>(chat: &OpenChat, name: &str) -> Option<T> {
+    let value = chat.app_settings.as_ref()?.0.get(name)?;
+    serde_json::from_value(value.clone()).ok()
 }
 
 /// Why a run did not start, for the user.

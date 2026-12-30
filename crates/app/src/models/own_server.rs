@@ -13,6 +13,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::settings::Settings;
 
+use super::ChosenModel;
+
 use super::{providers::credential, Keys};
 
 /// See the module. The names of the fields are also those in the settings file.
@@ -197,10 +199,22 @@ impl Settings {
         name
     }
 
-    /// Forgets a server, and the chosen model when it is one of it.
+    /// Forgets a server, and the picked models that it has.
     pub fn remove_server(&mut self, name: &str) {
         self.providers.own_servers.retain(|one| one.name != name);
-        self.model.take_if(|model| model.provider == name);
+        let is_of_it = |model: &ChosenModel| model.provider == name;
+        self.model
+            .take_if(|picked| picked.one().is_some_and(is_of_it));
+        let wants = &mut self.intelligence;
+        let levels = &mut wants.levels;
+        for model in [
+            &mut levels.light,
+            &mut levels.standard,
+            &mut levels.heavy,
+            &mut wants.small_model,
+        ] {
+            model.take_if(|model| is_of_it(model));
+        }
     }
 }
 

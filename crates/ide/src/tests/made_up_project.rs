@@ -9,20 +9,23 @@ use std::{
 use async_trait::async_trait;
 use rusty_app::{
     changes::Changes,
-    chats::{ChatId, Chats, Heard, Loaded, Message, SavedChat, Steer, Wish},
+    chats::{ChatId, Chats, Heard, Loaded, Message, SavedChat, Spot, Steer, Wish},
     library::{Item, Listed, Origin, Shelf},
+    models::PickedModel,
     runs::{self, Ending, How, Kind, Run, RunId, Runs, Step, Timeline, Used},
     state::SharedState,
 };
 use tokio::sync::mpsc::Sender;
 
-/// Remembers what was said, in which chat, and what the user wished for. It never answers. The runs are made by the tests.
+/// Remembers what was said, in which chat, what the user wished for, and who should answer. It never does. The runs are made by the tests.
 #[derive(Default)]
 pub struct Notebook(
     pub Mutex<Vec<String>>,
     pub Mutex<Option<ChatId>>,
     pub Mutex<Vec<Wish>>,
     pub Arc<MadeUpRuns>,
+    pub Mutex<Vec<PickedModel>>,
+    pub Mutex<Vec<Option<Spot>>>,
 );
 
 #[async_trait]
@@ -36,10 +39,12 @@ impl Chats for Notebook {
     }
 
     fn say(&self, message: Message, _: Sender<Heard>) {
-        let said = format!("{} to {}", message.text, message.model);
+        let said = format!("{} to {}", message.text, message.crew.picked.label());
         self.0.lock().unwrap().push(said);
         *self.1.lock().unwrap() = Some(message.chat);
         self.2.lock().unwrap().push(message.wish);
+        self.4.lock().unwrap().push(message.crew.picked);
+        self.5.lock().unwrap().push(message.spot);
     }
 
     fn steer(&self, _: ChatId, _: Steer) {}

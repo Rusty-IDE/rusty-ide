@@ -30,7 +30,7 @@ async fn changed() -> Bench {
 impl Bench {
     /// Waits until this many files are open.
     async fn open(&self, files: usize) -> Arc<OpenChanges> {
-        let mut state = self.accounts.state.changes();
+        let mut state = self.accounts.offers.state.changes();
         let is_so = state.wait_for(|state| {
             let open = state.changes.get(&self.chat);
             open.map_or(0, |open| open.files.len()) == files
@@ -67,7 +67,13 @@ async fn undone_files_are_as_before_and_the_chat_says_so() {
     assert_eq!(bench.text("new.txt"), None);
     assert_eq!(bench.text("old.txt").as_deref(), Some("one\n"));
     bench.open(0).await;
-    assert!(bench.accounts.state.now().undone.contains(&bench.chat));
+    assert!(bench
+        .accounts
+        .offers
+        .state
+        .now()
+        .undone
+        .contains(&bench.chat));
     bench.undo(&[]).await.unwrap_err();
 
     bench.say("and now?");
@@ -118,7 +124,7 @@ async fn an_opened_chat_shows_its_changes_and_the_next_message_ends_them() {
     let mut bench = changed().await;
     bench.open(2).await;
     let chat = bench.chat;
-    let state = &bench.accounts.state;
+    let state = &bench.accounts.offers.state;
     state.change(|state| drop(state.changes.remove(&chat)));
     bench.project.chats().load(chat).await.unwrap();
     bench.open(2).await;

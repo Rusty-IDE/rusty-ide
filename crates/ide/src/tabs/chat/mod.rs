@@ -5,6 +5,7 @@
 //! says what it is as a tab, and `view.rs` draws it: with `items.rs` for the list, `composer.rs` for the text field, `top.rs`
 //! for the bar above, `pickers.rs` for what is in that bar, `commands.rs` for what fits a "/", `plan.rs` and `goal.rs` for how far the work
 //! is, `requests.rs` for what the agent asks, and `changes.rs` for what it changed.
+//! `search.rs` finds a text in it, and `in_file.rs` is for a chat that is in a file, and not a tab.
 //!
 //! # State it owns
 //! Only what is about showing it: the text the user is writing, and which outputs are open.
@@ -13,10 +14,12 @@ mod changes;
 mod commands;
 mod composer;
 mod goal;
+mod in_file;
 mod items;
 mod pickers;
 mod plan;
 mod requests;
+mod search;
 mod tab;
 mod top;
 mod view;
@@ -40,7 +43,13 @@ use rusty_app::{
 };
 use tokio::sync::mpsc::Receiver;
 
-use crate::{shared::Shared, tabs::changes::Decide};
+pub use self::in_file::{Close, Where};
+
+use crate::{
+    model_picker::{Among, ModelPicker},
+    shared::Shared,
+    tabs::changes::Decide,
+};
 
 /// See the module.
 pub struct Chat {
@@ -54,13 +63,17 @@ pub struct Chat {
     opened: HashSet<usize>,
     list: Entity<MessageScrollerState>,
     text: Entity<TextareaState>,
+    model: Entity<ModelPicker>,
     /// Why the message was not sent.
     problem: Option<String>,
     decide: Entity<Decide>,
+    search: Option<search::Search>,
+    /// Where in a file it is, if it is in one.
+    spot: Option<Where>,
     /// Whether the whole plan is shown, or only how far it is.
     plan_is_open: bool,
     _listens: Task<()>,
-    _subscriptions: Vec<Subscription>,
+    follows: Vec<Subscription>,
 }
 
 /// The list of chats is no longer right.
@@ -85,30 +98,15 @@ impl Chat {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let text = cx.new(|cx| {
-            TextareaState::new(window, cx)
-                .auto_grow(2, 12)
-                .submit_on_enter(true)
-                .placeholder("Message the agent…")
-        });
+        let text = composer::message_field(window, cx);
         let list = cx.new(|cx| MessageScrollerState::new(0, cx));
-        let subscriptions = vec![
-            cx.subscribe_in(&text, window, |chat, _, event, window, cx| {
-                if matches!(event, InputEvent::PressEnter { shift: false, .. }) {
-                    chat.send(window, cx);
-                }
-            }),
-            cx.observe(&shared.state, |chat, _, cx| chat.follow_undone(cx)),
-            cx.observe(&list, |_, _, cx| cx.notify()),
-            cx.observe(&shared.settings, |chat, _, cx| {
-                // Perhaps there is a model now.
-                chat.problem = None;
-                cx.notify();
-            }),
-        ];
         let (conversation, heard) = Conversation::new(id, project.chats().clone(), &shared.app);
+        let model = cx.new(|cx| {
+            let picked = conversation.model();
+            ModelPicker::new(Among::ModelsAndAuto, picked, shared.clone(), window, cx)
+        });
         let decide = cx.new(|cx| Decide::new(id, project, shared.clone(), cx));
-        Self {
+        let mut chat = Self {
             id,
             chats: project.chats().clone(),
             shared,
@@ -117,12 +115,43 @@ impl Chat {
             opened: HashSet::new(),
             list,
             text,
+            model,
             problem: None,
             decide,
+            search: None,
+            spot: None,
             plan_is_open: true,
             _listens: Self::listen(heard, window, cx),
-            _subscriptions: subscriptions,
-        }
+            follows: Vec::new(),
+        };
+        chat.follows = chat.follow_parts(window, cx);
+        chat
+    }
+
+    /// Listens to its parts, and to what may change elsewhere.
+    fn follow_parts(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<Subscription> {
+        vec![
+            cx.subscribe_in(&self.model, window, Self::model_picked),
+            cx.subscribe_in(&self.text, window, |chat, _, event, window, cx| {
+                if matches!(event, InputEvent::PressEnter { shift: false, .. }) {
+                    chat.send(window, cx);
+                }
+            }),
+            cx.observe_in(&self.shared.state, window, |chat, _, window, cx| {
+                chat.follow_undone(window, cx);
+                chat.show_model(window, cx);
+            }),
+            cx.observe(&self.list, |_, _, cx| cx.notify()),
+            cx.observe_in(&self.shared.settings, window, |chat, _, window, cx| {
+                // Perhaps there is a model now.
+                chat.problem = None;
+                chat.show_model(window, cx);
+            }),
+        ]
+    }
+
+    pub fn id(&self) -> ChatId {
+        self.id
     }
 
     /// Goes on with this skill, as if the user had picked it.
@@ -139,12 +168,13 @@ impl Chat {
     }
 
     /// Shows what was saved of the chat.
-    pub fn load(&self, cx: &mut Context<Self>) {
+    pub fn load(&self, window: &mut Window, cx: &mut Context<Self>) {
         let (id, chats) = (self.id, self.chats.clone());
-        cx.spawn(async move |chat, cx| {
+        cx.spawn_in(window, async move |chat, cx| {
             let saved = chats.load(id).await;
-            chat.update(cx, |chat, cx| {
+            chat.update_in(cx, |chat, window, cx| {
                 chat.conversation.show(saved);
+                chat.show_model(window, cx);
                 chat.show_all(cx);
             })
         })
@@ -152,14 +182,13 @@ impl Chat {
     }
 
     /// Shows that the work was undone.
-    fn follow_undone(&self, cx: &mut Context<Self>) {
+    fn follow_undone(&self, window: &mut Window, cx: &mut Context<Self>) {
         if self.shared.state.read(cx).undone.contains(&self.id) {
             self.shared.app.state.change(|state| {
                 state.undone.remove(&self.id);
             });
-            self.load(cx);
+            self.load(window, cx);
         }
-        cx.notify();
     }
 
     /// Sends what the user wrote.
@@ -169,6 +198,7 @@ impl Chat {
             return;
         }
         cx.notify();
+        self.look_where(cx);
         match self.conversation.say(text) {
             Ok(changes) => {
                 self.problem = None;
@@ -211,6 +241,7 @@ impl Chat {
         self.opened.clear();
         let count = self.conversation.items().len();
         self.list.update(cx, |list, cx| list.reset(count, cx));
+        self.look_for_matches(cx);
         cx.notify();
     }
 
@@ -240,6 +271,7 @@ impl Chat {
                 Change::ChatList => cx.emit(ChatListChanged),
             }
         }
+        self.look_for_matches(cx);
         cx.notify();
     }
 

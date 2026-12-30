@@ -2,8 +2,8 @@
 //!
 //! # What it does
 //! [`Chats`] lists them and lets the agent work. [`Conversation`] is one that the user looks at: what was said, what the agent
-//! asks, what it works on (`work.rs`), and what the user wants for the next message (`wish.rs`, or a `command.rs` in its text).
-//! `with_core.rs` is the bridge to the core and nothing else, `recipe.rs` says to it what the user wants, `connected.rs` adds the servers of the user, `user.rs` asks the user on behalf
+//! asks, what it works on (`work.rs`), how it is held (`pace.rs`), and what the user wants for the next message (`wish.rs`, or a `command.rs` in its text).
+//! `with_core.rs` is the bridge to the core and nothing else, `recipe.rs` says to it what the user wants, `spot.rs` where in a file, `connected.rs` adds the servers of the user, `user.rs` asks the user on behalf
 //! of the core, `auto_mode.rs` answers for a user who wants that, `ask.rs` puts what is asked into words, and `transcript` turns what happened into a list to show.
 //!
 //! # State it owns
@@ -21,7 +21,9 @@ mod auto_mode;
 mod command;
 mod connected;
 mod conversation;
+mod pace;
 mod recipe;
+mod spot;
 mod transcript;
 mod user;
 mod wish;
@@ -32,13 +34,15 @@ use async_trait::async_trait;
 use tokio::sync::mpsc::Sender;
 use uuid::Uuid;
 
-use crate::models::{Effort, Provider};
+use crate::{intelligence::Crew, models::PickedModel};
 
 pub use self::{
     ask::{Ask, Choice},
     command::{commands_for, Command},
-    conversation::{Conversation, Pace},
-    transcript::{Change, Item, ToolState, ToolUse, Transcript},
+    conversation::Conversation,
+    pace::Pace,
+    spot::Spot,
+    transcript::{said_with, Change, Item, ToolState, ToolUse, Transcript},
     wish::{GoalWish, Mode, Wish, WorkflowWish},
     work::{Line, LineState, ShownGoal, ShownWorkflow, Work},
 };
@@ -112,6 +116,8 @@ pub struct Loaded {
     pub work: Work,
     /// The mode it was used in last.
     pub mode: Mode,
+    /// The model that answered last. `None` when the older app saved it.
+    pub model: Option<PickedModel>,
 }
 
 /// What the user wrote, and who answers it.
@@ -119,13 +125,12 @@ pub struct Message {
     /// The chat it belongs to. An unknown one begins a new chat.
     pub chat: ChatId,
     pub text: String,
-    pub provider: Provider,
-    /// The model, as the provider names it.
-    pub model: String,
-    /// How hard it thinks. `None` leaves that to the provider.
-    pub effort: Option<Effort>,
+    /// The models that work on it.
+    pub crew: Crew,
     /// What the user wants besides. A message that joins a run cannot change any of it.
     pub wish: Wish,
+    /// Where in a file the user wrote it, in an inline chat.
+    pub spot: Option<Spot>,
 }
 
 /// Something that a chat hears about its run. [`Conversation::hear`] understands it.

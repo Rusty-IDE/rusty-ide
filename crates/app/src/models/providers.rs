@@ -122,6 +122,15 @@ pub fn all(own: Vec<OwnServer>) -> Vec<Provider> {
 }
 
 impl Provider {
+    /// Where the provider shows how much is used.
+    pub fn usage_page(&self) -> Option<&'static str> {
+        match self.name.as_str() {
+            "codex" => Some("https://chatgpt.com/codex/settings/usage"),
+            "copilot" => Some("https://github.com/settings/copilot"),
+            _ => None,
+        }
+    }
+
     pub(crate) fn integration(&self) -> IntegrationName {
         IntegrationName(self.name.clone())
     }

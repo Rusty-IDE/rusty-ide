@@ -1,7 +1,11 @@
 //! How hard the model thinks, pausing, and Auto mode.
 
 use gpui_kit::TestAppContext;
-use rusty_app::{models::Effort, saved::Saved as _, settings::Settings};
+use rusty_app::{
+    models::{Effort, PickedModel},
+    saved::Saved as _,
+    settings::Settings,
+};
 
 use super::{
     choose_a_model, click, is_there,
@@ -17,15 +21,20 @@ fn the_user_picks_how_hard_the_model_thinks(cx: &mut TestAppContext) {
     let window = open(bench.app, cx);
     assert!(!is_there("effort", window, cx), "this model has no choice");
     let edit = |settings: &mut Settings| {
-        settings.model.as_mut().unwrap().efforts = vec![Effort::Low, Effort::High];
+        if let Some(PickedModel::One(model)) = &mut settings.model {
+            model.efforts = vec![Effort::Low, Effort::High];
+        }
     };
     bench.settings.change(Box::new(edit)).unwrap();
     settle(cx);
-    let effort = || bench.settings.now().model.unwrap().effort;
-    pick("effort", 2, window, cx);
-    assert_eq!(effort(), Some(Effort::High));
-    pick("effort", 0, window, cx);
-    assert_eq!(effort(), None);
+    let mut sends_with = |item| {
+        pick("effort", item, window, cx);
+        write(window, cx);
+        let sent = bench.said.4.lock().unwrap().pop();
+        sent.unwrap().one().unwrap().effort
+    };
+    assert_eq!(sends_with(2), Some(Effort::High));
+    assert_eq!(sends_with(0), None);
 }
 
 #[gpui_kit::test]

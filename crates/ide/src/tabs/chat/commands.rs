@@ -12,7 +12,7 @@ impl Chat {
     /// Only while the text can still become one.
     pub(super) fn draw_commands(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let commands = commands_for(&self.text.read(cx).value());
-        if commands.is_empty() {
+        if commands.is_empty() || self.spot.is_some() {
             return None;
         }
         let commands: Vec<_> = commands

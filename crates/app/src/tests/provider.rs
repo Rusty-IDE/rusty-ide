@@ -1,29 +1,21 @@
-//! A provider that only exists here, and a project for it.
+//! A project with a provider that only exists here.
 
-use std::{
-    collections::VecDeque,
-    sync::{Arc, Mutex},
-    time::Duration,
-};
+use std::{sync::Arc, time::Duration};
 
-use async_trait::async_trait;
-use rusty_core::{
-    models::{AuthHeaders, Transport, WireFailure, WireFrame, WireFrames, WireRequest},
-    protocol::{RunOutcome, RunScope, SavedEntry, Secret},
-};
-use serde_json::{json, Value};
+use rusty_core::protocol::{RunOutcome, SavedEntry};
 use tempfile::TempDir;
-use tokio::sync::{
-    mpsc::{channel, Receiver, Sender},
-    Notify,
-};
+use tokio::sync::mpsc::{channel, Receiver, Sender};
 use uuid::Uuid;
 
 use crate::{
     chats::{ChatId, Heard, Message, News, Request, Wish},
     files::{Documents, FilesOnDisk},
+    intelligence::Crew,
     memory::Memory,
-    models::{Accounts, CodexProgram, CodexSignIn, ConnectedModels, Keys, Models, Provider},
+    models::{
+        Accounts, ChosenModel, CodexProgram, CodexSignIn, ConnectedModels, Keys, Models, Offers,
+        Provider,
+    },
     platform::Platform,
     processes::Processes,
     projects::{Needs, OpenedProjects, Place, Project, Projects},
@@ -33,105 +25,11 @@ use crate::{
     Threads,
 };
 
-use super::{codex_program::MadeUpProgram, drawer::Drawer};
-
-/// What the model does when it is asked.
-pub enum Turn {
-    Say(&'static str),
-    Call(&'static str, Value),
-    /// Answers when the test goes on.
-    WaitFor(Arc<Notify>, &'static str),
-}
-
-/// Answers like OpenRouter.
-pub struct MadeUp {
-    turns: Mutex<VecDeque<Turn>>,
-    pub bodies: Mutex<Vec<Value>>,
-    pub signed: Mutex<Vec<String>>,
-    /// The user entered the code of a sign-in.
-    pub entered: Notify,
-}
-
-impl MadeUp {
-    fn new(turns: Vec<Turn>) -> Self {
-        Self {
-            turns: Mutex::new(turns.into()),
-            bodies: Mutex::default(),
-            signed: Mutex::default(),
-            entered: Notify::default(),
-        }
-    }
-}
-
-fn frame(delta: Value, end: &str) -> String {
-    let choice = json!({ "index": 0, "delta": delta, "finish_reason": end });
-    json!({ "choices": [choice] }).to_string()
-}
-
-fn says(text: &str) -> String {
-    frame(json!({ "content": text }), "stop")
-}
-
-fn calls(tool: &str, arguments: &Value) -> String {
-    let function = json!({ "name": tool, "arguments": arguments.to_string() });
-    let call = json!({ "index": 0, "id": "call-1", "type": "function", "function": function });
-    frame(json!({ "tool_calls": [call] }), "tool_calls")
-}
-
-#[async_trait]
-impl Transport for MadeUp {
-    async fn send(
-        &self,
-        request: WireRequest,
-        auth: &AuthHeaders,
-        scope: &RunScope,
-    ) -> Result<Box<dyn WireFrames>, WireFailure> {
-        let headers = auth.headers.iter();
-        let signed = headers.map(|(name, key)| format!("{name}: {}", key.reveal()));
-        self.signed.lock().unwrap().extend(signed);
-        self.bodies.lock().unwrap().extend(request.body);
-        let turn = self.turns.lock().unwrap().pop_front();
-        let answer = match turn.expect("the run asks no more than expected") {
-            Turn::Say(text) => says(text),
-            Turn::Call(tool, arguments) => calls(tool, &arguments),
-            Turn::WaitFor(go_on, text) => tokio::select! {
-                () = go_on.notified() => says(text),
-                () = scope.cancel.cancelled() => return Err(WireFailure::Cancelled),
-            },
-        };
-        Ok(Box::new(Frames(vec![answer].into())))
-    }
-
-    async fn fetch(&self, request: WireRequest, _: &AuthHeaders) -> Result<Value, WireFailure> {
-        if request.url.ends_with("/user") {
-            return Ok(json!({ "login": "octocat" }));
-        }
-        let model = |id: &str| json!({ "id": id, "name": id, "context_length": 100_000, "supported_parameters": ["tools", "reasoning"] });
-        Ok(json!({ "data": [model("large"), model("small")] }))
-    }
-
-    /// Signs in as soon as the test says that the user entered the code.
-    async fn exchange(&self, url: &str, _: Vec<(String, Secret)>) -> Result<Secret, WireFailure> {
-        let answer = if url.ends_with("/device/code") {
-            let page = "https://github.com/login/device";
-            json!({ "device_code": "d", "user_code": "AB-12", "verification_uri": page, "expires_in": 900 })
-        } else {
-            self.entered.notified().await;
-            json!({ "access_token": "a-token" })
-        };
-        Ok(Secret::new(answer.to_string()))
-    }
-}
-
-struct Frames(VecDeque<String>);
-
-#[async_trait]
-impl WireFrames for Frames {
-    async fn next(&mut self) -> Option<Result<WireFrame, WireFailure>> {
-        let data = self.0.pop_front()?;
-        Some(Ok(WireFrame { event: None, data }))
-    }
-}
+use super::{
+    codex_program::MadeUpProgram,
+    drawer::Drawer,
+    made_up::{MadeUp, Turn},
+};
 
 /// An open project in an empty folder, with one chat.
 pub struct Bench {
@@ -169,7 +67,12 @@ fn connected(
 fn accounts(models: &Arc<ConnectedModels>) -> Accounts {
     let threads = Threads::current();
     let processes = Processes::new(threads.clone());
-    Accounts::new(models.clone(), processes, SharedState::default(), threads)
+    let offers = Offers {
+        models: models.clone(),
+        state: SharedState::default(),
+        threads,
+    };
+    Accounts::new(offers, processes)
 }
 
 fn documents(platform: Arc<dyn Platform>) -> Documents {
@@ -205,7 +108,7 @@ pub async fn bench(turns: Vec<Turn>) -> Bench {
         memory: memory.clone(),
         settings: settings.clone(),
         processes: accounts.processes.clone(),
-        state: accounts.state.clone(),
+        state: accounts.offers.state.clone(),
         documents: documents.clone(),
     }));
     projects.open(folder.path().into()).await.unwrap();
@@ -254,13 +157,19 @@ impl Bench {
     }
 
     fn send(&self, text: &str, provider: Provider, wish: Wish) {
+        let model = ChosenModel {
+            provider: provider.name,
+            name: "large".into(),
+            label: "Large".into(),
+            ..ChosenModel::default()
+        };
+        let crew = Crew::new(model.into(), &self.settings.now(), self.models.as_ref());
         let message = Message {
             chat: self.chat,
             text: text.into(),
-            provider,
-            model: "large".into(),
-            effort: None,
+            crew: crew.unwrap(),
             wish,
+            spot: None,
         };
         self.project.chats().say(message, self.tell.clone());
     }

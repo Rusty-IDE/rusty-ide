@@ -4,7 +4,7 @@ use gpui_kit::{
     component::{
         button::{Button, ButtonVariants as _},
         h_flex,
-        input::Textarea,
+        input::{Textarea, TextareaState},
         v_flex, ActiveTheme as _, Disableable as _, IconName, Sizable as _,
     },
     *,
@@ -87,4 +87,13 @@ impl Chat {
         };
         Some(button.small())
     }
+}
+
+pub(super) fn message_field(window: &mut Window, cx: &mut Context<Chat>) -> Entity<TextareaState> {
+    cx.new(|cx| {
+        TextareaState::new(window, cx)
+            .auto_grow(2, 12)
+            .submit_on_enter(true)
+            .placeholder("Message the agent…")
+    })
 }

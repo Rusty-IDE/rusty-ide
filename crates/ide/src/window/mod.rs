@@ -4,7 +4,8 @@
 //! Draws the title bar, the rail (`rail.rs`), the [sidebar](crate::sidebar) beside the [tabs](crate::tabs) on one side or two, what went
 //! wrong (`notices.rs`) and the
 //! bar at the bottom with the work in the background (`processes.rs`). `bottom.rs` is the place of the terminals. `open.rs` opens the tabs and panels, `make.rs` makes the tabs, `leave.rs` asks before
-//! something is lost, and `place.rs` remembers where the window was.
+//! something is lost, and `place.rs` remembers where the window was. `usage.rs` tells what is left of a
+//! subscription.
 //!
 //! # State it owns
 //! The open project, and the two places in which everything else is shown.
@@ -17,6 +18,7 @@ mod open;
 pub mod place;
 mod processes;
 mod rail;
+mod usage;
 
 use std::{collections::HashSet, sync::Arc};
 
@@ -34,6 +36,7 @@ use rusty_app::{
     git::Repository,
     processes::Shown,
     projects::{Place, Project},
+    state::AppState,
     RustyApp,
 };
 
@@ -85,7 +88,7 @@ impl MainWindow {
             cx.observe(&sidebar, |_, _, cx| cx.notify()),
             cx.subscribe_in(&sidebar, window, Self::open_wanted),
             cx.observe(&shared.problems, |_, _, cx| cx.notify()),
-            cx.observe(&shared.state, |_, _, cx| cx.notify()),
+            cx.observe_in(&shared.state, window, Self::state_changed),
             cx.subscribe_in(&sides, window, Self::duplicate),
             cx.observe_in(&shared.settings, window, |main, _, window, cx| {
                 main.look(window, cx)
@@ -112,6 +115,18 @@ impl MainWindow {
         main.place_changed(place, window, cx);
         main.shared.app.begin();
         main
+    }
+
+    fn state_changed(
+        &mut self,
+        state: Entity<AppState>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if state.read(cx).show_provider.is_some() {
+            self.open(What::Integrations, window, cx);
+        }
+        cx.notify();
     }
 
     fn open_wanted(
@@ -210,7 +225,8 @@ impl MainWindow {
             )
             .children(project)
             .children(repository);
-        TitleBar::new().child(brand)
+        let usage = h_flex().px_3().children(self.draw_usage(cx));
+        TitleBar::new().child(brand).child(usage)
     }
 
     /// The sidebar, the tabs and the terminals below them, with an edge between them that can be dragged.

@@ -1,18 +1,21 @@
 //! Where models come from: the providers, and how each of them knows the user.
 //!
-//! `providers.rs` has the list of providers, `own_server.rs` those the user adds (`server_kinds.rs` helps with it), `usage.rs` how much of a subscription
-//! is used, `keys.rs` keeps the keys and sign-ins, and `accounts/` says how each provider
-//! knows the user.
+//! `providers.rs` has the list of providers, `own_server.rs` those the user adds (`server_kinds.rs` helps with it), `usage.rs` and `usages.rs`
+//! how much of a subscription is used, `keys.rs` keeps the keys and sign-ins, and `accounts/` says how each provider knows the
+//! user. `offers.rs` knows the models of all of them, and `chosen.rs` is the one the user picked.
 //!
 //! # State it owns
 //! The connections to the providers. All projects share them.
 
 mod accounts;
+mod chosen;
 mod keys;
+mod offers;
 mod own_server;
 mod providers;
 mod server_kinds;
 mod usage;
+mod usages;
 
 use std::{path::Path, sync::Arc};
 
@@ -31,13 +34,16 @@ pub use rusty_core::protocol::Effort;
 
 pub use self::{
     accounts::{Account, Accounts, InBrowser, Step, TakesKey, Way, Who},
+    chosen::{ChosenModel, PickedModel},
+    offers::{Offer, Offers},
     own_server::{KeyWish, OwnServer, ServerSecrets, Speaks},
     providers::Provider,
     server_kinds::{ServerKind, SERVER_KINDS},
     usage::{Limit, Usage},
+    usages::{FollowUsage, Told, Usages},
 };
 pub(crate) use self::{
-    accounts::{CodexProgram, CodexSignIn},
+    accounts::{CodexProgram, CodexSignIn, KeyAccount},
     keys::Keys,
     own_server::Connector,
 };
@@ -53,6 +59,9 @@ pub trait Models: Send + Sync {
 
     /// Asks a provider which models the user can use.
     async fn list(&self, provider: &Provider) -> Result<OfferedModels, String>;
+
+    /// Whether it tells how much of the subscription is used. Asks nobody.
+    fn tells_usage(&self, provider: &Provider) -> bool;
 
     /// Asks how much of the subscription is used. `None` when the provider does not tell.
     async fn usage(&self, provider: &Provider) -> Result<Option<Usage>, String>;
@@ -198,6 +207,11 @@ impl Models for ConnectedModels {
         let (keys, server) = (self.keys.clone(), server.clone());
         let kept = async move { keys.keep(&server, secrets).await };
         self.threads.run(kept).await
+    }
+
+    fn tells_usage(&self, provider: &Provider) -> bool {
+        let integration = self.integration(provider);
+        integration.is_ok_and(|one| one.quota().is_some())
     }
 
     async fn usage(&self, provider: &Provider) -> Result<Option<Usage>, String> {

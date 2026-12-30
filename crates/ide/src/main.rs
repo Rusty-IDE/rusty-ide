@@ -5,6 +5,7 @@
 //! - [`tabs`]: what a tab is, the place for them, and a folder for each kind.
 //! - [`sidebar`]: the same for the panels beside the tabs.
 //! - [`mountable`]: what tabs and panels have in common.
+//! - [`model_picker`]: the list of models, for a chat and for the settings.
 //! - [`mod@name`]: the question for a name.
 //! - [`theme`]: the colours. [`rows`]: the lines of a list. [`shared`]: what several of these need.
 //!
@@ -13,6 +14,7 @@
 
 mod auto_mode;
 mod lines;
+mod model_picker;
 mod mountable;
 mod name;
 mod orders;
@@ -25,7 +27,7 @@ mod tests;
 mod theme;
 mod window;
 
-use std::{env, path::PathBuf, process::ExitCode};
+use std::{env, path::PathBuf, process::ExitCode, rc::Rc};
 
 use gpui_kit::{assets::Assets, component::TitleBar, *};
 use rusty_app::{RustyApp, Threads};
@@ -35,7 +37,16 @@ use crate::window::MainWindow;
 
 actions!(
     rusty,
-    [Quit, CloseTab, MoveTab, OtherSide, Save, ToggleTerminals]
+    [
+        Quit,
+        CloseTab,
+        MoveTab,
+        OtherSide,
+        Save,
+        AskHere,
+        Find,
+        ToggleTerminals
+    ]
 );
 
 /// The first argument of the program can be a folder, which is then opened.
@@ -65,6 +76,7 @@ fn open_window(app: RustyApp, cx: &mut App) {
         Menu::new("Rusty IDE").items([MenuItem::action("Quit Rusty IDE", Quit)]),
         Menu::new("File").items([
             MenuItem::action("Save now", Save),
+            MenuItem::action("Chat about these lines", AskHere),
             MenuItem::action("Close tab", CloseTab),
         ]),
         Menu::new("View").items([
@@ -87,22 +99,37 @@ fn open_window(app: RustyApp, cx: &mut App) {
     cx.activate(true);
 }
 
-/// The keys that work everywhere in the window.
+/// Where the user writes code. It is a name the library gives.
+const IN_CODE: &str = "Input && mode == editor";
+
+/// The keys of the window.
 fn bind_keys(cx: &mut App) {
+    // Nothing but the lines that the user edits.
+    let in_code = KeyBindingContextPredicate::parse(IN_CODE).ok().map(Rc::new);
+    let keys: [(&str, Box<dyn Action>, _); 7] = [
+        ("q", Box::new(Quit), None),
+        ("w", Box::new(CloseTab), None),
+        ("s", Box::new(Save), None),
+        ("\\", Box::new(MoveTab), None),
+        ("alt-\\", Box::new(OtherSide), None),
+        // In a file the editor has its own search.
+        ("f", Box::new(Find), None),
+        ("enter", Box::new(AskHere), in_code),
+    ];
     // The main key of the system: `cmd` on a Mac, and `ctrl` elsewhere.
-    let quit = KeyBinding::load("secondary-q", Box::new(Quit), None, false, None, cx);
-    let close = KeyBinding::load("secondary-w", Box::new(CloseTab), None, false, None, cx);
-    let save = KeyBinding::load("secondary-s", Box::new(Save), None, false, None, cx);
-    let to_side = KeyBinding::load("secondary-\\", Box::new(MoveTab), None, false, None, cx);
-    let other = KeyBinding::load(
-        "secondary-alt-\\",
-        Box::new(OtherSide),
-        None,
-        false,
-        None,
-        cx,
-    );
-    cx.bind_keys([quit, close, save, to_side, other].into_iter().flatten());
+    let bindings = keys.into_iter().filter_map(|(key, action, context)| {
+        KeyBinding::load(
+            &format!("secondary-{key}"),
+            action,
+            context,
+            false,
+            None,
+            cx,
+        )
+        .ok()
+    });
+    let bindings: Vec<_> = bindings.collect();
+    cx.bind_keys(bindings);
     // The key above `tab`, on every system, as in other editors.
     cx.bind_keys([KeyBinding::new("ctrl-`", ToggleTerminals, None)]);
     tabs::terminal::bind_keys(cx);

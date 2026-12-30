@@ -12,7 +12,7 @@ use crate::{
         chat::{Chat, ChatListChanged, ShowChanges, ShowRun},
         conflict::ConflictTab,
         difference::Difference,
-        file::FileTab,
+        file::{ChatOpened, FileTab},
         health::{self, HealthTab},
         history::HistoryTab,
         integrations::IntegrationsPage,
@@ -41,7 +41,7 @@ impl MainWindow {
         let shared = self.shared.clone();
         Some(match what {
             What::Projects => Rc::new(self.make_projects(window, cx)),
-            What::Settings => Rc::new(cx.new(|cx| SettingsPage::new(shared, cx))),
+            What::Settings => Rc::new(cx.new(|cx| SettingsPage::new(shared, window, cx))),
             What::Integrations => Rc::new(cx.new(|cx| IntegrationsPage::new(shared, window, cx))),
             What::CodeHealth => Rc::new(self.make_health(window, cx)?),
             What::Runs => {
@@ -51,9 +51,7 @@ impl MainWindow {
                 Rc::new(tab)
             }
             What::Library(kind) => Rc::new(self.make_library(*kind, window, cx)?),
-            What::File(path) => {
-                Rc::new(cx.new(|cx| FileTab::new(path.clone(), shared, window, cx)))
-            }
+            What::File(path) => Rc::new(self.make_file(path.clone(), window, cx)),
             What::Terminal(folder) => Rc::new(self.make_terminal(folder.clone(), window, cx)),
             What::Difference(file) => {
                 let project = &self.open.as_ref()?.project;
@@ -77,6 +75,23 @@ impl MainWindow {
             }
             What::Chat(id) => Rc::new(self.make_chat(*id, self.open.as_ref()?, window, cx)),
         })
+    }
+
+    fn make_file(
+        &self,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<FileTab> {
+        let project = self.open.as_ref().map(|open| open.project.clone());
+        let tab = cx.new(|cx| FileTab::new(path, project, self.shared.clone(), window, cx));
+        let opened = cx.subscribe_in(&tab, window, |_, _, opened, window, cx| {
+            let ChatOpened(chat) = opened;
+            follow_chat(chat, window, cx);
+        });
+        // It lives as long as the tab.
+        opened.detach();
+        tab
     }
 
     fn make_projects(&self, window: &mut Window, cx: &mut Context<Self>) -> Entity<ProjectsPage> {
@@ -155,31 +170,33 @@ impl MainWindow {
         let shared = self.shared.clone();
         let chat = cx.new(|cx| Chat::new(id, &open.project, shared, window, cx));
         if is_saved {
-            chat.update(cx, |chat, cx| chat.load(cx));
+            chat.update(cx, |chat, cx| chat.load(window, cx));
         }
-        let changed = cx.subscribe(&chat, |main, _, _: &ChatListChanged, cx| {
-            main.sidebar
-                .update(cx, |sidebar, cx| sidebar.read_again(cx));
-        });
-        let show = cx.subscribe_in(
-            &chat,
-            window,
-            move |main, _, _: &ShowChanges, window, cx| {
-                let chat = What::Chat(id);
-                main.sides
-                    .update(cx, |sides, cx| sides.keep_visible(&chat, cx));
-                main.open(What::Changes(id), window, cx);
-            },
-        );
-        let run = cx.subscribe_in(&chat, window, move |main, _, _: &ShowRun, window, cx| {
-            main.show_run(id, window, cx);
-        });
-        // They live as long as the chat.
-        changed.detach();
-        show.detach();
-        run.detach();
+        follow_chat(&chat, window, cx);
         chat
     }
+}
+
+/// Does what a chat asks for.
+fn follow_chat(chat: &Entity<Chat>, window: &mut Window, cx: &mut Context<MainWindow>) {
+    let id = chat.read(cx).id();
+    let changed = cx.subscribe(chat, |main, _, _: &ChatListChanged, cx| {
+        main.sidebar
+            .update(cx, |sidebar, cx| sidebar.read_again(cx));
+    });
+    let show = cx.subscribe_in(chat, window, move |main, _, _: &ShowChanges, window, cx| {
+        let chat = What::Chat(id);
+        main.sides
+            .update(cx, |sides, cx| sides.keep_visible(&chat, cx));
+        main.open(What::Changes(id), window, cx);
+    });
+    let run = cx.subscribe_in(chat, window, move |main, _, _: &ShowRun, window, cx| {
+        main.show_run(id, window, cx);
+    });
+    // They live as long as the chat.
+    changed.detach();
+    show.detach();
+    run.detach();
 }
 
 /// Opens a tab whenever this one asks for it.

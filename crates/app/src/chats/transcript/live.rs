@@ -96,6 +96,12 @@ impl Transcript {
 fn notes(event: &RunEvent) -> Vec<String> {
     match event {
         RunEvent::LetIn(pass) => pass.warnings.iter().map(|why| why.0.clone()).collect(),
+        RunEvent::ModelPicked(pick) => {
+            vec![format!(
+                "Auto picked {}: {}.",
+                pick.model.model.0, pick.reason.0
+            )]
+        }
         RunEvent::Compacted(_) => vec!["The older part of the chat was shortened.".into()],
         RunEvent::FinishChecked(reports) => reports.iter().filter_map(not_passed).collect(),
         RunEvent::JobStarted(job) => vec![format!("Started in the background: {}", job.label)],

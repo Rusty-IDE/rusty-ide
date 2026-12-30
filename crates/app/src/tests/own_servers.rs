@@ -11,9 +11,9 @@ use std::{
 use tokio::sync::oneshot;
 
 use crate::{
-    models::{KeyWish, Models as _, OwnServer, ServerSecrets, Way, Who},
+    models::{ChosenModel, KeyWish, Models as _, OwnServer, PickedModel, ServerSecrets, Way, Who},
     saved::Saved as _,
-    settings::{ChosenModel, Settings},
+    settings::Settings,
 };
 
 use super::{bench, Bench, Turn};
@@ -160,12 +160,12 @@ fn a_removed_server_takes_the_chosen_model_with_it() {
         settings.put_server(server),
     );
     assert_ne!(one, two);
-    settings.model = Some(ChosenModel {
+    settings.model = Some(PickedModel::One(ChosenModel {
         provider: one.clone(),
         name: "large".into(),
         label: "Large".into(),
         ..ChosenModel::default()
-    });
+    }));
     settings.remove_server(&two);
     assert!(settings.model.is_some());
     settings.remove_server(&one);

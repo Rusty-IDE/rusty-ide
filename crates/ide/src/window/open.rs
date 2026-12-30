@@ -82,6 +82,7 @@ impl MainWindow {
 
     /// Goes to the tab with this, or opens one.
     pub(super) fn open(&mut self, what: What, window: &mut Window, cx: &mut Context<Self>) {
+        let what = self.in_its_file(what);
         // Another terminal is wanted, not one that may be busy.
         let is_open = !matches!(what, What::Terminal(_))
             && self
@@ -90,6 +91,19 @@ impl MainWindow {
         if !is_open {
             self.open_another(what, window, cx);
         }
+    }
+
+    /// A chat that is in a file is shown there.
+    fn in_its_file(&self, what: What) -> What {
+        let state = &self.shared.app.state;
+        let What::Chat(id) = what else {
+            return what;
+        };
+        let Some(file) = state.now().inline_chats.remove(&id) else {
+            return what;
+        };
+        state.change(|state| state.show_inline_chat = Some(id));
+        What::File(file)
     }
 
     /// Opens a tab, even when there is one with the same thing.

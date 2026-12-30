@@ -14,12 +14,14 @@ use rusty_app::{
     git::{FindRepositories, FollowRepositories},
     library::{Library, ReadLibrary},
     memory::Memory,
-    models::Accounts,
+    models::{Accounts, FollowUsage, Offers, Usages},
     processes::{Process, Processes, SignsOfLife},
     projects::{Parts, Place, Project, Projects},
     saved::JsonFile,
     settings::Settings,
+    startup::ReachProviders,
     state::SharedState,
+    web_search::SearchKeys,
     RustyApp, Threads,
 };
 use tokio::sync::watch;
@@ -76,14 +78,17 @@ pub struct Bench {
     pub folder: tempfile::TempDir,
 }
 
+type MadeUpParts = (Arc<MadeUpGit>, Arc<Notebook>, Arc<Decisions>);
+
 fn project(
     folder: &Path,
     files: Arc<dyn Files>,
-    said: &Arc<Notebook>,
-    decisions: &Arc<Decisions>,
-    git: &Arc<MadeUpGit>,
-) -> Arc<Project> {
-    Arc::new(Project::new(
+    state: &SharedState,
+) -> (Arc<Project>, MadeUpParts) {
+    let git = Arc::new(MadeUpGit::default());
+    let said = Arc::new(Notebook::default());
+    let decisions = Arc::new(Decisions(Mutex::default(), state.clone()));
+    let project = Project::new(
         folder.into(),
         Parts {
             chats: said.clone(),
@@ -97,7 +102,8 @@ fn project(
             git: git.clone(),
             code: Arc::new(CodeAnalysis::new(folder, None)),
         },
-    ))
+    );
+    (Arc::new(project), (git, said, decisions))
 }
 
 fn startup(
@@ -135,29 +141,51 @@ fn startup(
     ]
 }
 
+/// The accounts, and what looks at them when the app starts.
+fn accounts(
+    provider: &OneProvider,
+    state: &SharedState,
+    processes: &Processes,
+    settings: &Arc<JsonFile<Settings>>,
+) -> (Accounts, Arc<dyn Process>) {
+    let offers = Offers {
+        models: Arc::new(provider.clone()),
+        state: state.clone(),
+        threads: Threads::new().unwrap(),
+    };
+    let accounts = Accounts::new(offers, processes.clone());
+    let asks = ReachProviders {
+        settings: settings.clone(),
+        accounts: accounts.clone(),
+    };
+    (accounts, Arc::new(asks))
+}
+
 pub fn bench() -> Bench {
     let folder = folder();
-    let said = Arc::new(Notebook::default());
     let state = SharedState::default();
-    let decisions = Arc::new(Decisions(Mutex::default(), state.clone()));
     let threads = Threads::new().unwrap();
     let files = files(&threads);
-    let git = Arc::new(MadeUpGit::default());
-    let project = project(folder.path(), files.clone(), &said, &decisions, &git);
+    let (project, (git, said, decisions)) = project(folder.path(), files.clone(), &state);
     let memory = Arc::new(JsonFile::open(folder.path().join("memory.json")).0);
     let settings = Arc::new(JsonFile::<Settings>::open(folder.path().join("settings.json")).0);
     let provider = OneProvider::new(settings.clone());
-    let models = Arc::new(provider.clone());
     let processes = Processes::new(threads.clone());
-    let startup = startup(&project, &state, &processes);
+    let mut startup = startup(&project, &state, &processes);
+    let account = provider.search_key.clone();
+    let (accounts, asks) = accounts(&provider, &state, &processes, &settings);
+    let usages = Usages::new(&accounts.offers, memory.clone());
+    startup.extend([asks, Arc::new(FollowUsage(usages.clone()))]);
     let app = RustyApp {
         terminals: terminals(),
         documents: Documents::new(files, threads.clone()),
-        accounts: Accounts::new(models.clone(), processes.clone(), state.clone(), threads),
+        accounts,
+        usages,
+        search_keys: SearchKeys::new(move |_| account.clone(), threads),
         settings: settings.clone(),
         memory: memory.clone(),
         state,
-        models,
+        models: Arc::new(provider.clone()),
         projects: Arc::new(AlwaysOpen(watch::Sender::new(Place::Project(project)))),
         processes,
         startup,

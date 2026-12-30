@@ -1,20 +1,16 @@
 //! What the agent reads. The repositories are those of the other tests.
 
+use super::{super::answers::Answers, *};
 use rusty_core::{
     analysis::ProjectAnalysis as _,
-    protocol::{Entry, WorkspacePath},
+    protocol::WorkspacePath,
     tools::{ChangedBy, ChangedFile, Since},
 };
-use serde_json::json;
-
-use crate::tests::Turn;
-
-use super::{super::answers::Answers, *};
 
 const GOOD: &str = "export function price(a: number) {\n  return a;\n}\n";
 
 /// Too many things inside of each other.
-const DEEP: &str = "export function price(a: number) {\n  for (;;) { for (;;) { for (;;) { if (a) { while (a) { if (a > 2) { if (a > 3) { if (a > 4) { if (a > 5) { return 1; } } } } } } } } }\n  return 2;\n}\n";
+pub const DEEP: &str = "export function price(a: number) {\n  for (;;) { for (;;) { for (;;) { if (a) { while (a) { if (a > 2) { if (a > 3) { if (a > 4) { if (a > 5) { return 1; } } } } } } } } }\n  return 2;\n}\n";
 
 const RULES: &str = r#"{ "version": 1, "rules": [
   { "id": "no-console", "kind": "pattern", "regex": "console\\.log", "applies": ["src/**"], "severity": "warn", "message": "Use the log." }
@@ -31,7 +27,7 @@ fn path(path: &str) -> WorkspacePath {
     WorkspacePath::new(path).unwrap()
 }
 
-fn has(text: &str, parts: &[&str]) {
+pub fn has(text: &str, parts: &[&str]) {
     for part in parts {
         assert!(text.contains(part), "{part} is not in:\n{text}");
     }
@@ -123,7 +119,7 @@ async fn it_says_when_a_path_is_not_known() {
 async fn it_says_what_a_change_can_break() {
     let (_folder, _, _bench, answers) = asked().await;
     let asked = ["one/src/price.ts", "one/src/missing.ts"].map(path);
-    let text = answers.impact(&asked).await.unwrap();
+    let text = answers.blast_radius(&asked, &[]).await.unwrap();
     has(
         &text,
         &[
@@ -133,6 +129,27 @@ async fn it_says_what_a_change_can_break() {
             "- Tests to run: one/src/price.test.ts",
             "uses in other repositories of the project",
             "one/src/missing.ts does not exist.",
+        ],
+    );
+}
+
+#[tokio::test]
+async fn it_says_where_a_name_is_used() {
+    let (_folder, root, _bench, answers) = asked().await;
+    // Not connected, and the last one is another word.
+    let other = "const price = 1;\nconst prices = 2;\n";
+    fs::write(root.join("one/src/other.ts"), other).unwrap();
+    let asked = [path("one/src/price.ts")];
+    let names = ["price", "gone"].map(String::from);
+    let text = answers.blast_radius(&asked, &names).await.unwrap();
+    has(
+        &text,
+        &[
+            "`price`\n- In the files you named: one/src/price.ts:1",
+            "in 2 files: one/src/price.test.ts:",
+            "one/src/shop.ts:",
+            "without a known connection, so look before you rely on it: one/src/other.ts:1",
+            "`gone` is not in the files you named.",
         ],
     );
 }
@@ -254,35 +271,4 @@ async fn a_change_has_to_follow_the_rules_of_the_project() {
         &text,
         &["- The rules in .rusty/guidelines: could not be read"],
     );
-}
-
-#[tokio::test]
-async fn an_agent_that_makes_code_worse_is_told_once() {
-    let deep = DEEP.repeat(4);
-    let edits =
-        json!({ "changes": [{ "kind": "create", "path": "one/src/deep.ts", "text": deep }] });
-    let asks = json!({ "paths": ["one/src/price.ts"] });
-    let mut bench = bench(vec![
-        Turn::Call("repo_context", asks),
-        Turn::Call("apply_changes", edits),
-        Turn::Say("done"),
-        Turn::Say("it has to be like this"),
-    ])
-    .await;
-    shop(&bench.project.folder().join("one"));
-    let mut known = bench.project.repositories().changes();
-    let found = timeout(
-        Duration::from_secs(10),
-        known.wait_for(|all| !all.is_empty()),
-    );
-    assert!(found.await.is_ok_and(|found| found.is_ok()));
-    bench.say("go");
-    let (_, entries) = bench.ends().await;
-    let replies = entries
-        .iter()
-        .filter(|saved| matches!(saved.entry, Entry::Reply(_)));
-    assert_eq!(replies.count(), 4);
-    let bodies = bench.provider.bodies.lock().unwrap();
-    has(&bodies[1].to_string(), &["Used by: 2 files"]);
-    has(&bodies[3].to_string(), &["Code health: ", "a new file"]);
 }

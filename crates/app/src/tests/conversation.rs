@@ -5,10 +5,12 @@ use tokio::sync::mpsc::Receiver;
 
 use crate::{
     chats::{Change, ChatId, Conversation, Heard, Item},
+    models::ChosenModel,
     processes::Processes,
     saved::{JsonFile, Saved},
-    settings::{ChosenModel, Settings},
+    settings::Settings,
     terminals::Terminals,
+    web_search::SearchKeys,
     RustyApp, Threads,
 };
 
@@ -22,14 +24,16 @@ pub fn app(bench: &Bench) -> RustyApp {
         label: "Large".into(),
         ..ChosenModel::default()
     };
-    let edit = |settings: &mut Settings| settings.model = Some(model);
+    let edit = |settings: &mut Settings| settings.model = Some(model.into());
     settings.change(Box::new(edit)).unwrap();
     RustyApp {
         documents: bench.documents.clone(),
         terminals: Terminals::new(Arc::new(bench.drawer.clone())),
         settings: Arc::new(settings),
         memory: bench.memory.clone(),
-        state: Default::default(),
+        state: bench.accounts.offers.state.clone(),
+        usages: bench.usages(),
+        search_keys: SearchKeys::of(&bench.models),
         models: bench.models.clone(),
         accounts: bench.accounts.clone(),
         projects: bench.projects.clone(),

@@ -64,6 +64,11 @@ pub fn files_icon() -> Icon {
     Icon::default().data(include_bytes!("../assets/files.svg"))
 }
 
+/// What small and special models do, also of Lucide.
+pub fn intelligence_icon() -> Icon {
+    Icon::default().data(include_bytes!("../assets/brain.svg"))
+}
+
 /// A new file, also of Lucide.
 pub fn new_file_icon() -> Icon {
     Icon::default().data(include_bytes!("../assets/file-plus.svg"))

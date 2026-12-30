@@ -1,4 +1,4 @@
-//! What can break?
+//! How far does a change reach?
 
 use std::{
     cmp::Reverse,
@@ -9,11 +9,15 @@ use super::{
     context::risks,
     graph::{is_test, text},
     text::{count, list, Card},
+    uses,
     view::View,
 };
 
 const MOST_DIRECT: usize = 30;
 const MOST_OTHERS: usize = 15;
+
+/// A name can be passed on through files that import it. Files so many imports away are still connected.
+const CONNECTED: usize = 4;
 
 /// From so many common commits on, a file that is missing in the change is named.
 const OFTEN: u32 = 3;
@@ -21,21 +25,24 @@ const OFTEN: u32 = 3;
 const NOT_IN_THIS: &str =
     "uses that are no imports, such as names in settings, texts or requests. Search for those.";
 
-pub fn say(view: &View<'_>, paths: &[String]) -> String {
+pub fn say(view: &View<'_>, paths: &[String], names: &[String]) -> String {
     let (known, unknown): (Vec<_>, Vec<_>) =
         paths.iter().partition(|path| !view.files(path).is_empty());
     let changed = known.iter().flat_map(|path| view.files(path));
     let changed: BTreeSet<_> = changed.map(|file| &*file.path).collect();
-    let answer = (!changed.is_empty()).then(|| {
+    let mut answers = Vec::new();
+    if !changed.is_empty() {
         let what = view.list(known.iter().map(|path| path.as_str()), MOST_OTHERS);
-        of_change(view, &what, &changed)
-    });
-    let unknown = unknown.into_iter().map(|path| view.no_code(path));
-    answer
-        .into_iter()
-        .chain(unknown)
-        .collect::<Vec<_>>()
-        .join("\n\n")
+        answers.push(of_change(view, &what, &changed));
+        let names: Vec<_> = names.iter().map(|name| name.trim().to_owned()).collect();
+        let names: Vec<_> = names.into_iter().filter(|name| !name.is_empty()).collect();
+        if !names.is_empty() {
+            let connected = view.graph.reached(&changed, CONNECTED);
+            answers.extend(uses::say(view, &names, &changed, &connected));
+        }
+    }
+    answers.extend(unknown.into_iter().map(|path| view.no_code(path)));
+    answers.join("\n\n")
 }
 
 fn of_change<'a>(view: &View<'a>, what: &str, changed: &BTreeSet<&'a str>) -> String {

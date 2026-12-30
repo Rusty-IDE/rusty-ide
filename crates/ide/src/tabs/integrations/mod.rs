@@ -1,29 +1,27 @@
 //! Every integration with models: who is signed in, which models there are, and how much of a subscription is used.
 //!
 //! - `view.rs` draws the page: the default model, the list, and the integration the user looks at.
-//! - `connection.rs` is one integration: `account/` for signing in, and `models.rs` for its models. `picker.rs` shows the
-//!   same in a dialog, which a chat and the settings open, too.
-//! - `usage.rs` shows how much of a subscription is used, and `server/` is the form for a provider that the user adds.
+//! - `account/` is for signing in, and `models.rs` tells whether its models are known.
+//! - `usage.rs` shows how much of a subscription is used, here and in the title bar, and `server/` is the form for a provider that the user adds.
 
 mod account;
-mod connection;
 mod models;
-pub mod picker;
 mod server;
 mod tab;
-mod usage;
+pub mod usage;
 mod view;
 
 use gpui_kit::{component::WindowExt as _, *};
-use rusty_app::models::{OwnServer, Provider};
+use rusty_app::models::{OwnServer, PickedModel, Provider, Who};
 
-use crate::shared::Shared;
+use crate::{
+    model_picker::{ModelPicker, Setting},
+    shared::Shared,
+};
 
 use self::{
-    account::Checked,
-    connection::Connection,
+    account::{AccountPart, Checked},
     server::{ServerForm, ServerSaved},
-    usage::UsagePart,
 };
 
 /// See the module.
@@ -31,54 +29,43 @@ pub struct IntegrationsPage {
     shared: Shared,
     /// The one the user looks at.
     chosen: Provider,
-    connection: Entity<Connection>,
-    usage: Entity<UsagePart>,
+    default_model: Entity<ModelPicker>,
+    account: Entity<AccountPart>,
     _follows: [Subscription; 3],
 }
 
 impl IntegrationsPage {
-    /// Begins with the integration of the default model.
+    /// Begins with the integration the user wants to see, or that of the default model.
     pub fn new(shared: Shared, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let chosen = picker::default_provider(&shared, cx);
-        let connection = cx.new(|cx| Connection::new(shared.clone(), chosen.clone(), window, cx));
-        let usage = cx.new(|_| UsagePart::new(shared.clone()));
+        let chosen = wanted(&shared, cx).unwrap_or_else(|| default_provider(&shared, cx));
+        let account = cx.new(|cx| AccountPart::new(shared.clone(), chosen.clone(), window, cx));
         let follows = [
             cx.observe_in(&shared.settings, window, Self::settings_changed),
-            cx.observe(&shared.state, |_, _, cx| cx.notify()),
-            cx.subscribe(&connection, |page, _, Checked(who), cx| {
-                let provider = page.chosen.clone();
-                page.usage
-                    .update(cx, |usage, cx| usage.ask(&provider, who, cx));
+            cx.observe_in(&shared.state, window, |page, _, window, cx| {
+                if let Some(provider) = wanted(&page.shared, cx) {
+                    page.look_at(provider, window, cx);
+                }
+                cx.notify();
+            }),
+            cx.subscribe(&account, |page, _, Checked(who), _| {
+                let usages = &page.shared.app.usages;
+                if *who != Who::Nobody && page.shared.app.models.tells_usage(&page.chosen) {
+                    usages.ask(&page.chosen);
+                }
             }),
         ];
-        let page = Self {
+        Self {
+            default_model: Setting::DEFAULT.picker(&shared, window, cx),
             shared,
             chosen,
-            connection,
-            usage,
+            account,
             _follows: follows,
-        };
-        page.check_all(cx);
-        page
-    }
-
-    /// Looks who is signed in everywhere, for the list. This computer knows it, so nobody is asked.
-    fn check_all(&self, cx: &mut Context<Self>) {
-        let accounts = self.shared.app.accounts.clone();
-        let providers = self.shared.app.models.providers();
-        cx.spawn(async move |_, _| {
-            for provider in providers {
-                // What does not work is shown when the user looks at that one.
-                drop(accounts.check(&provider).await);
-            }
-        })
-        .detach();
+        }
     }
 
     fn look_at(&mut self, provider: Provider, window: &mut Window, cx: &mut Context<Self>) {
-        self.usage.update(cx, |usage, cx| usage.clear(cx));
-        self.connection.update(cx, |connection, cx| {
-            connection.show(provider.clone(), window, cx);
+        self.account.update(cx, |account, cx| {
+            account.show(provider.clone(), window, cx);
         });
         self.chosen = provider;
         cx.notify();
@@ -95,7 +82,7 @@ impl IntegrationsPage {
         match now {
             Ok(same) if same == self.chosen => cx.notify(),
             Ok(changed) => self.look_at(changed, window, cx),
-            Err(_) => self.look_at(picker::default_provider(&self.shared, cx), window, cx),
+            Err(_) => self.look_at(default_provider(&self.shared, cx), window, cx),
         }
     }
 
@@ -162,4 +149,23 @@ impl IntegrationsPage {
         })
         .detach();
     }
+}
+
+/// The one that somebody wants to show here. It is taken out, so it is shown once.
+fn wanted(shared: &Shared, cx: &App) -> Option<Provider> {
+    let name = shared.state.read(cx).show_provider.clone()?;
+    shared
+        .app
+        .state
+        .change(|state| drop(state.show_provider.take()));
+    shared.app.models.provider(&name).ok()
+}
+
+/// The provider of the default model, or the first one.
+fn default_provider(shared: &Shared, cx: &App) -> Provider {
+    let models = &shared.app.models;
+    let default = shared.settings.read(cx).model.as_ref();
+    let default = default.and_then(PickedModel::one);
+    let provider = default.and_then(|model| models.provider(&model.provider).ok());
+    provider.unwrap_or_else(|| models.providers().swap_remove(0))
 }

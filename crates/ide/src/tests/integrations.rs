@@ -6,13 +6,15 @@ use rusty_app::{models::KeyWish, saved::Saved as _};
 use super::{
     click, is_there,
     made_up::{bench, open, settle},
+    models::pick_model,
 };
 
 #[gpui_kit::test]
 fn the_user_signs_in_picks_a_model_and_signs_out(cx: &mut TestAppContext) {
     let bench = bench();
     let window = open(bench.app, cx);
-    click("model", window, cx);
+    // Without an account, the list of models leads to the page where the user signs in.
+    pick_model("made", window, cx);
     click("sign-in", window, cx);
     assert!(
         !is_there("open-page", window, cx),
@@ -23,10 +25,9 @@ fn the_user_signs_in_picks_a_model_and_signs_out(cx: &mut TestAppContext) {
     bench.provider.entered.notify_one();
     settle(cx);
     assert!(!is_there("open-page", window, cx));
-    click("use-model", window, cx);
-    assert_eq!(bench.settings.now().model.unwrap().name, "small");
+    pick_model("small", window, cx);
+    assert_eq!(bench.settings.now().model.unwrap().label(), "Small");
 
-    click("model", window, cx);
     click("sign-out", window, cx);
     assert!(!is_there("sign-out", window, cx));
 }

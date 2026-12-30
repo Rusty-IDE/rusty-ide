@@ -6,7 +6,7 @@
 //!   [`terminal`]. In it, `mod.rs` has the state and the logic, `tab.rs` what it is as a [`Tab`], and `view.rs` draws it. A bigger one has more files for its parts.
 //!
 //! A new kind is a folder here, a value of [`What`], and a line in `window/make.rs`. The kinds do not know each other, except
-//! that a chat and the settings open the model picker of the integrations, and a chat has the buttons of the changes.
+//! that a file can have a chat in it, and a chat has the buttons of the changes.
 
 pub mod changes;
 pub mod chat;

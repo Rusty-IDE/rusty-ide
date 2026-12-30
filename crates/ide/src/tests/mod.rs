@@ -4,12 +4,16 @@ mod computer;
 mod files;
 mod git;
 mod health;
+mod inline_chat;
 mod integrations;
+mod intelligence;
 mod made_up;
 mod made_up_git;
 mod made_up_project;
 mod made_up_provider;
+mod models;
 mod runs;
+mod search;
 mod sides;
 mod steering;
 mod terminals;
@@ -22,8 +26,9 @@ use gpui_kit::{
 };
 use rusty_app::{
     changes::{ChangedFile, OpenChanges, Stage},
+    models::ChosenModel,
     saved::{JsonFile, Saved as _},
-    settings::{ChosenModel, Settings},
+    settings::Settings,
 };
 
 use self::made_up::{bench, open, settle};
@@ -35,7 +40,7 @@ fn choose_a_model(settings: &JsonFile<Settings>) {
         label: "Large".into(),
         ..ChosenModel::default()
     };
-    let edit = |settings: &mut Settings| settings.model = Some(model);
+    let edit = |settings: &mut Settings| settings.model = Some(model.into());
     settings.change(Box::new(edit)).unwrap();
 }
 
@@ -57,7 +62,7 @@ fn a_message_goes_to_the_chosen_model(cx: &mut TestAppContext) {
     choose_a_model(&bench.settings);
     settle(cx);
     write(window, cx);
-    assert_eq!(*bench.said.0.lock().unwrap(), ["hellohello to large"]);
+    assert_eq!(*bench.said.0.lock().unwrap(), ["hellohello to Large"]);
 }
 
 #[gpui_kit::test]

@@ -8,48 +8,42 @@ use std::{path::PathBuf, sync::Arc, time::Duration};
 use async_trait::async_trait;
 
 use crate::{
-    memory::Memory,
-    models::Models,
+    models::{Accounts, FollowUsage, Offer, Offers, PickedModel},
     platform::KeyStore,
     processes::{Process, SignsOfLife},
     projects::Projects,
     saved::Saved,
     settings::Settings,
     threads::blocking,
+    RustyApp,
 };
 
 /// The user may be asked to unlock the keys first.
 const WHILE_THE_USER_IS_ASKED: Duration = Duration::from_secs(60);
 
-/// What the processes work with.
-pub struct Needs {
-    pub settings: Arc<dyn Saved<Settings>>,
-    pub memory: Arc<dyn Saved<Memory>>,
-    pub models: Arc<dyn Models>,
-    pub projects: Arc<dyn Projects>,
-    pub keys: Arc<dyn KeyStore>,
-    /// Is opened instead of the last project.
-    pub folder: Option<PathBuf>,
-}
-
-/// Everything to start.
-pub fn all(needs: &Needs) -> Vec<Arc<dyn Process>> {
+/// Everything to start. `folder` is opened instead of the last project.
+pub fn all(
+    app: &RustyApp,
+    keys: Arc<dyn KeyStore>,
+    folder: Option<PathBuf>,
+) -> Vec<Arc<dyn Process>> {
     vec![
         Arc::new(OpenProject {
-            folder: needs.folder.clone().or_else(|| last_project(needs)),
-            projects: needs.projects.clone(),
+            folder: folder.or_else(|| last_project(app)),
+            projects: app.projects.clone(),
         }),
-        Arc::new(TryKeyStore(needs.keys.clone())),
-        Arc::new(ReachProvider {
-            settings: needs.settings.clone(),
-            models: needs.models.clone(),
+        Arc::new(TryKeyStore(keys)),
+        Arc::new(ReachProviders {
+            settings: app.settings.clone(),
+            accounts: app.accounts.clone(),
         }),
+        Arc::new(FollowUsage(app.usages.clone())),
     ]
 }
 
-fn last_project(needs: &Needs) -> Option<PathBuf> {
-    let wanted = needs.settings.now().startup.open_last_project;
-    let folders = needs.memory.now().folders;
+fn last_project(app: &RustyApp) -> Option<PathBuf> {
+    let wanted = app.settings.now().startup.open_last_project;
+    let folders = app.memory.now().folders;
     folders.into_iter().next().filter(|_| wanted)
 }
 
@@ -97,16 +91,17 @@ impl Process for TryKeyStore {
     }
 }
 
-/// Makes sure that the provider of the chosen model answers and knows the user. Asking for its models costs nothing.
-struct ReachProvider {
-    settings: Arc<dyn Saved<Settings>>,
-    models: Arc<dyn Models>,
+/// Looks who is signed in with every provider, which also asks for their models. It fails when the usual model cannot be
+/// reached. Asking for models costs nothing.
+pub struct ReachProviders {
+    pub settings: Arc<dyn Saved<Settings>>,
+    pub accounts: Accounts,
 }
 
 #[async_trait]
-impl Process for ReachProvider {
+impl Process for ReachProviders {
     fn name(&self) -> &'static str {
-        "Provider"
+        "Providers"
     }
 
     fn patience(&self) -> Option<Duration> {
@@ -114,13 +109,22 @@ impl Process for ReachProvider {
     }
 
     async fn run(&self, _: SignsOfLife) -> Result<(), String> {
-        let Some(model) = self.settings.now().model else {
+        let Offers { models, state, .. } = &self.accounts.offers;
+        for provider in models.providers() {
+            // It tells everyone what it found. A problem of one that is not used does not matter here.
+            drop(self.accounts.check(&provider).await);
+        }
+        let Some(PickedModel::One(model)) = self.settings.now().model else {
             return Ok(());
         };
-        let provider = self.models.provider(&model.provider)?;
-        let answer = self.models.list(&provider).await;
-        answer
-            .map(drop)
-            .map_err(|why| format!("{}: {why}", provider.label))
+        let provider = models.provider(&model.provider)?;
+        let mut changes = state.changes();
+        let known = changes.wait_for(|now| now.offers.get(&provider.name) != Some(&Offer::Asking));
+        let known = known.await.map_err(|why| why.to_string())?;
+        match known.offers.get(&provider.name) {
+            Some(Offer::Problem(why)) => Err(format!("{}: {why}", provider.label)),
+            Some(_) => Ok(()),
+            None => Err(format!("{}: You are not signed in.", provider.label)),
+        }
     }
 }

@@ -2,8 +2,9 @@ use std::{fs, path::Path, path::PathBuf};
 
 use crate::{
     memory::Memory,
+    models::{ChosenModel, PickedModel},
     saved::{JsonFile, Saved as _},
-    settings::{ChosenModel, Settings, Theme},
+    settings::{Settings, Theme},
 };
 
 #[test]
@@ -15,12 +16,12 @@ fn a_change_is_there_the_next_time_and_told_at_once() {
     let changes = settings.changes();
     let edit = |settings: &mut Settings| {
         settings.appearance.theme = Theme::Light;
-        settings.model = Some(ChosenModel {
+        settings.model = Some(PickedModel::One(ChosenModel {
             provider: "codex".into(),
             name: "m".into(),
             label: "M".into(),
             ..ChosenModel::default()
-        });
+        }));
     };
     settings.change(Box::new(edit)).unwrap();
     assert!(changes.has_changed().unwrap());

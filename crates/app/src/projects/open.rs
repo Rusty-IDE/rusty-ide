@@ -10,7 +10,6 @@ use rusty_core::{
     protocol::SystemClock,
     storage::Database,
     tools::WorkspaceFolder,
-    web::{ExaWithoutKey, WebTools},
 };
 
 use crate::{
@@ -19,6 +18,7 @@ use crate::{
     chats::{ConnectedCore, CoreChats, User},
     files::FilesOnDisk,
     git::GitProgram,
+    intelligence::Decisions,
     library::{Library, Skills, Workflows},
     models::ConnectedModels,
     platform::Platform,
@@ -26,7 +26,7 @@ use crate::{
     saved::Saved,
     settings::Settings,
     state::SharedState,
-    Threads,
+    web_search, Threads,
 };
 
 use super::{rusty_folder, Parts, Project};
@@ -34,7 +34,7 @@ use super::{rusty_folder, Parts, Project};
 /// Opens a folder. The user's shell is asked where programs are, so it can take a moment.
 pub fn project(
     folder: PathBuf,
-    models: &ConnectedModels,
+    models: &Arc<ConnectedModels>,
     platform: Arc<dyn Platform>,
     state: SharedState,
     settings: Arc<dyn Saved<Settings>>,
@@ -45,14 +45,14 @@ pub fn project(
     let search_path = platform.search_path();
     let workspace =
         WorkspaceFolder::new(&folder, search_path.clone()).map_err(|e| e.to_string())?;
-    let user = Arc::new(User::new(settings));
-    let git = GitProgram::new(search_path, models.threads.clone());
+    let user = Arc::new(User::new(settings.clone()));
+    let decisions = Decisions::new(models.clone(), settings);
     let data = platform.data_folder();
     let answers = Answers {
         code: Arc::new(CodeAnalysis::new(&folder, data.as_deref())),
-        git: Arc::new(git),
+        git: Arc::new(GitProgram::new(search_path, models.threads.clone())),
     };
-    let core = core(workspace, models, user.clone(), answers.clone())?;
+    let core = core(workspace, decisions, user.clone(), answers.clone())?;
     let files = FilesOnDisk {
         threads: models.threads.clone(),
         platform,
@@ -84,7 +84,7 @@ pub fn project(
 /// The core with the chats that are saved in the folder.
 fn core(
     workspace: WorkspaceFolder,
-    models: &ConnectedModels,
+    decisions: Decisions,
     user: Arc<User>,
     answers: Answers,
 ) -> Result<Core, String> {
@@ -93,18 +93,17 @@ fn core(
     let database = Database::open(&file, Arc::new(SystemClock)).map_err(|e| e.to_string())?;
     rusty_folder::keep_chats_out_of_git(folder).map_err(|e| e.to_string())?;
     let stores = Stores::from(database);
+    let models = decisions.models.clone();
     let builder = CoreBuilder::new(user, models.keys.clone(), stores, workspace);
     let integrations = models.integrations.iter().cloned();
-    let builder = integrations.fold(builder.tools(web_tools(models)), CoreBuilder::integration);
+    let builder = integrations.fold(builder, CoreBuilder::integration);
     builder
+        .rater(decisions.jev.clone())
+        .tools(Arc::new(web_search::tools(&models)))
+        .tools(Arc::new(decisions))
         .analysis(Arc::new(answers))
         .build()
         .map_err(|e| e.to_string())
-}
-
-fn web_tools(models: &ConnectedModels) -> Arc<WebTools> {
-    let network = models.network.clone();
-    Arc::new(WebTools::new(vec![Arc::new(ExaWithoutKey { network })]))
 }
 
 fn library(core: &Core, project: &Path, threads: &Threads) -> Library {

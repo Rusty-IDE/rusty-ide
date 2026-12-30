@@ -74,7 +74,7 @@ impl Bench {
     }
 
     async fn until(&self, what: impl Fn(&AppState) -> bool) -> AppState {
-        let mut changes = self.accounts.state.changes();
+        let mut changes = self.accounts.offers.state.changes();
         let now = tokio::time::timeout(Duration::from_secs(60), changes.wait_for(|now| what(now)));
         let now = now.await.expect("it comes soon").unwrap();
         now.clone()

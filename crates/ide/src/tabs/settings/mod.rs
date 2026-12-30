@@ -1,25 +1,41 @@
-//! The settings. An option is a field in `rusty_app::settings`, and a line in `view.rs`.
+//! The settings. An option is a field in `rusty_app::settings`, and a line in `view.rs` or, when it is about small and special
+//! models, in `intelligence.rs`.
 
+mod intelligence;
+mod search_keys;
 mod tab;
 mod view;
 
 use gpui_kit::*;
 use rusty_app::settings::Settings;
 
-use crate::shared::Shared;
+use crate::{
+    model_picker::{ModelPicker, Setting},
+    shared::Shared,
+};
+
+use self::{intelligence::Pickers, search_keys::SearchKeysPart};
 
 /// See the module.
 pub struct SettingsPage {
     shared: Shared,
-    _follows_changes: Subscription,
+    default_model: Entity<ModelPicker>,
+    models: Pickers,
+    search_keys: Entity<SearchKeysPart>,
+    _follows: [Subscription; 2],
 }
 
 impl SettingsPage {
-    pub fn new(shared: Shared, cx: &mut Context<Self>) -> Self {
-        let follows_changes = cx.observe(&shared.settings, |_, _, cx| cx.notify());
+    pub fn new(shared: Shared, window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self {
+            _follows: [
+                cx.observe(&shared.settings, |_, _, cx| cx.notify()),
+                cx.observe(&shared.state, |_, _, cx| cx.notify()),
+            ],
+            default_model: Setting::DEFAULT.picker(&shared, window, cx),
+            models: Pickers::new(&shared, window, cx),
+            search_keys: cx.new(|cx| SearchKeysPart::new(shared.clone(), window, cx)),
             shared,
-            _follows_changes: follows_changes,
         }
     }
 

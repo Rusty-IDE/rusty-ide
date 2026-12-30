@@ -1,7 +1,7 @@
 //! What the agent reads about the code of the project.
 //!
 //! # What it does
-//! The core asks through [`ProjectAnalysis`]: what is this (`context.rs`, with `folder.rs`), what can break (`impact.rs`), is it
+//! The core asks through [`ProjectAnalysis`]: what is this (`context.rs`, with `folder.rs`), how far does a change reach (`radius.rs`, with `uses.rs`), is it
 //! better or worse now (`health.rs`), is all of it good enough for a goal (`reached.rs`), and before a run ends, what did it make
 //! worse (`worse.rs`). `asked.rs` finds the repository of each path, `view.rs` holds what is known about one, with its
 //! `graph.rs` of who uses what, and `text.rs` writes.
@@ -23,9 +23,10 @@ mod context;
 mod folder;
 mod graph;
 mod health;
-mod impact;
+mod radius;
 mod reached;
 mod text;
+mod uses;
 mod view;
 mod worse;
 
@@ -58,10 +59,11 @@ pub struct Answers {
     pub git: Arc<dyn Git>,
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, PartialEq)]
 enum Question {
     Context,
-    Impact,
+    /// With names of what will be different.
+    Radius(Vec<String>),
     Health,
     /// Whether all of it has this score.
     Reached(f64),
@@ -75,7 +77,7 @@ impl Answers {
         let asked = self.asked(paths);
         let mut answers = asked.remarks(self.code.project());
         for (repository, paths) in asked.known {
-            let answer = self.about(question, &repository, paths).await;
+            let answer = self.about(question.clone(), &repository, paths).await;
             answers.push(answer.unwrap_or_else(|why| {
                 format!("{} could not be analysed: {why}", repository.display())
             }));
@@ -106,7 +108,7 @@ impl Answers {
             let view = View::new(&known, &repository, &project);
             Ok(match question {
                 Question::Context => context::say(&view, &paths),
-                Question::Impact => impact::say(&view, &paths),
+                Question::Radius(names) => radius::say(&view, &paths, &names),
                 Question::Health => health::say(&view, &paths, &before),
                 Question::Reached(score) => reached::say(&view, &paths, score),
             })
@@ -146,8 +148,12 @@ impl ProjectAnalysis for Answers {
         Ok(self.answer(Question::Context, paths).await)
     }
 
-    async fn impact(&self, paths: &[WorkspacePath]) -> Result<String, AnalysisProblem> {
-        Ok(self.answer(Question::Impact, paths).await)
+    async fn blast_radius(
+        &self,
+        paths: &[WorkspacePath],
+        names: &[String],
+    ) -> Result<String, AnalysisProblem> {
+        Ok(self.answer(Question::Radius(names.to_vec()), paths).await)
     }
 
     async fn health(&self, paths: &[WorkspacePath]) -> Result<String, AnalysisProblem> {

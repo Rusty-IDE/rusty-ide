@@ -2,18 +2,17 @@
 
 use gpui_kit::{
     component::{
-        button::Button,
         setting::{
             NumberFieldOptions, SettingField, SettingGroup, SettingItem, SettingPage,
             Settings as Pages,
         },
-        IconName, Sizable as _,
+        Icon, IconName,
     },
     *,
 };
 use rusty_app::settings::{Appearance, Theme};
 
-use crate::{auto_mode, tabs::integrations::picker};
+use crate::auto_mode;
 
 use super::SettingsPage;
 
@@ -61,17 +60,8 @@ impl SettingsPage {
     }
 
     fn agent(&self) -> SettingPage {
-        let shared = self.shared.clone();
-        let model = SettingField::render(move |_, _, cx| {
-            let model = shared.settings.read(cx).model.as_ref();
-            let label = model.map_or("Pick a model".into(), |model| model.label.clone());
-            let shared = shared.clone();
-            Button::new("pick-model")
-                .outline()
-                .small()
-                .label(label)
-                .on_click(move |_, window, cx| picker::open(&shared, window, cx))
-        });
+        let picker = self.default_model.clone();
+        let model = SettingField::render(move |_, _, _| picker.clone());
         let shared = self.shared.clone();
         let auto_mode = SettingField::render(move |_, _, cx| auto_mode::switch(&shared, cx));
         let company = SettingField::input(
@@ -83,7 +73,7 @@ impl SettingsPage {
         page("Agent", IconName::Bot).group(
             SettingGroup::new().items([
                 SettingItem::new("Model", model)
-                    .description("Answers in every chat. You sign in to the providers there, too."),
+                    .description("Answers in every new chat, until you pick another one there."),
                 SettingItem::new("Auto mode", auto_mode).description(
                     "The agent works in every chat without asking you, also when a command \
                      deletes or publishes something.",
@@ -123,7 +113,7 @@ impl SettingsPage {
     }
 }
 
-fn page(title: &'static str, icon: IconName) -> SettingPage {
+pub(super) fn page(title: &'static str, icon: impl Into<Icon>) -> SettingPage {
     SettingPage::new(title).icon(icon).resettable(false)
 }
 
@@ -132,6 +122,7 @@ impl Render for SettingsPage {
         div().size_full().child(Pages::new("settings").pages([
             self.appearance(),
             self.agent(),
+            self.intelligence(),
             self.terminal(),
             self.startup(),
         ]))

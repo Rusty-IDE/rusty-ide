@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use rusty_app::{
     models::{
         Account, Effort, InBrowser, Limit, Models, OfferedModel, OfferedModels, OwnServer,
-        Provider, ServerSecrets, Step, Usage, Way, Who,
+        Provider, ServerSecrets, Step, TakesKey, Usage, Way, Who,
     },
     processes::SignsOfLife,
     programs::Program,
@@ -38,6 +38,8 @@ pub struct OneProvider {
     pub entered: Arc<Notify>,
     /// What the user entered for the providers they added, by the name of each.
     pub kept: Arc<Mutex<Vec<(String, ServerSecrets)>>>,
+    /// The key for searching the web.
+    pub search_key: Arc<OneKey>,
     /// They have the servers of the user.
     settings: Option<Arc<JsonFile<Settings>>>,
 }
@@ -48,6 +50,44 @@ impl OneProvider {
             settings: Some(settings),
             ..Self::default()
         }
+    }
+
+    /// The user signed in before.
+    pub fn know_the_user(&self) {
+        self.is_signed_in.store(true, Ordering::SeqCst);
+    }
+}
+
+/// A key that is only here.
+#[derive(Default)]
+pub struct OneKey(pub Mutex<Option<String>>);
+
+#[async_trait]
+impl Account for OneKey {
+    fn way(&self) -> Way<'_> {
+        Way::Key(self)
+    }
+
+    async fn who(&self) -> Result<Who, String> {
+        let key = self.0.lock().unwrap();
+        Ok(key.as_ref().map_or(Who::Nobody, |_| Who::Somebody))
+    }
+
+    async fn sign_out(&self) -> Result<(), String> {
+        *self.0.lock().unwrap() = None;
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl TakesKey for OneKey {
+    fn place(&self) -> &'static str {
+        "a pocket"
+    }
+
+    async fn save(&self, key: String) -> Result<(), String> {
+        *self.0.lock().unwrap() = Some(key);
+        Ok(())
     }
 }
 
@@ -138,10 +178,15 @@ impl Models for OneProvider {
         Ok(())
     }
 
+    fn tells_usage(&self, provider: &Provider) -> bool {
+        provider.server.is_none()
+    }
+
     async fn usage(&self, _: &Provider) -> Result<Option<Usage>, String> {
         let limit = Limit {
             label: "This month".into(),
-            used_percent: Some(42.),
+            left_percent: Some(58.),
+            amounts: String::new(),
             starts_again: Some("1 Jan, 00:00".into()),
         };
         Ok(Some(Usage {

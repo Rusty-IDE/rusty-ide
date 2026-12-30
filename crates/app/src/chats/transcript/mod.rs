@@ -19,6 +19,7 @@ use rusty_core::{
 };
 
 pub use self::about::about;
+use super::recipe::written;
 
 /// One thing in a chat, from top to bottom.
 #[derive(Debug, Clone, PartialEq)]
@@ -108,7 +109,7 @@ impl Transcript {
 
     fn add_saved(&mut self, entry: &Entry) {
         match entry {
-            Entry::User(message) => self.items.push(Item::User(message.text())),
+            Entry::User(message) => self.items.push(Item::User(written(message))),
             Entry::Reply(reply) => {
                 let shown = reply.parts.iter().filter_map(|part| match part {
                     ReplyPart::Text(text) => Some(Item::Answer(text.clone())),
@@ -190,6 +191,20 @@ impl Transcript {
         change(tool);
         (*tool != before).then_some(Change::Changed(place))
     }
+}
+
+/// The places of what the user and the agent said with this text. Large and small letters are the same.
+pub fn said_with(items: &[Item], wanted: &str) -> Vec<usize> {
+    if wanted.is_empty() {
+        return Vec::new();
+    }
+    let wanted = wanted.to_lowercase();
+    let all = items.iter().enumerate();
+    let found = all.filter(|(_, item)| match item {
+        Item::User(text) | Item::Answer(text) => text.to_lowercase().contains(&wanted),
+        Item::Tool(_) | Item::Note(_) | Item::Problem(_) => false,
+    });
+    found.map(|(place, _)| place).collect()
 }
 
 /// What it means that a finish check did not pass.

@@ -5,13 +5,21 @@ use std::{mem::take, sync::Arc};
 use rusty_core::protocol::{RunEvent, SavedEvent, Update};
 use tokio::sync::mpsc::{channel, Receiver, Sender};
 
-use crate::{models::Models, saved::Saved, settings::Settings, state::SharedState, RustyApp};
+use crate::{
+    intelligence::Crew,
+    models::{Models, PickedModel},
+    saved::Saved,
+    settings::Settings,
+    state::SharedState,
+    RustyApp,
+};
 
 use super::{
     command::{self, Kind},
+    recipe::written,
     user::Reply,
-    Ask, Change, ChatId, Chats, GoalWish, Heard, Item, Loaded, Message, News, Request, Steer,
-    Transcript, Wish, Work,
+    Ask, Change, ChatId, Chats, GoalWish, Heard, Item, Loaded, Message, News, Pace, Request, Spot,
+    Steer, Transcript, Wish, Work,
 };
 
 /// How much a run may tell before it waits for the window.
@@ -19,34 +27,27 @@ const WAITING_NEWS: usize = 256;
 
 /// What was said, what the agent asks, and what the user can do. Everything that changes it says what is different.
 pub struct Conversation {
-    id: ChatId,
-    chats: Arc<dyn Chats>,
+    pub(super) id: ChatId,
+    pub(super) chats: Arc<dyn Chats>,
     models: Arc<dyn Models>,
     settings: Arc<dyn Saved<Settings>>,
     state: SharedState,
     /// What the user wants for the next message. Whether that is possible is checked when it is sent.
     pub wish: Wish,
+    /// Where in a file the user writes the next message. Only an inline chat has one.
+    pub spot: Option<Spot>,
+    /// The model of this chat, once it has one.
+    model: Option<PickedModel>,
     work: Work,
     transcript: Transcript,
     requests: Vec<Request>,
-    pace: Pace,
+    pub(super) pace: Pace,
     /// Whether the run is there. Before that it cannot be steered.
-    is_started: bool,
+    pub(super) is_started: bool,
     /// What the user wanted before the run was there.
-    early: Option<Steer>,
+    pub(super) early: Option<Steer>,
     /// Where the runs of this chat tell what happens.
     tell: Sender<Heard>,
-}
-
-/// Whether the agent works, for the user.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Pace {
-    Quiet,
-    Working,
-    /// It ends the current step, and holds then.
-    Pausing,
-    /// It holds until the user lets it go on.
-    Paused,
 }
 
 impl Conversation {
@@ -60,6 +61,8 @@ impl Conversation {
             settings: app.settings.clone(),
             state: app.state.clone(),
             wish: Wish::default(),
+            spot: None,
+            model: None,
             work: Work::default(),
             transcript: Transcript::default(),
             requests: Vec::new(),
@@ -86,6 +89,28 @@ impl Conversation {
         self.pace
     }
 
+    /// Who answers the next message: the model of this chat, or the usual one when it has none or its own is gone.
+    pub fn model(&self) -> Option<PickedModel> {
+        let is_there = |picked: &PickedModel| match picked {
+            PickedModel::Auto => true,
+            PickedModel::One(model) => {
+                self.models.provider(&model.provider).is_ok() && !self.state.now().is_gone(model)
+            }
+        };
+        let own = self.model.clone().filter(is_there);
+        own.or_else(|| self.settings.now().model)
+    }
+
+    /// Picks who answers from now on in this chat. The first one the user picks is also the usual one.
+    pub fn pick_model(&mut self, picked: PickedModel) -> Result<(), String> {
+        self.model = Some(picked.clone());
+        if self.settings.now().model.is_some() {
+            return Ok(());
+        }
+        self.settings
+            .change(Box::new(move |settings| settings.model = Some(picked)))
+    }
+
     /// What the agent works on.
     pub fn work(&self) -> &Work {
         &self.work
@@ -109,6 +134,7 @@ impl Conversation {
                 self.transcript = saved.transcript;
                 self.work.update(saved.work);
                 self.wish.mode = saved.mode;
+                self.model = saved.model;
             }
             Err(why) => drop(self.transcript.add(Item::Problem(why))),
         }
@@ -128,18 +154,19 @@ impl Conversation {
     }
 
     fn send(&mut self, text: String) -> Result<Vec<Change>, String> {
-        let model = self.settings.now().model.ok_or("Pick a model first.")?;
-        let provider = self.models.provider(&model.provider)?;
+        let model = self.model().ok_or("Pick a model first.")?;
+        let crew = Crew::new(model, &self.settings.now(), self.models.as_ref())?;
         let (text, wish) = self.understood(text)?;
         self.work.put_away_finished();
         let message = Message {
             chat: self.id,
             text: text.clone(),
-            provider,
-            model: model.name,
-            effort: model.effort,
+            crew,
             wish,
+            spot: self.spot.clone(),
         };
+        // It stays the model of this chat, also when the usual one changes.
+        self.model = Some(message.crew.picked.clone());
         self.chats.say(message, self.tell.clone());
         if !self.is_working() {
             self.pace = Pace::Working;
@@ -151,6 +178,10 @@ impl Conversation {
 
     /// What the message is without a command, and what the user wants with it.
     fn understood(&self, text: String) -> Result<(String, Wish), String> {
+        if self.spot.is_some() {
+            // It has no commands. What begins with a "/" may well be code.
+            return Ok((text, self.wish.only_mode()));
+        }
         let command = command::read(&text)?;
         if self.is_working() {
             // It joins the run, which goes on as it began.
@@ -187,32 +218,6 @@ impl Conversation {
         match reply {
             Reply::Text(text) => vec![self.transcript.add(Item::User(text))],
             Reply::Approval(_) => vec![],
-        }
-    }
-
-    /// Stops the agent. The end is heard a little later.
-    pub fn stop(&mut self) {
-        self.steer(Steer::Stop);
-    }
-
-    /// Lets the agent end its current step, and holds it then.
-    pub fn pause(&mut self) {
-        self.pace = Pace::Pausing;
-        self.steer(Steer::Pause);
-    }
-
-    /// Lets the agent go on.
-    pub fn go_on(&mut self) {
-        self.pace = Pace::Working;
-        self.steer(Steer::GoOn);
-    }
-
-    /// A run needs a moment to start. What the user wants until then is done as soon as it is there, and stopping counts most.
-    fn steer(&mut self, how: Steer) {
-        if self.is_started {
-            self.chats.steer(self.id, how);
-        } else if self.early != Some(Steer::Stop) {
-            self.early = Some(how);
         }
     }
 
@@ -271,7 +276,7 @@ impl Conversation {
                 let note =
                     "The run ended before it read your last message. It is back in the text field.";
                 changes.push(self.transcript.add(Item::Note(note.into())));
-                let texts: Vec<_> = messages.iter().map(|(_, one)| one.text()).collect();
+                let texts: Vec<_> = messages.iter().map(|(_, one)| written(one)).collect();
                 changes.push(Change::NotRead(texts.join("\n\n")));
             }
             _ => {}

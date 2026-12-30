@@ -23,16 +23,22 @@ use crate::{
     changes::OpenChanges,
     chats::ChatId,
     library::Listed,
-    models::{Step, Who},
+    models::{Offer, Step, Told, Who},
 };
 
 /// See the module.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct AppState {
     /// The Git repository the user works with. It is one of the open project.
     pub repository: Option<PathBuf>,
     /// Who is signed in, by the name of the provider. One that nobody has asked about yet is missing.
     pub accounts: BTreeMap<String, Who>,
+    /// The models of the providers the user has an account with, by the name of the provider.
+    pub offers: BTreeMap<String, Offer>,
+    /// How much of the subscriptions is used, by the name of the provider.
+    pub usages: BTreeMap<String, Told>,
+    /// The provider the user wants to see. Whoever shows the providers goes there, and takes it out.
+    pub show_provider: Option<String>,
     /// What the user has to do in the browser, for each sign-in that waits for it.
     pub sign_ins: BTreeMap<String, Step>,
     /// What the user can keep or undo, by chat.
@@ -44,6 +50,10 @@ pub struct AppState {
     pub workflows: Arc<Listed>,
     /// Where the user wants to go in a file. Whoever shows the file goes there, and takes it out.
     pub go_to: Option<PlaceInFile>,
+    /// The chats that are open in a file, and in which.
+    pub inline_chats: BTreeMap<ChatId, PathBuf>,
+    /// The one of these the user wants to see. The file goes to it, and takes it out.
+    pub show_inline_chat: Option<ChatId>,
     /// The chat whose last run the user wants to see. Whoever shows the runs goes there, and takes it out.
     pub show_run: Option<ChatId>,
     /// The chats whose work was undone. Whoever shows one reads it again, and takes it out.

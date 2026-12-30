@@ -17,6 +17,8 @@ pub struct Memory {
     pub window: Option<WindowPlace>,
     /// How much of the place for the tabs the right side has, when there are two. 1 is all of it.
     pub right_side: Option<f32>,
+    /// The name of the provider whose usage the user looks at.
+    pub usage_of: Option<String>,
 }
 
 /// Where a window is on the screen, in pixels.

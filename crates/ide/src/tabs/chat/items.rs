@@ -19,6 +19,9 @@ use super::Chat;
 impl Chat {
     pub(super) fn draw_items(&self, cx: &mut Context<Self>) -> AnyElement {
         if self.conversation.items().is_empty() {
+            if self.spot.is_some() {
+                return div().flex_1().into_any_element();
+            }
             let hint =
                 "The agent can read and change this project, run commands, and search the web.";
             return v_flex()
@@ -36,7 +39,10 @@ impl Chat {
                 )
                 .into_any_element();
         }
-        let draw = cx.processor(|chat, place, _, cx| chat.draw_item(place, cx));
+        let draw = cx.processor(|chat, place, _, cx| {
+            let item = chat.draw_item(place, cx);
+            chat.mark_match(place, item, cx)
+        });
         let row = StyleRefinement::default()
             .w_full()
             .max_w(rems(52.))
