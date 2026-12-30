@@ -340,6 +340,26 @@ A file that is selected says what is wrong with it and what helps. That advice i
 issue, and a test sees to it that none is missing. "Improve with the agent" writes these into a new chat with the skill
 `refactor`. The user sends it, so nothing is spent and nothing changes by a click alone.
 
+### What the agent gets from it
+
+The core has three tools for the agent that ask the app: `repo_context` (what is this, and who uses it), `repo_impact` (what can a
+change break, and which tests to run) and `repo_health` (is it better or worse now). `Answers` in `app/src/analysis/answers`
+answers them, with one file for each question. Without a path, they are about all repositories of the project.
+
+- `CodeAnalysis` analyses one repository. The process in the background and the answers share it, so nothing is done twice. An
+  answer always looks at what changed first, because the agent asks right after a change. That takes about half a second.
+- Before a run ends, the finish check `code_not_worse` compares every changed file with its text before the run. When a file lost
+  half a point or more and is below 7, or when the change breaks a rule of the project, the agent is sent back once. After that it
+  may say why the code has to be like this.
+- With `at_least`, `repo_health` counts all files below a score. A goal such as "all code at least 8" is measured with that.
+
+### The rules of a project
+
+`.rusty/guidelines` can hold `rules.json` with rules that are checked, such as limits, forbidden texts and imports, and `style.md`
+for what only a reader can judge. The skill `guidelines` writes them. `Rules` in `rules.rs` reads those of the repository, and
+otherwise those of the folder that is open. The limits count for the scores in the Code Health tab, too. When the rules cannot be
+read, the tab and `repo_health` say so, and the usual limits count.
+
 What a `.gitignore` names is left out, and so is a repository inside of another one, which is analysed for itself.
 
 ## Terminals
@@ -412,6 +432,8 @@ What has to be done, as far as we know today:
 - When the system shuts down, there are 200 ms to save. A slow disk may need longer.
 - A folder without Git is not analysed, and neither are worktrees that were not opened as the project.
 - Which files belong together comes from imports only. For Ruby, not even these are known.
+- When one repository uses another one, `repo_impact` does not see that. Its answer says so.
+- Rules about imports look at the files on the disk, so they do not see the drafts of virtual mode.
 - A program that writes into a folder that Git ignores can start an analysis that finds nothing new.
 - The analysis of a repository that is gone stays on the disk, a few megabytes for a large one.
 - The editor does not complete code, and cannot go to a definition yet.

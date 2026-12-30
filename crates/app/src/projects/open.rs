@@ -14,6 +14,7 @@ use rusty_core::{
 };
 
 use crate::{
+    analysis::{Answers, CodeAnalysis},
     changes::CoreChanges,
     chats::{ConnectedCore, CoreChats, User},
     files::FilesOnDisk,
@@ -44,7 +45,13 @@ pub fn project(
     let workspace =
         WorkspaceFolder::new(&folder, search_path.clone()).map_err(|e| e.to_string())?;
     let user = Arc::new(User::new(settings));
-    let core = core(&folder, workspace, models, user.clone())?;
+    let git = GitProgram::new(search_path, models.threads.clone());
+    let data = platform.data_folder();
+    let answers = Answers {
+        code: Arc::new(CodeAnalysis::new(&folder, data.as_deref())),
+        git: Arc::new(git),
+    };
+    let core = core(workspace, models, user.clone(), answers.clone())?;
     let files = FilesOnDisk {
         threads: models.threads.clone(),
         platform,
@@ -65,7 +72,8 @@ pub fn project(
             files: Arc::new(files),
             changes: Arc::new(changes),
             library,
-            git: Arc::new(GitProgram::new(search_path, models.threads.clone())),
+            git: answers.git,
+            code: answers.code,
         },
     );
     Ok(project)
@@ -73,11 +81,12 @@ pub fn project(
 
 /// The core with the chats that are saved in the folder.
 fn core(
-    folder: &Path,
     workspace: WorkspaceFolder,
     models: &ConnectedModels,
     user: Arc<User>,
+    answers: Answers,
 ) -> Result<Core, String> {
+    let folder = answers.code.project();
     let file = folder.join(".rusty/chats/chats.db");
     let database = Database::open(&file, Arc::new(SystemClock)).map_err(|e| e.to_string())?;
     rusty_folder::keep_chats_out_of_git(folder).map_err(|e| e.to_string())?;
@@ -85,7 +94,10 @@ fn core(
     let builder = CoreBuilder::new(user, models.keys.clone(), stores, workspace);
     let integrations = models.integrations.iter().cloned();
     let builder = integrations.fold(builder.tools(web_tools(models)), CoreBuilder::integration);
-    builder.build().map_err(|e| e.to_string())
+    builder
+        .analysis(Arc::new(answers))
+        .build()
+        .map_err(|e| e.to_string())
 }
 
 fn web_tools(models: &ConnectedModels) -> Arc<WebTools> {

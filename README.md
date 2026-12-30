@@ -9,7 +9,9 @@ commands and searches the web. Chats, files and settings are in tabs, beside a p
 repositories of the project. All repositories in the folder are found and kept up to date, on every level. Their changes can be
 staged, committed, pulled and pushed. You can switch, create, merge, rebase and delete branches, and solve conflicts side by
 side. The history shows what each commit changed, and lets you revert it or go back to it. Files can be edited, and there are terminals.
-The code of all repositories is analysed in the background, and the Code Health tab shows how good it is, where it is worst, and what helps. The agent can improve a file for you. It runs only on macOS so far.
+The code of all repositories is analysed in the background, and the Code Health tab shows how good it is, where it is worst, and what helps. The agent can improve a file for you.
+It also knows what a change can break, and is sent back once when it leaves code worse than it was or breaks a rule that you wrote in
+`.rusty/guidelines`. It runs only on macOS so far.
 
 ## Run it
 

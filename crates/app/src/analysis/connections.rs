@@ -75,7 +75,7 @@ fn count<T>(all: impl IntoIterator<Item = T>) -> u32 {
 }
 
 /// What a file is about: `FooTest.java`, `foo_test.go`, `foo.spec.ts` and `test_foo.py` are all about `foo`.
-fn topic(path: &str) -> String {
+pub fn topic(path: &str) -> String {
     let name = path.rsplit('/').next().unwrap_or(path).to_lowercase();
     let mut name = name.rsplit_once('.').map_or(&*name, |(name, _)| name);
     let ends = [

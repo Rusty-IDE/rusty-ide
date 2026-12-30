@@ -102,6 +102,10 @@ fn affected(all: &[Repository], changed: &Changed) -> Vec<PathBuf> {
     let Changed::These(paths) = changed else {
         return all.iter().map(|one| one.folder.clone()).collect();
     };
+    // The rules of the project can be for all of them.
+    if paths.iter().any(|path| languages::are_rules(path)) {
+        return all.iter().map(|one| one.folder.clone()).collect();
+    }
     let is_affected = |one: &&Repository| {
         let changes = |path: &PathBuf| {
             one.is_history(path) || (is_nearest(one, all, path) && is_code_of(one, path))

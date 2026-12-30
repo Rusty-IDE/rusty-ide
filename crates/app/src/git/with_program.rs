@@ -237,6 +237,12 @@ impl Git for GitProgram {
         self.threads.run(show).await
     }
 
+    async fn committed(&self, repository: &Path, path: &str) -> Result<Option<Vec<u8>>, String> {
+        let (git, repository, path) = (self.clone(), PathBuf::from(repository), path.to_owned());
+        let show = async move { git.version(&repository, &path, "HEAD").await };
+        self.threads.run(show).await
+    }
+
     async fn conflict(&self, repository: &Path, path: &str) -> Result<Option<Conflict>, String> {
         let (git, repository, path) = (self.clone(), PathBuf::from(repository), path.to_owned());
         let find = async move { git.find_conflict(&repository, &path).await };

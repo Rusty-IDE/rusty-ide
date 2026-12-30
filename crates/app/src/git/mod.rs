@@ -76,6 +76,9 @@ pub trait Git: Send + Sync {
     /// The lines that a commit has changed, as Git writes them down.
     async fn commit(&self, repository: &Path, id: &str) -> Result<String, String>;
 
+    /// A file as it was at the last commit. `None` when it was not there.
+    async fn committed(&self, repository: &Path, path: &str) -> Result<Option<Vec<u8>>, String>;
+
     /// What does not fit together in a file. `None` when that is solved.
     async fn conflict(&self, repository: &Path, path: &str) -> Result<Option<Conflict>, String>;
 

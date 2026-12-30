@@ -82,6 +82,10 @@ impl Git for MadeUpGit {
         Err(format!("{id} has no lines."))
     }
 
+    async fn committed(&self, _: &Path, _: &str) -> Result<Option<Vec<u8>>, String> {
+        Ok(None)
+    }
+
     async fn conflict(&self, _: &Path, _: &str) -> Result<Option<Conflict>, String> {
         let side = |name: &str| Side {
             name: name.into(),

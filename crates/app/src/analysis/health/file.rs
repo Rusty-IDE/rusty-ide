@@ -64,7 +64,7 @@ impl AnalysedFile {
     }
 
     /// Puts the worse one first. Those without a score are last.
-    pub(super) fn compare(&self, other: &Self) -> Ordering {
+    pub(in crate::analysis) fn compare(&self, other: &Self) -> Ordering {
         let score = |file: &Self| file.health().unwrap_or(f64::MAX);
         // No score is below 1, but some files would deserve it.
         let lost = |file: &Self| {
@@ -77,7 +77,7 @@ impl AnalysedFile {
         by_score.then(lost(other).total_cmp(&lost(self)))
     }
 
-    pub(super) fn for_numbers(&self) -> FileHealth {
+    pub(in crate::analysis) fn for_numbers(&self) -> FileHealth {
         FileHealth {
             path: self.path.clone(),
             nloc: self.lines(),
@@ -122,6 +122,16 @@ impl<'a> Issue<'a> {
 
     pub fn how_to_fix(&self) -> &'static str {
         how_to_fix(&self.finding.detector)
+    }
+
+    /// Whether it names other files with the same code.
+    pub(in crate::analysis) fn is_copy(&self) -> bool {
+        self.finding.detector == "duplicated_code"
+    }
+
+    /// The same place with the same kind of issue. The lines can be others by now.
+    pub(in crate::analysis) fn is_same(&self, other: &Issue<'_>) -> bool {
+        self.finding.detector == other.finding.detector && self.place() == other.place()
     }
 
     /// Whether it is about how the file was changed, and not about its code.

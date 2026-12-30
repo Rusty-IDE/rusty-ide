@@ -12,8 +12,11 @@ mod live;
 #[cfg(test)]
 mod tests;
 
-use rusty_core::protocol::{
-    Entry, ReplyPart, RunOutcome, SavedEntry, ToolArguments, ToolCallRequest, ToolOutcome,
+use rusty_core::{
+    analysis::CODE_NOT_WORSE,
+    protocol::{
+        Entry, ReplyPart, RunOutcome, SavedEntry, ToolArguments, ToolCallRequest, ToolOutcome,
+    },
 };
 use serde_json::{Map, Value};
 
@@ -189,17 +192,28 @@ impl Transcript {
     }
 }
 
+/// What it means that a finish check did not pass.
+fn wrong(check: &str) -> String {
+    match check {
+        "no_failed_check" => "a check of the project fails".into(),
+        "cases_closed" => "an investigation is still open".into(),
+        CODE_NOT_WORSE => {
+            "some of the changed code got worse, or breaks a rule of the project".into()
+        }
+        other => format!("the check {other} did not pass"),
+    }
+}
+
 /// How the run ended, if the user would not know otherwise.
 fn ended(outcome: &RunOutcome) -> Option<Item> {
     match outcome {
         RunOutcome::Completed { not_passed } if not_passed.is_empty() => None,
         RunOutcome::Completed { not_passed } => {
-            let names: Vec<_> = not_passed.iter().map(|check| check.0.as_str()).collect();
-            let text = format!(
-                "Finished, but these checks did not pass: {}",
-                names.join(", ")
-            );
-            Some(Item::Problem(text))
+            let wrong: Vec<_> = not_passed.iter().map(|check| wrong(&check.0)).collect();
+            Some(Item::Problem(format!(
+                "Finished, but {}.",
+                wrong.join("; ")
+            )))
         }
         RunOutcome::Cancelled => Some(Item::Note("Stopped.".into())),
         RunOutcome::LimitReached(why) | RunOutcome::Stopped(why) | RunOutcome::Failed(why) => {
@@ -234,6 +248,7 @@ fn about(arguments: &ToolArguments) -> String {
         ToolArguments::Broken { text, .. } => text.clone(),
         ToolArguments::Json(arguments) => command(arguments)
             .or_else(|| changed_files(arguments))
+            .or_else(|| paths(arguments))
             .or_else(|| telling(arguments))
             .unwrap_or_else(|| arguments.to_string()),
     };
@@ -251,6 +266,12 @@ fn command(arguments: &Value) -> Option<String> {
     let rest = rest.into_iter().flatten().filter_map(Value::as_str);
     let words: Vec<_> = std::iter::once(program).chain(rest).collect();
     Some(words.join(" "))
+}
+
+fn paths(arguments: &Value) -> Option<String> {
+    let paths = arguments.get("paths")?.as_array()?.iter();
+    let paths: Vec<_> = paths.filter_map(Value::as_str).collect();
+    Some(paths.join(", "))
 }
 
 fn changed_files(arguments: &Value) -> Option<String> {

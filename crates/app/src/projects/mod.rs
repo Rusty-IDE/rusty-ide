@@ -23,7 +23,7 @@ use tokio::sync::{broadcast, watch, Mutex};
 
 use self::watch_files::WatchFiles;
 use crate::{
-    analysis::{AnalyseCode, Analyses, FollowCode},
+    analysis::{AnalyseCode, Analyses, CodeAnalysis, FollowCode},
     changes::Changes,
     chats::Chats,
     files::{Changed, Documents, Files, SystemWatcher},
@@ -68,8 +68,6 @@ pub enum Place {
 pub struct Project {
     folder: PathBuf,
     parts: Parts,
-    repositories: Repositories,
-    analyses: Analyses,
     /// Tells what changed on the disk.
     disk: broadcast::Sender<Changed>,
 }
@@ -84,6 +82,8 @@ pub struct Parts {
     /// The skills and workflows.
     pub library: Library,
     pub git: Arc<dyn Git>,
+    /// Knows the repositories and what is in them.
+    pub code: Arc<CodeAnalysis>,
 }
 
 impl Project {
@@ -92,8 +92,6 @@ impl Project {
         Self {
             folder,
             parts,
-            repositories: Repositories::default(),
-            analyses: Analyses::default(),
             disk: broadcast::Sender::new(WAITING_CHANGES),
         }
     }
@@ -130,12 +128,17 @@ impl Project {
 
     /// Its Git repositories. More may come while the process that looks for them works.
     pub fn repositories(&self) -> &Repositories {
-        &self.repositories
+        &self.parts.code.repositories
     }
 
     /// How good the code of its repositories is. More may come while the process that analyses them works.
     pub fn analyses(&self) -> &Analyses {
-        &self.analyses
+        self.parts.code.analyses()
+    }
+
+    /// Analyses its repositories.
+    pub fn code(&self) -> &Arc<CodeAnalysis> {
+        &self.parts.code
     }
 
     /// Works with its repositories.
@@ -197,9 +200,10 @@ impl OpenedProjects {
     }
 
     fn follow_code(&self, project: Arc<Project>) {
-        let data = self.needs.platform.data_folder();
-        let state = self.needs.state.clone();
-        let analyse = Arc::new(AnalyseCode::new(project.clone(), state, data.as_deref()));
+        let analyse = Arc::new(AnalyseCode {
+            project: project.clone(),
+            state: self.needs.state.clone(),
+        });
         // Nothing waits for it yet, but this ends the one of the project before.
         self.needs.processes.start(analyse.clone());
         self.needs.processes.start(Arc::new(FollowCode {

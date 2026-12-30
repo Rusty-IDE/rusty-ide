@@ -11,35 +11,8 @@ use rusty_repo_model::repository_intelligence::RepositorySnapshot;
 
 use super::{connections::Connections, measure::Measured, AnalysedFile};
 
-/// Looks at all files together, because copies, tests and users of a file are in other files.
-pub fn judge(
-    files: Vec<Measured>,
-    snapshot: &RepositorySnapshot,
-    history: Option<&GitIndex>,
-) -> Vec<AnalysedFile> {
-    let connections = Connections::new(snapshot, &files);
-    let judge = Judge {
-        many_users: connections.many_users(&files),
-        copies: DuplicateIndex::build(
-            files
-                .iter()
-                .filter_map(|file| Some((&*file.path, file.metrics.as_deref()?, file.is_test))),
-            &DetectorConfig::default().duplicated_code,
-        ),
-        connections,
-        changes: history
-            .iter()
-            .flat_map(|history| &history.signals)
-            .map(|one| (one.file.as_path(), one))
-            .collect(),
-        history,
-        limits: DetectorConfig::default(),
-        points: ScoringConfig::default(),
-    };
-    files.into_iter().map(|file| judge.look_at(file)).collect()
-}
-
-struct Judge<'a> {
+/// Knows all files, because copies, tests and users of a file are in other files.
+pub struct Judge<'a> {
     connections: Connections<'a>,
     many_users: Option<u32>,
     copies: DuplicateIndex,
@@ -50,8 +23,30 @@ struct Judge<'a> {
     points: ScoringConfig,
 }
 
-impl Judge<'_> {
-    fn look_at(&self, file: Measured) -> AnalysedFile {
+impl<'a> Judge<'a> {
+    pub fn new(
+        files: &[Measured],
+        snapshot: &'a RepositorySnapshot,
+        history: Option<&'a GitIndex>,
+        limits: DetectorConfig,
+    ) -> Self {
+        let connections = Connections::new(snapshot, files);
+        let measured = files
+            .iter()
+            .filter_map(|file| Some((&*file.path, file.metrics.as_deref()?, file.is_test)));
+        let changes = history.iter().flat_map(|history| &history.signals);
+        Self {
+            many_users: connections.many_users(files),
+            copies: DuplicateIndex::build(measured, &limits.duplicated_code),
+            connections,
+            changes: changes.map(|one| (one.file.as_path(), one)).collect(),
+            history,
+            limits,
+            points: ScoringConfig::default(),
+        }
+    }
+
+    pub fn look_at(&self, file: Measured) -> AnalysedFile {
         let changes = self.changes.get(file.place.as_path()).copied();
         let users = self.connections.users(&file);
         let tests = self.connections.tests_of(&file);

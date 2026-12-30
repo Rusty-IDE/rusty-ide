@@ -17,7 +17,7 @@ use rusty_repo_model::{
 };
 use tokio_util::sync::CancellationToken;
 
-use super::Analysis;
+use super::{AnalysedFile, Analysis};
 
 /// Longer files are not written by people.
 const LONGEST: u64 = 2 * 1024 * 1024;
@@ -65,19 +65,39 @@ pub fn measure(
 }
 
 fn measure_one(root: &Path, place: &RootRelativePath, before: &Analysis) -> Measured {
-    let path = place.as_path().display().to_string();
     let bytes = read_contained_file(root, place.as_path(), LONGEST).unwrap_or_default();
-    let content = content_hash(&bytes);
-    let known = before.file(&path).filter(|file| file.content == content);
-    let metrics = known.and_then(|file| file.metrics.clone()).or_else(|| {
-        let metrics = measure_file(&language_of(&path)?, &path, &bytes);
-        metrics.ok().map(Arc::new)
-    });
-    Measured {
-        is_test: is_test_file(place.as_path()),
-        place: place.clone(),
-        path,
-        content,
-        metrics,
+    let known = before.file(&place.as_path().display().to_string());
+    let known = known.filter(|file| file.content == content_hash(&bytes));
+    let known = known.filter(|file| file.metrics.is_some());
+    known
+        .and_then(Measured::again)
+        .unwrap_or_else(|| Measured::new(place.clone(), &bytes))
+}
+
+impl Measured {
+    pub fn new(place: RootRelativePath, text: &[u8]) -> Self {
+        let path = place.as_path().display().to_string();
+        let metrics = language_of(&path).and_then(|language| {
+            let metrics = measure_file(&language, &path, text);
+            metrics.ok().map(Arc::new)
+        });
+        Self {
+            is_test: is_test_file(place.as_path()),
+            place,
+            path,
+            content: content_hash(text),
+            metrics,
+        }
+    }
+
+    /// What is known already.
+    pub fn again(file: &AnalysedFile) -> Option<Self> {
+        Some(Self {
+            place: RootRelativePath::new(&file.path).ok()?,
+            path: file.path.clone(),
+            content: file.content.clone(),
+            is_test: file.is_test,
+            metrics: file.metrics.clone(),
+        })
     }
 }

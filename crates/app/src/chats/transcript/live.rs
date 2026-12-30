@@ -1,10 +1,13 @@
 //! What is heard while a run works.
 
-use rusty_core::protocol::{
-    CallDecision, CheckReport, CheckResult, LiveEvent, ReplyEvent, RunEvent, Update, WaitingFor,
+use rusty_core::{
+    analysis::CODE_NOT_WORSE,
+    protocol::{
+        CallDecision, CheckReport, CheckResult, LiveEvent, ReplyEvent, RunEvent, Update, WaitingFor,
+    },
 };
 
-use super::{Change, Item, ToolState, ToolUse, Transcript};
+use super::{wrong, Change, Item, ToolState, ToolUse, Transcript};
 
 /// How much output of a tool that still works is kept. The end tells the most.
 const LONGEST_OUTPUT: usize = 20_000;
@@ -115,6 +118,10 @@ fn keep_the_end(output: &mut String) {
 fn not_passed(report: &CheckReport) -> Option<String> {
     match &report.result {
         CheckResult::Passed => None,
+        // The agent reads the details, and says why when it stays like this.
+        CheckResult::NotFinished { .. } if report.check.0 == CODE_NOT_WORSE => {
+            Some(format!("Not good yet: {}.", wrong(&report.check.0)))
+        }
         CheckResult::NotFinished { text } => Some(format!("Not finished yet: {text}")),
         CheckResult::CouldNotRun(why) => {
             let check = &report.check.0;

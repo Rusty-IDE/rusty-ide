@@ -2,6 +2,7 @@
 
 use std::{path::Path, sync::Arc, time::Duration};
 
+use rusty_code_health::{repository_health, RollupConfig};
 use rusty_git_analysis::{
     GitAnalysis as _, GitAnalysisBuilder, GitAnalysisService, GitSnapshot, RepositoryCorrelation,
 };
@@ -12,7 +13,13 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{processes::SignsOfLife, threads::blocking};
 
-use super::{judge::judge, languages, measure::measure, Analysis};
+use super::{
+    judge::Judge,
+    languages,
+    measure::{measure, Measured},
+    rules::Rules,
+    AnalysedFile, Analysis,
+};
 
 /// How long one part may take in a very large repository.
 pub const PATIENCE: Duration = Duration::from_secs(300);
@@ -21,6 +28,36 @@ pub const PATIENCE: Duration = Duration::from_secs(300);
 pub struct Analyser {
     files: RepositoryGraphService,
     history: GitAnalysisService,
+}
+
+/// Everything that was found out about a repository.
+pub struct Known {
+    pub analysis: Arc<Analysis>,
+    /// Its files and what they import.
+    pub snapshot: RepositorySnapshot,
+    /// `None` when nothing was committed yet, for example.
+    pub history: Option<Arc<GitSnapshot>>,
+    pub rules: Rules,
+}
+
+impl Known {
+    /// How good these files are together. A long one counts more.
+    pub fn average(&self, files: &[&AnalysedFile]) -> Option<f64> {
+        let files: Vec<_> = files.iter().map(|file| file.for_numbers()).collect();
+        repository_health(&files, &RollupConfig::default()).average
+    }
+
+    /// Gives scores to other texts of the files, as if everything else was as it is.
+    pub fn judge(&self) -> Judge<'_> {
+        let files: Vec<_> = self
+            .analysis
+            .files
+            .iter()
+            .filter_map(Measured::again)
+            .collect();
+        let history = self.history.as_ref().map(|history| &history.index);
+        Judge::new(&files, &self.snapshot, history, self.rules.limits())
+    }
 }
 
 impl Analyser {
@@ -34,6 +71,9 @@ impl Analyser {
             let with = files.import_support(language);
             files = with.map_err(|why| why.to_string())?;
         }
+        for framework in rusty_frameworks::default_adapters() {
+            files = files.framework_adapter(framework);
+        }
         let history = GitAnalysisBuilder::for_repository(repository).build();
         Ok(Self {
             files: files.build(),
@@ -45,8 +85,9 @@ impl Analyser {
     pub async fn analyse(
         &self,
         before: Arc<Analysis>,
+        rules: Rules,
         signs: &SignsOfLife,
-    ) -> Result<Analysis, String> {
+    ) -> Result<Known, String> {
         let stop = CancellationToken::new();
         let _stops = stop.clone().drop_guard();
         let files = self.files.refresh(stop.clone()).await;
@@ -61,23 +102,25 @@ impl Analyser {
             Err(why) => (None, Some(why.to_string())),
         };
         blocking(move || {
-            let files = scores(&files, history.as_deref(), &before, &stop);
-            Ok(Analysis {
-                files,
+            let index = history.as_ref().map(|history| &history.index);
+            let measured = measure(&files, &before, &stop);
+            let judge = Judge::new(&measured, &files, index, rules.limits());
+            let analysis = Analysis {
+                files: measured
+                    .into_iter()
+                    .map(|file| judge.look_at(file))
+                    .collect(),
                 without_history,
+                without_rules: rules.problem.clone(),
                 ..Analysis::default()
+            };
+            Ok(Known {
+                analysis: Arc::new(analysis),
+                snapshot: files,
+                history,
+                rules,
             })
         })
         .await
     }
-}
-
-fn scores(
-    snapshot: &RepositorySnapshot,
-    history: Option<&GitSnapshot>,
-    before: &Analysis,
-    stop: &CancellationToken,
-) -> Vec<super::AnalysedFile> {
-    let measured = measure(snapshot, before, stop);
-    judge(measured, snapshot, history.map(|history| &history.index))
 }

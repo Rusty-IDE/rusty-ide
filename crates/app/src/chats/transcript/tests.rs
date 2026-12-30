@@ -1,7 +1,7 @@
 use rusty_core::protocol::{
-    CallId, Entry, EntryNumber, LiveEvent, MessagePart, Reason, Reply, ReplyEvent, ReplyPart,
-    RunOutcome, SavedEntry, StopReason, Timestamp, ToolArguments, ToolCallRequest, ToolOutcome,
-    Update, Usage, UserMessage,
+    CallId, CheckName, Entry, EntryNumber, LiveEvent, MessagePart, Reason, Reply, ReplyEvent,
+    ReplyPart, RunOutcome, SavedEntry, StopReason, Timestamp, ToolArguments, ToolCallRequest,
+    ToolOutcome, Update, Usage, UserMessage,
 };
 use serde_json::json;
 
@@ -165,6 +165,7 @@ fn a_tool_says_what_it_works_on() {
     let changes = json!([{ "path": "a.rs" }, { "path": "a.rs" }, { "path": "b.rs" }]);
     assert_eq!(said(json!({ "changes": changes })), "a.rs, b.rs");
     assert_eq!(said(json!({ "path": "a.rs", "lines": 3 })), "a.rs");
+    assert_eq!(said(json!({ "paths": ["a.rs", "src"] })), "a.rs, src");
     assert_eq!(said(json!({ "levels": 2 })), r#"{"levels":2}"#);
 }
 
@@ -178,4 +179,16 @@ fn nothing_works_any_more_in_a_saved_chat() {
     };
     let chat = Transcript::saved(&saved(vec![Entry::Reply(reply)]));
     assert_eq!(state(&chat, 0), ToolState::Failed);
+}
+
+#[test]
+fn a_check_that_did_not_pass_is_told_in_words() {
+    let names = ["code_not_worse", "another"].map(|name| CheckName(name.into()));
+    let not_passed = names.into_iter().collect();
+    let Some(Item::Problem(text)) = super::ended(&RunOutcome::Completed { not_passed }) else {
+        panic!("it is a problem");
+    };
+    let worse = "some of the changed code got worse, or breaks a rule of the project";
+    let other = "the check another did not pass";
+    assert_eq!(text, format!("Finished, but {worse}; {other}."));
 }

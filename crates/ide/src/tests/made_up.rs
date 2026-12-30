@@ -9,7 +9,7 @@ use std::{
 use async_trait::async_trait;
 use gpui_kit::{AnyWindowHandle, AppContext as _, TestAppContext};
 use rusty_app::{
-    analysis::{AnalyseCode, FollowCode},
+    analysis::{AnalyseCode, CodeAnalysis, FollowCode},
     files::{Documents, Files, SystemWatcher},
     git::{FindRepositories, FollowRepositories},
     library::{Library, ReadLibrary},
@@ -94,6 +94,7 @@ fn project(
                 workflows: Arc::new(MadeUpShelf),
             },
             git: git.clone(),
+            code: Arc::new(CodeAnalysis::new(folder, None)),
         },
     ))
 }
@@ -119,7 +120,10 @@ fn startup(
     let follow_code = FollowCode {
         project: project.clone(),
         processes: processes.clone(),
-        analyse: Arc::new(AnalyseCode::new(project.clone(), state.clone(), None)),
+        analyse: Arc::new(AnalyseCode {
+            project: project.clone(),
+            state: state.clone(),
+        }),
     };
     vec![
         Arc::new(Broken),

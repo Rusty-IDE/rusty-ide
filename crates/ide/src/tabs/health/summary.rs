@@ -22,6 +22,13 @@ impl HealthTab {
         let without_history = health.analysis().without_history.as_ref();
         let without_history = without_history
             .map(|why| quiet(format!("The history of Git is not part of it: {why}"), cx));
+        let without_rules = health.analysis().without_rules.as_ref();
+        let without_rules = without_rules.map(|why| {
+            quiet(
+                format!("The rules in .rusty/guidelines are not used: {why}"),
+                cx,
+            )
+        });
         v_flex()
             .flex_none()
             .px_6()
@@ -30,6 +37,7 @@ impl HealthTab {
             .child(self.draw_numbers(health, cx))
             .child(quiet(HOW, cx).text_xs())
             .children(without_history.map(Styled::text_xs))
+            .children(without_rules.map(Styled::text_xs))
             .child(Self::draw_bar(health, cx))
             .child(self.draw_bands(health, cx))
     }

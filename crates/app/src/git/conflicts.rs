@@ -60,10 +60,10 @@ pub enum Solution {
 
 /// How Git calls the versions: 1 is what both began with. In a rebase Git puts the commits of the user on top of the others, so
 /// there the user is the other side.
-fn stages(unfinished: Option<Unfinished>) -> (u8, u8) {
+fn stages(unfinished: Option<Unfinished>) -> (&'static str, &'static str) {
     match unfinished {
-        Some(Unfinished::Rebase) => (3, 2),
-        _ => (2, 3),
+        Some(Unfinished::Rebase) => (":3", ":2"),
+        _ => (":2", ":3"),
     }
 }
 
@@ -82,7 +82,7 @@ impl GitProgram {
         }
         let unfinished = self.standing(repository).await?.unfinished;
         let (yours, theirs) = stages(unfinished);
-        let old = self.version(repository, path, 1).await?;
+        let old = self.version(repository, path, ":1").await?;
         let mine = self.version(repository, path, yours).await?;
         let other = self.version(repository, path, theirs).await?;
         let (names, file) = (
@@ -111,14 +111,14 @@ impl GitProgram {
         }))
     }
 
-    /// The file on one side, as it would be on the disk.
-    async fn version(
+    /// The file in a commit or on one side, as it would be on the disk. `None` when it is not there.
+    pub(super) async fn version(
         &self,
         repository: &Path,
         path: &str,
-        stage: u8,
+        of: &str,
     ) -> Result<Option<Vec<u8>>, String> {
-        let name = format!(":{stage}:{path}");
+        let name = format!("{of}:{path}");
         let is_there = ["rev-parse", "--verify", "--quiet", &name];
         if self.ask(repository, &is_there).await.is_err() {
             return Ok(None);
@@ -239,7 +239,7 @@ impl GitProgram {
             let remove = ["rm", "--force", "--quiet", "--", &name];
             return self.work(repository, &remove, &[]).await.map(drop);
         }
-        let side = if stage == 2 { "--ours" } else { "--theirs" };
+        let side = if stage == ":2" { "--ours" } else { "--theirs" };
         self.work(repository, &["checkout", side, "--", &name], &[])
             .await?;
         self.work(repository, &["add", "--", &name], &[])

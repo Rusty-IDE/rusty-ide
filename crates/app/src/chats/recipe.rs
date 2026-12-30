@@ -1,6 +1,7 @@
 //! Says in the words of the core what the user wants with a message.
 
 use rusty_core::{
+    analysis::CODE_NOT_WORSE,
     protocol::{
         self, CheckName, GoalChoice, MessagePart, ModelChoice, ModelName, ModelRef, SkillName,
         UserMessage, WorkflowChoice, WorkflowName,
@@ -11,7 +12,7 @@ use rusty_core::{
 use super::{GoalWish, Message, Mode, Wish, WorkflowWish};
 
 /// What must be true before the agent may say that it is done.
-const FINISH_CHECKS: [&str; 2] = ["no_failed_check", "cases_closed"];
+const FINISH_CHECKS: [&str; 3] = ["no_failed_check", "cases_closed", CODE_NOT_WORSE];
 
 /// The same for its task list. In plan mode the list says what somebody does later.
 const TASK_CHECKS: [&str; 2] = ["tasks_done", "tasks_not_dropped"];

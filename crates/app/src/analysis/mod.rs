@@ -3,11 +3,13 @@
 //! # What it does
 //! Every repository of the project is analysed: each file gets a score from 1 to 10, and the reasons for it. `analyser.rs` does
 //! that for one repository. It reads the files with their imports (`languages.rs`) and the history in Git, measures each file
-//! (`measure.rs`), sees who uses it and which tests it has (`connections.rs`), and gives the scores (`judge.rs`).
+//! (`measure.rs`), sees who uses it and which tests it has (`connections.rs`), and gives the scores (`judge.rs`). The project can have limits and rules of its own
+//! (`rules.rs`).
 //!
 //! `follow.rs` notices when an analysis is needed, and `process.rs` does what waits, one repository after the other.
 //!
-//! `health/` says what the result means for the user.
+//! `code.rs` lets both the process and the agent use the same analysis. `health/` says what the result means for the user, and
+//! `answers/` what it means for the agent.
 //!
 //! # State it owns
 //! None. [`Analyses`] belong to the project, and `keep.rs` has the last one of each repository on the disk.
@@ -28,6 +30,8 @@
 
 mod analyser;
 mod analyses;
+mod answers;
+mod code;
 mod connections;
 mod follow;
 mod health;
@@ -36,6 +40,7 @@ mod keep;
 mod languages;
 mod measure;
 mod process;
+mod rules;
 #[cfg(test)]
 mod tests;
 
@@ -48,13 +53,15 @@ use serde::{Deserialize, Serialize};
 
 pub use self::{
     analyses::{Analyses, Done},
+    answers::Answers,
+    code::CodeAnalysis,
     follow::FollowCode,
     health::{ask_to_fix, name_of_kind, Band, Filter, FolderHealth, Health, Issue, Kind, Severity},
     process::{AnalyseCode, ANALYSIS},
 };
 
 /// Is raised when [`Analysis`] is written differently.
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 
 /// What is known about the code of one repository.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -65,6 +72,8 @@ pub struct Analysis {
     pub files: Vec<AnalysedFile>,
     /// Why nothing is known about how the files were changed. Scores are better without that than with it.
     pub without_history: Option<String>,
+    /// Why the rules of the project could not be read.
+    pub without_rules: Option<String>,
 }
 
 /// A file of code.
@@ -93,6 +102,7 @@ impl Default for Analysis {
             version: (FORMAT, METRICS_VERSION),
             files: Vec::new(),
             without_history: None,
+            without_rules: None,
         }
     }
 }

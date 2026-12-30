@@ -6884,7 +6884,9 @@ dependencies = [
  "rusty-code-analysis",
  "rusty-code-health",
  "rusty-core",
+ "rusty-frameworks",
  "rusty-git-analysis",
+ "rusty-guidelines",
  "rusty-lang-api",
  "rusty-lang-csharp",
  "rusty-lang-go",
@@ -6993,6 +6995,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "rusty-frameworks"
+version = "0.1.0"
+source = "git+https://github.com/Rusty-IDE/rusty-core#78edb607c376cb639c769a37c3bb8a1b4167e00e"
+dependencies = [
+ "rusty-repo-model",
+ "tokio-util",
+ "tree-sitter",
+ "tree-sitter-c-sharp",
+ "tree-sitter-go",
+ "tree-sitter-java",
+ "tree-sitter-javascript",
+ "tree-sitter-php",
+ "tree-sitter-python",
+ "tree-sitter-rust",
+ "tree-sitter-typescript",
+]
+
+[[package]]
 name = "rusty-git-analysis"
 version = "0.1.0"
 source = "git+https://github.com/Rusty-IDE/rusty-core#78edb607c376cb639c769a37c3bb8a1b4167e00e"
@@ -7007,6 +7027,20 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+]
+
+[[package]]
+name = "rusty-guidelines"
+version = "0.1.0"
+source = "git+https://github.com/Rusty-IDE/rusty-core#78edb607c376cb639c769a37c3bb8a1b4167e00e"
+dependencies = [
+ "regex",
+ "rusty-code-analysis",
+ "rusty-code-health",
+ "schemars 0.8.22",
+ "serde",
+ "serde_json",
+ "tree-sitter",
 ]
 
 [[package]]

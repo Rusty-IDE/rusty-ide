@@ -18,6 +18,8 @@ use crate::{
 
 use super::*;
 
+mod answers;
+
 /// Two files with a test. One uses the other, and has a function that is too deep.
 const FILES: [(&str, &str); 4] = [
     ("package.json", r#"{ "name": "shop" }"#),
@@ -100,22 +102,21 @@ async fn what_did_not_change_is_not_measured_again_after_a_new_start() {
     let one = path.join("one");
     until(&project, |all| all.len() == 2).await;
     let data = path.join("data");
-    let start = || AnalyseCode::new(project.clone(), SharedState::default(), Some(&data));
-    start().run(SignsOfLife::default()).await.unwrap();
-    assert_eq!(
-        fs::read_dir(data.join("analyses"))
-            .map(Iterator::count)
-            .ok(),
-        None
-    );
-
-    // Forgets everything, as a new start does.
-    project.analyses().only(&[].into());
-    assert!(project.analyses().ask_for([one.clone()]));
-    start().run(SignsOfLife::default()).await.unwrap();
+    let new_start = || {
+        let mut code = CodeAnalysis::new(&path, Some(&data));
+        code.repositories = project.repositories().clone();
+        code
+    };
+    let signs = SignsOfLife::default();
+    let code = new_start();
+    code.look_at(&one, &signs).await.unwrap();
     let kept = keep::Kept(data.join("analyses"));
     let mut last = kept.read(&one).unwrap();
-    assert_eq!(Some(&last), project.analyses().of(&one).as_deref());
+    assert_eq!(Some(&last), code.analyses().of(&one).as_deref());
+    // The same result is not written again.
+    fs::remove_dir_all(data.join("analyses")).unwrap();
+    code.look_at(&one, &signs).await.unwrap();
+    assert!(!data.join("analyses").exists());
 
     // Another number shows where the measurements come from.
     for file in &mut last.files {
@@ -127,10 +128,7 @@ async fn what_did_not_change_is_not_measured_again_after_a_new_start() {
     }
     kept.write(&one, &last).unwrap();
     fs::write(one.join("src/shop.ts"), "export const b = 1;\n").unwrap();
-    project.analyses().only(&[].into());
-    assert!(project.analyses().ask_for([one.clone()]));
-    start().run(SignsOfLife::default()).await.unwrap();
-    let now = project.analyses().of(&one).unwrap();
+    let now = new_start().look_at(&one, &signs).await.unwrap().analysis;
     let lines = now
         .files
         .iter()
@@ -163,7 +161,10 @@ async fn a_repository_without_commits_is_measured_and_a_missing_one_holds_up_no_
         .await
         .unwrap()
         .unwrap();
-    let analyse = AnalyseCode::new(project.clone(), SharedState::default(), None);
+    let analyse = AnalyseCode {
+        project: project.clone(),
+        state: SharedState::default(),
+    };
     let missing = path.join("a missing one");
     assert!(project.analyses().ask_for([missing.clone(), new.clone()]));
     let why = analyse.run(SignsOfLife::default()).await.unwrap_err();

@@ -7,6 +7,7 @@ use std::{
     sync::{Arc, LazyLock},
 };
 
+use rusty_guidelines::{GUIDELINES_DIR, RULES_FILE};
 use rusty_lang_api::{
     RustImportAdapter, RustImportResolver, TypeScriptImportAdapter, TypeScriptImportResolver,
 };
@@ -70,6 +71,11 @@ pub fn imports() -> Vec<ImportSupport> {
         rusty_lang_php::import_support(),
         rusty_lang_native::import_support(),
     ]
+}
+
+/// Whether this file has the rules of a project. They can change every score.
+pub fn are_rules(path: &Path) -> bool {
+    path.ends_with(Path::new(GUIDELINES_DIR).join(RULES_FILE))
 }
 
 /// Whether the analysis can be different when this changes. The path begins at the folder of the repository.
