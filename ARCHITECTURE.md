@@ -459,7 +459,7 @@ which files got better or worse since one of them (`app/src/analysis/past`).
 
 ### What the agent gets from it
 
-The core has three tools for the agent that ask the app: `repo_context` (what is this, and who uses it), `blast_radius` (how far does a
+The core has these tools for the agent that ask the app: `repo_context` (what is this, and who uses it), `blast_radius` (how far does a
 change reach, who uses a name, and which tests to run) and `repo_health` (is it better or worse now). `Answers` in `app/src/analysis/answers`
 answers them, with one file for each question. Without a path, they are about all repositories of the project.
 
@@ -468,6 +468,10 @@ answers them, with one file for each question. Without a path, they are about al
 - Before a run ends, the finish check `code_not_worse` compares every changed file with its text before the run. When a file lost
   half a point or more and is below 7, or when the change breaks a rule of the project, the agent is sent back once. After that it
   may say why the code has to be like this.
+- `blast_radius` also knows who uses a module of Terraform, and what a unit of Terragrunt depends on, includes and reads. `InfraGraph`
+  in the core works that out from the sources.
+- `infra_map` shows how the infrastructure hangs together. The agent sees it only while the skill `infrastructure` is open.
+  "Improve with the agent" opens that skill for such a file.
 - With `at_least`, `repo_health` counts all files below a score. A goal such as "all code at least 8" is measured with that.
 
 ### The rules of a project
@@ -584,7 +588,7 @@ What has to be done, as far as we know today:
 - What the user types while the agent runs a command may be listed as a change of the agent.
 - When the system shuts down, there are 200 ms to save. A slow disk may need longer.
 - A folder without Git is not analysed, and neither are worktrees that were not opened as the project.
-- Which files belong together comes from imports only. For Ruby, not even these are known, and neither is who uses a module of Terraform.
+- Which files belong together comes from imports only. For Ruby, not even these are known. For infrastructure, only the sources in Terraform and Terragrunt are.
 - "Over time" shows only the code, and not files such as Terraform.
 - When one repository uses another one, `blast_radius` does not see that. Its answer says so.
 - Rules about imports look at the files on the disk, so they do not see the drafts of virtual mode.

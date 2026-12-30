@@ -1,7 +1,8 @@
 //! What the agent reads about the code of the project.
 //!
 //! # What it does
-//! The core asks through [`ProjectAnalysis`]: what is this (`context.rs`, with `folder.rs`), how far does a change reach (`radius.rs`, with `uses.rs`), is it
+//! The core asks through [`ProjectAnalysis`]: what is this (`context.rs`, with `folder.rs`), how far does a change reach (`radius.rs`, with `uses.rs`), how does the
+//! infrastructure hang together (`infra_map.rs`, with `infra_parts.rs`), is it
 //! better or worse now (`health.rs`), is all of it good enough for a goal (`reached.rs`), and before a run ends, what did it make
 //! worse (`worse.rs`). `asked.rs` finds the repository of each path, `view.rs` holds what is known about one, with its
 //! `graph.rs` of who uses what, and `text.rs` writes.
@@ -23,6 +24,8 @@ mod context;
 mod folder;
 mod graph;
 mod health;
+mod infra_map;
+mod infra_parts;
 mod radius;
 mod reached;
 mod text;
@@ -64,6 +67,7 @@ enum Question {
     Context,
     /// With names of what will be different.
     Radius(Vec<String>),
+    Infrastructure,
     Health,
     /// Whether all of it has this score.
     Reached(f64),
@@ -109,6 +113,7 @@ impl Answers {
             Ok(match question {
                 Question::Context => context::say(&view, &paths),
                 Question::Radius(names) => radius::say(&view, &paths, &names),
+                Question::Infrastructure => infra_map::say(&view, &paths),
                 Question::Health => health::say(&view, &paths, &before),
                 Question::Reached(score) => reached::say(&view, &paths, score),
             })
@@ -154,6 +159,10 @@ impl ProjectAnalysis for Answers {
         names: &[String],
     ) -> Result<String, AnalysisProblem> {
         Ok(self.answer(Question::Radius(names.to_vec()), paths).await)
+    }
+
+    async fn infrastructure(&self, paths: &[WorkspacePath]) -> Result<String, AnalysisProblem> {
+        Ok(self.answer(Question::Infrastructure, paths).await)
     }
 
     async fn health(&self, paths: &[WorkspacePath]) -> Result<String, AnalysisProblem> {

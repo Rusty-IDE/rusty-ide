@@ -60,8 +60,8 @@ pub use self::{
     code::CodeAnalysis,
     follow::FollowCode,
     health::{
-        ask_to_fix, map, name_of_kind, Band, Filter, FolderHealth, Health, Issue, Kind, Place,
-        Severity, Tile, What,
+        ask_to_fix, map, name_of_kind, skill_to_fix, Band, Filter, FolderHealth, Health, Issue,
+        Kind, Place, Severity, Tile, What,
     },
     infrastructure::RunsOn,
     past::{FileMove, Past, PastScore, Pasts, ScorePast, Scores, PAST},

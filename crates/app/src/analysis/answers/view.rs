@@ -26,7 +26,7 @@ pub struct View<'a> {
 impl<'a> View<'a> {
     pub fn new(known: &'a Known, repository: &'a Path, project: &'a Path) -> Self {
         Self {
-            graph: Graph::new(&known.snapshot),
+            graph: Graph::new(&known.snapshot, &known.infrastructure.connections),
             known,
             repository,
             project,

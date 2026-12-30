@@ -22,7 +22,7 @@ pub use rusty_code_health::{Band, FolderHealth, Severity};
 pub use self::{
     file::{name_of_kind, Issue},
     map::{map, Tile, What},
-    request::ask_to_fix,
+    request::{ask_to_fix, skill_to_fix},
     squares::Place,
 };
 

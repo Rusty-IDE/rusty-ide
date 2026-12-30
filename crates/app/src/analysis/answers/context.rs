@@ -3,8 +3,9 @@
 use std::collections::BTreeSet;
 
 use rusty_code_analysis::metrics::{FileMetrics, FunctionKind, FunctionMetrics};
+use rusty_infra_analysis::InfraKind;
 
-use crate::analysis::AnalysedFile;
+use crate::analysis::{AnalysedFile, RunsOn};
 
 use super::{
     folder,
@@ -74,7 +75,8 @@ fn what(file: &AnalysedFile) -> String {
 fn used_by(view: &View<'_>, file: &AnalysedFile) -> String {
     let users = view.graph.users(&file.path);
     match users.len() {
-        // Only imports are known.
+        0 if file.runs_on.is_some_and(is_connected) => "nothing in this repository".into(),
+        // Nobody knows.
         0 if file.runs_on.is_some() => String::new(),
         0 => "nothing that imports it".into(),
         number => format!(
@@ -83,6 +85,11 @@ fn used_by(view: &View<'_>, file: &AnalysedFile) -> String {
             view.list(users, MOST_FILES)
         ),
     }
+}
+
+/// Whether it is known who uses such a file.
+fn is_connected(file: RunsOn) -> bool {
+    matches!(file.kind, InfraKind::Terraform | InfraKind::Terragrunt)
 }
 
 /// Why a change of this file needs care.

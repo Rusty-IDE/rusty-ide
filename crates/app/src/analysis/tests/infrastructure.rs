@@ -25,15 +25,19 @@ const FILES: [(&str, &str); 9] = [
 ];
 
 async fn cloud() -> (TempDir, Bench, Arc<Project>, Arc<Analysis>) {
+    cloud_with(&FILES).await
+}
+
+async fn cloud_with(files: &[(&str, &str)]) -> (TempDir, Bench, Arc<Project>, Arc<Analysis>) {
     let (folder, path) = empty();
     let one = path.join("one");
     shop(&one);
-    for (path, text) in FILES {
+    for (path, text) in files {
         let path = one.join(path);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, text).unwrap();
     }
-    git(&one, "add infra Dockerfile .github");
+    git(&one, "add .");
     git(&one, "commit -q -m cloud");
     let (bench, project) = open(&path).await;
     let all = until(&project, |all| all.len() == 1).await;
@@ -117,4 +121,87 @@ async fn a_change_that_opens_a_door_is_always_worse() {
         &format!("# a\n{OPEN}"),
     )];
     assert_eq!(answers.made_worse(&still).await.unwrap(), None);
+}
+
+const LIVE: &str = "terraform {\n  backend \"s3\" {}\n}\nmodule \"net\" {\n  source = \"../../modules/net\"\n  range  = \"10.0.0.0/16\"\n}\n";
+const APP: &str = "terraform {\n  source = \"../../modules/net\"\n}\ndependency \"db\" {\n  config_path = \"../db\"\n}\n";
+
+const CONNECTED: [(&str, &str); 7] = [
+    ("live/prod/main.tf", LIVE),
+    ("modules/net/main.tf", MAIN),
+    ("modules/net/inputs.tf", "variable \"range\" {}\n"),
+    ("modules/net/open.tf", OPEN),
+    ("units/app/terragrunt.hcl", APP),
+    ("units/db/terragrunt.hcl", "locals {}\n"),
+    ("Dockerfile", "FROM ubuntu:24.04\n"),
+];
+
+#[tokio::test]
+async fn a_change_of_a_module_reaches_those_who_use_it() {
+    let (_folder, _bench, project, _) = cloud_with(&CONNECTED).await;
+    let answers = answers(&project);
+    let path = |path| [WorkspacePath::new(path).unwrap()];
+    let text = answers
+        .blast_radius(&path("one/modules/net/inputs.tf"), &["range".into()])
+        .await
+        .unwrap();
+    let reached =
+        "- Can break directly: 2 files: one/live/prod/main.tf, one/units/app/terragrunt.hcl";
+    has(
+        &text,
+        &[
+            reached,
+            "Used by files that depend on them: 1 line in 1 file: one/live/prod/main.tf:6",
+        ],
+    );
+    let text = answers
+        .blast_radius(&path("one/units/db"), &[])
+        .await
+        .unwrap();
+    has(&text, &["1 file: one/units/app/terragrunt.hcl"]);
+    let text = answers
+        .context(&path("one/live/prod/main.tf"))
+        .await
+        .unwrap();
+    has(
+        &text,
+        &[
+            "- Uses: one/modules/net/{inputs.tf, main.tf, open.tf}",
+            "- Used by: nothing in this repository",
+        ],
+    );
+}
+
+#[tokio::test]
+async fn the_map_shows_how_it_hangs_together() {
+    let (_folder, _bench, project, _) = cloud_with(&CONNECTED).await;
+    let answers = answers(&project);
+    let expected = "one/ (7 files of infrastructure)
+- Applied by itself: 
+  one/live/prod (0 resources; state in s3; uses ../../modules/net)
+- Shared modules: 
+  one/modules/net (2 resources; used by one/live/prod, one/units/app)
+- Units of Terragrunt, those that others need first: 
+  1. one/units/db
+  2. one/units/app
+- Other files: 
+  Docker: one/Dockerfile
+- Open security issues: 
+  one/modules/net/open.tf:2 ";
+    let text = answers.infrastructure(&[]).await.unwrap();
+    assert!(text.starts_with(expected), "{text}");
+
+    let paths = ["one/modules/net/main.tf", "one/units/app", "one/src"];
+    let paths = paths.map(|path| WorkspacePath::new(path).unwrap());
+    let text = answers.infrastructure(&paths).await.unwrap();
+    has(
+        &text,
+        &[
+            "one/modules/net/ (module of Terraform)\n- Used by: one/live/prod, one/units/app\n",
+            "- Resources: aws_vpc.main main.tf:1, aws_security_group.web open.tf:1",
+            "- Inputs: range (required) inputs.tf:1",
+            "one/units/app/ (unit of Terragrunt)",
+            "one/src/ has no files of infrastructure.",
+        ],
+    );
 }

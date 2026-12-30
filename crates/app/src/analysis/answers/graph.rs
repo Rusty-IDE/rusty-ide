@@ -1,10 +1,11 @@
-//! Which files use each other, by their imports.
+//! Which files use each other: by their imports, and modules and units of infrastructure by their sources.
 
 use std::{
     collections::{BTreeSet, HashMap},
     path::Path,
 };
 
+use rusty_infra_analysis::InfraGraph;
 use rusty_repo_model::{
     import_graph::{ImportEdge, Resolution},
     repository_intelligence::{RepositorySnapshot, RootRelativePath},
@@ -34,7 +35,7 @@ pub fn is_test(path: &str) -> bool {
 }
 
 impl<'a> Graph<'a> {
-    pub fn new(snapshot: &'a RepositorySnapshot) -> Self {
+    pub fn new(snapshot: &'a RepositorySnapshot, infrastructure: &'a InfraGraph) -> Self {
         let (mut users, mut used) = (Links::new(), Links::new());
         for edge in &snapshot.imports.edges {
             let user = text(&edge.fact.importing_file);
@@ -44,6 +45,10 @@ impl<'a> Graph<'a> {
                 used.entry(user).or_default().insert(target);
             }
         }
+        for (user, target) in infrastructure.file_uses() {
+            users.entry(target).or_default().insert(user);
+            used.entry(user).or_default().insert(target);
+        }
         Self {
             snapshot,
             users,
@@ -51,12 +56,12 @@ impl<'a> Graph<'a> {
         }
     }
 
-    /// The files that import this one.
+    /// The files that use this one.
     pub fn users(&self, path: &str) -> BTreeSet<&'a str> {
         self.users.get(path).cloned().unwrap_or_default()
     }
 
-    /// The files that this one imports.
+    /// The files that this one uses.
     pub fn used(&self, path: &str) -> BTreeSet<&'a str> {
         self.used.get(path).cloned().unwrap_or_default()
     }

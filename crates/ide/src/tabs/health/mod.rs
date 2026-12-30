@@ -28,7 +28,10 @@ use gpui_kit::{
     *,
 };
 use rusty_app::{
-    analysis::{ask_to_fix, AnalysedFile, Done, Filter, Health, Past, ScorePast, ANALYSIS, PAST},
+    analysis::{
+        ask_to_fix, skill_to_fix, AnalysedFile, Done, Filter, Health, Past, ScorePast, ANALYSIS,
+        PAST,
+    },
     processes::{Shown, State},
     projects::Project,
     state::PlaceInFile,
@@ -77,8 +80,11 @@ enum List {
 /// What the user wants to do now. The tab opens nothing itself.
 pub enum Wanted {
     See(PlaceInFile),
-    /// Let the agent improve the code. This is the message for it.
-    Improve(String),
+    /// Let the agent improve something with this skill and message.
+    Improve {
+        skill: &'static str,
+        message: String,
+    },
 }
 
 impl EventEmitter<Wanted> for HealthTab {}
@@ -253,6 +259,7 @@ impl HealthTab {
         // The agent works in the folder of the project.
         let path = path.strip_prefix(self.project.folder()).unwrap_or(&path);
         let message = ask_to_fix(file, Path::new(path), only);
-        cx.emit(Wanted::Improve(message));
+        let skill = skill_to_fix(file);
+        cx.emit(Wanted::Improve { skill, message });
     }
 }

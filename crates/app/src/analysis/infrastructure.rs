@@ -36,7 +36,7 @@ pub struct RunsOn {
 pub struct Infrastructure {
     /// All files of the repository, because some rules are about files that are missing.
     all: Vec<String>,
-    connections: InfraGraph,
+    pub connections: InfraGraph,
     points: ScoringConfig,
 }
 

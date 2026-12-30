@@ -16,6 +16,14 @@ const OF_INFRASTRUCTURE: &str = "\nRead the file first, and those that belong to
                                  why. Say what will be different where it runs. Change nothing else. Check the result with the tools \
                                  of the project, but apply and deploy nothing.";
 
+/// The skill of the agent that improves such a file.
+pub fn skill_to_fix(file: &AnalysedFile) -> &'static str {
+    match file.runs_on {
+        Some(_) => "infrastructure",
+        None => "refactor",
+    }
+}
+
 /// Asks to solve one issue, or all of them. `path` is how the agent finds the file.
 pub fn ask_to_fix(file: &AnalysedFile, path: &Path, only: Option<&str>) -> String {
     let mut issues = file.issues();

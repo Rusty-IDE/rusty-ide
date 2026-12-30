@@ -28,9 +28,6 @@ use crate::{
 
 use super::{MainWindow, OpenProject};
 
-/// The skill of the agent that improves code.
-const REFACTOR: &str = "refactor";
-
 impl MainWindow {
     /// `None` for something of a project while none is open.
     pub(super) fn make(
@@ -138,7 +135,9 @@ impl MainWindow {
         let tab = cx.new(|cx| HealthTab::new(project, shared, window, cx));
         let wanted = cx.subscribe_in(&tab, window, |main, _, wanted, window, cx| match wanted {
             health::Wanted::See(place) => main.go_to(place.clone(), window, cx),
-            health::Wanted::Improve(message) => main.chat_with(REFACTOR, message, window, cx),
+            health::Wanted::Improve { skill, message } => {
+                main.chat_with(skill, message, window, cx);
+            }
         });
         // It lives as long as the tab.
         wanted.detach();

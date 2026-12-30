@@ -23,7 +23,7 @@ const CONNECTED: usize = 4;
 const OFTEN: u32 = 3;
 
 const NOT_IN_THIS: &str =
-    "uses that are no imports, such as names in settings, texts or requests, or between files of infrastructure. Search for those.";
+    "uses that are no imports, such as names in settings, texts or requests, or between charts, pipelines and images. Search for those.";
 
 pub fn say(view: &View<'_>, paths: &[String], names: &[String]) -> String {
     let (known, unknown): (Vec<_>, Vec<_>) =

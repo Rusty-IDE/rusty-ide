@@ -104,6 +104,8 @@ fn infrastructure_can_be_shown_alone(cx: &mut TestAppContext) {
         message.starts_with("Improve `one/Dockerfile` (Docker)."),
         "{message}"
     );
+    let wishes = opened.said.2.lock().unwrap();
+    assert_eq!(wishes[0].skill.as_deref(), Some("infrastructure"));
 }
 
 #[gpui_kit::test]
