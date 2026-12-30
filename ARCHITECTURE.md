@@ -45,7 +45,7 @@ The window only sees interfaces, so it can be tested with made-up ones, and a be
 | `Terminals` | Starting a shell, typing in it, and what to show of it. It has one behaviour, and a real shell is quick enough for tests, so it is no trait | `Terminals`, with `alacritty_terminal` |
 | `Process` | Work in the background | The processes in `startup.rs`, `FindRepositories`, `FollowRepositories`, `WatchFiles`, `ReadLibrary`, `FollowCode`, `AnalyseCode`, and `SignInOnPage` |
 | `Mountable` | What a tab and a panel have in common, in the crate `ide` | See the next two |
-| `Tab` | Something that is shown in a tab, in the crate `ide` | Chat, changes, difference, file, terminal, Code Health, integrations, skills, workflows, settings and projects |
+| `Tab` | Something that is shown in a tab, in the crate `ide` | Chat, changes, difference, file, terminal, Code Health, runs, integrations, skills, workflows, settings and projects |
 | `Panel` | Something that is shown in the sidebar, in the crate `ide` | Files, chats and Git |
 | `Platform`, `KeyStore` | What differs per system | `macos` in the crate `platform` |
 
@@ -126,9 +126,10 @@ crates/ide/src
   window/            the frame: rail, title, bar at the bottom. `make.rs` makes the tabs, `open.rs` opens them
                      `bottom.rs` = the place of the terminals, below the others
   tabs/              tab.rs = what a tab is     space/ = where they are open     sides/ = two of these
-    changes/  chat/  difference/  file/  health/  integrations/  library/  projects/  settings/  terminal/
+    changes/  chat/  difference/  file/  health/  integrations/  library/  projects/  runs/  settings/  terminal/
   mountable.rs       what a tab and a panel have in common
   lines.rs           shows changed lines, for the tabs that have some
+  rows.rs            the lines of a list with columns, in every tab the same
   sidebar/           panel.rs = what a panel is     mod.rs = where one is shown
     files/  chats/  git/
 ```
@@ -383,6 +384,24 @@ read, the tab and `repo_health` say so, and the usual limits count.
 
 What a `.gitignore` names is left out, and so is a repository inside of another one, which is analysed for itself.
 
+## Runs
+
+A run is the work of the agent for one message. The Runs tab (`ide/src/tabs/runs`) shows all of them, what happened in one of
+them, and what the models used over time. Nothing is saved for that. The core has every event of a run, and the chat has what was
+said, so `app/src/runs` reads both and puts them together:
+
+- `list.rs` makes a line of each run. A helper belongs to the run that worked in its chat when it began, and its tokens count there.
+- `timeline/` makes the steps. An event begins a step, and a later one ends it: a model works from the moment its input was built
+  until it replied, a tool from the decision about it to its result. The steps of a helper come right after the one that started it.
+- `tokens.rs` adds up what was used, by day and by model.
+
+A `Step` has `Section`s with texts and rows, and the window draws these without knowing what kinds of events there are. A new event
+of the core therefore only needs a place in `timeline/`. What the core saved can be seen for each step, too.
+
+While an agent works, the tab reads the runs again every second. It does not listen to the run, because the chat does that already,
+and so it also follows a run that another window started. "Show run" in a chat sets `show_run` in the state of the app, and the tab
+goes to the last run of that chat.
+
 ## Terminals
 
 The library `alacritty_terminal` starts the shell, understands what programs print, and keeps 10,000 lines. `app/src/terminals`
@@ -438,7 +457,7 @@ What has to be done, as far as we know today:
 - The parts that fit are shown once for all three columns, and only the result of a conflict can be edited. The rest of the file can
   be edited afterwards.
 - A home folder that is a Git repository is not found around a project, because all of it would have to be watched.
-- What Auto mode allowed is in the chat only until it is closed. The core has it in its log of the run.
+- What Auto mode allowed is in the chat only until it is closed. The Runs tab still shows it.
 - A model that was picked before Rusty knew efforts, or whose provider offers others now, has to be picked again to choose them.
 - The efforts of a server of the user are not known, so none can be picked.
 - OpenRouter lists its models to everyone, so a wrong key is only noticed with the first message.
@@ -451,6 +470,8 @@ What has to be done, as far as we know today:
 - There are two sides for tabs at most. A tab is moved with its menu or a key, not by dragging it, and the sides are not
   restored after a restart.
 - After a tab was moved, some lists in it begin at the top again, such as those of Code Health. Files keep their place.
+- A run that works is read again as a whole every second while the Runs tab is open. That is quick for hundreds of steps.
+- In runs from before the core saved it, tools that worked at the same time all show the time of the slowest one.
 - What the user types while the agent runs a command may be listed as a change of the agent.
 - When the system shuts down, there are 200 ms to save. A slow disk may need longer.
 - A folder without Git is not analysed, and neither are worktrees that were not opened as the project.

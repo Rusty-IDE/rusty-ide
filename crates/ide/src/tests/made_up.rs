@@ -87,6 +87,7 @@ fn project(
         folder.into(),
         Parts {
             chats: said.clone(),
+            runs: said.3.clone(),
             files,
             changes: decisions.clone(),
             library: Library {

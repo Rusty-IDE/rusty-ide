@@ -22,6 +22,7 @@ use crate::{
     library::{Library, Skills, Workflows},
     models::ConnectedModels,
     platform::Platform,
+    runs::CoreRuns,
     saved::Saved,
     settings::Settings,
     state::SharedState,
@@ -57,6 +58,7 @@ pub fn project(
         platform,
     };
     let changes = CoreChanges::new(core.clone(), state.clone(), models.threads.clone());
+    let runs = CoreRuns::new(core.clone(), models.threads.clone());
     let library = library(&core, &folder, &models.threads);
     let chats = CoreChats::new(
         ConnectedCore::new(core, models.connector()),
@@ -65,18 +67,18 @@ pub fn project(
         state,
         models.threads.clone(),
     );
-    let project = Project::new(
+    Ok(Project::new(
         folder,
         Parts {
             chats: Arc::new(chats),
+            runs: Arc::new(runs),
             files: Arc::new(files),
             changes: Arc::new(changes),
             library,
             git: answers.git,
             code: answers.code,
         },
-    );
-    Ok(project)
+    ))
 }
 
 /// The core with the chats that are saved in the folder.

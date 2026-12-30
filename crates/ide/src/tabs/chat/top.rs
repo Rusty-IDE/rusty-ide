@@ -1,7 +1,12 @@
 //! Draws the bar above a chat.
 
 use gpui_kit::{
-    component::{button::Button, h_flex, shimmer::ShimmerText, ActiveTheme as _, Sizable as _},
+    component::{
+        button::{Button, ButtonVariants as _},
+        h_flex,
+        shimmer::ShimmerText,
+        ActiveTheme as _, Sizable as _,
+    },
     *,
 };
 use rusty_app::chats::Pace;
@@ -9,9 +14,10 @@ use rusty_app::chats::Pace;
 use crate::{
     auto_mode,
     tabs::{integrations::picker, State, Tab as _},
+    theme,
 };
 
-use super::Chat;
+use super::{Chat, ShowRun};
 
 impl Chat {
     /// What the user can pick for the next message, Auto mode, and what the agent is doing.
@@ -25,11 +31,21 @@ impl Chat {
             .child(self.draw_modes(cx))
             .child(self.draw_skills(cx))
             .child(self.draw_workflows(cx));
+        // An empty chat has none.
+        let show_run = (!self.conversation.items().is_empty()).then(|| {
+            Button::new("show-run")
+                .ghost()
+                .xsmall()
+                .icon(theme::runs_icon())
+                .label("Show run")
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(ShowRun)))
+        });
         let state = h_flex()
             .flex_none()
             .gap_3()
             .text_sm()
             .text_color(cx.theme().muted_foreground)
+            .children(show_run)
             .child(auto_mode::switch(&self.shared, cx).label("Auto mode"))
             .child(self.draw_state(cx));
         h_flex()

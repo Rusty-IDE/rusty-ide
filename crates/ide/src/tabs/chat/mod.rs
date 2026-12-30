@@ -69,8 +69,12 @@ pub struct ChatListChanged;
 /// The user wants to see what the agent changed.
 pub struct ShowChanges;
 
+/// The user wants to see step by step what the agent did.
+pub struct ShowRun;
+
 impl EventEmitter<ChatListChanged> for Chat {}
 impl EventEmitter<ShowChanges> for Chat {}
+impl EventEmitter<ShowRun> for Chat {}
 
 impl Chat {
     /// A chat, which is empty until [`Chat::load`].

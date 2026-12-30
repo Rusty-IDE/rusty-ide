@@ -144,6 +144,11 @@ pub fn health_icon() -> Icon {
     Icon::default().data(include_bytes!("../assets/heart-pulse.svg"))
 }
 
+/// What the agent did, also of Lucide.
+pub fn runs_icon() -> Icon {
+    Icon::default().data(include_bytes!("../assets/chart-no-axes-gantt.svg"))
+}
+
 /// The integrations, also of Lucide.
 pub fn integrations_icon() -> Icon {
     Icon::default().data(include_bytes!("../assets/cpu.svg"))

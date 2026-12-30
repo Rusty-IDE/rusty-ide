@@ -44,6 +44,8 @@ pub struct AppState {
     pub workflows: Arc<Listed>,
     /// Where the user wants to go in a file. Whoever shows the file goes there, and takes it out.
     pub go_to: Option<PlaceInFile>,
+    /// The chat whose last run the user wants to see. Whoever shows the runs goes there, and takes it out.
+    pub show_run: Option<ChatId>,
     /// The chats whose work was undone. Whoever shows one reads it again, and takes it out.
     pub undone: BTreeSet<ChatId>,
 }

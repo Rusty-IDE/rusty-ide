@@ -44,6 +44,7 @@ pub use self::{
 };
 pub(crate) use self::{
     connected::ConnectedCore,
+    transcript::{about, wrong},
     user::{Request, User},
     with_core::{CoreChats, News},
 };

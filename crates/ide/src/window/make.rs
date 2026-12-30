@@ -9,7 +9,7 @@ use crate::{
     sidebar::OpenTab,
     tabs::{
         changes::ChangesTab,
-        chat::{Chat, ChatListChanged, ShowChanges},
+        chat::{Chat, ChatListChanged, ShowChanges, ShowRun},
         conflict::ConflictTab,
         difference::Difference,
         file::FileTab,
@@ -18,6 +18,7 @@ use crate::{
         integrations::IntegrationsPage,
         library::{Kind, LibraryPage, Wanted},
         projects::{OpenFolder, ProjectsPage},
+        runs::RunsTab,
         settings::SettingsPage,
         terminal::{Ended, OpenLink, TerminalTab},
         AnyTab, What,
@@ -43,6 +44,12 @@ impl MainWindow {
             What::Settings => Rc::new(cx.new(|cx| SettingsPage::new(shared, cx))),
             What::Integrations => Rc::new(cx.new(|cx| IntegrationsPage::new(shared, window, cx))),
             What::CodeHealth => Rc::new(self.make_health(window, cx)?),
+            What::Runs => {
+                let project = &self.open.as_ref()?.project;
+                let tab = cx.new(|cx| RunsTab::new(project, shared, window, cx));
+                open_what_it_wants(&tab, window, cx);
+                Rc::new(tab)
+            }
             What::Library(kind) => Rc::new(self.make_library(*kind, window, cx)?),
             What::File(path) => {
                 Rc::new(cx.new(|cx| FileTab::new(path.clone(), shared, window, cx)))
@@ -164,9 +171,13 @@ impl MainWindow {
                 main.open(What::Changes(id), window, cx);
             },
         );
+        let run = cx.subscribe_in(&chat, window, move |main, _, _: &ShowRun, window, cx| {
+            main.show_run(id, window, cx);
+        });
         // They live as long as the chat.
         changed.detach();
         show.detach();
+        run.detach();
         chat
     }
 }

@@ -18,6 +18,8 @@ pub enum What {
     Integrations,
     /// How good the code is.
     CodeHealth,
+    /// What the agent did, step by step.
+    Runs,
     /// The skills or the workflows.
     Library(Kind),
     Chat(ChatId),

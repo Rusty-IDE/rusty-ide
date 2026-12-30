@@ -25,7 +25,8 @@ impl MainWindow {
             let skills = opens(What::Library(Kind::Skills), "Skills", skills);
             let workflows = opens(What::Library(Kind::Workflows), "Workflows", workflows);
             let health = opens(What::CodeHealth, "Code Health", theme::health_icon());
-            [health, skills, workflows]
+            let runs = opens(What::Runs, "Runs", theme::runs_icon());
+            [runs, health, skills, workflows]
         });
         let integrations = theme::integrations_icon();
         let integrations = opens(What::Integrations, "Integrations", integrations);

@@ -120,6 +120,15 @@ impl MainWindow {
         self.open(file, window, cx);
     }
 
+    /// Shows the last run of a chat, beside it when there are two sides.
+    pub(super) fn show_run(&mut self, id: ChatId, window: &mut Window, cx: &mut Context<Self>) {
+        let state = &self.shared.app.state;
+        state.change(|state| state.show_run = Some(id));
+        self.sides
+            .update(cx, |sides, cx| sides.keep_visible(&What::Chat(id), cx));
+        self.open(What::Runs, window, cx);
+    }
+
     /// Opens a new chat with this skill. The user can change the message, and sends it.
     pub(super) fn chat_with(
         &self,

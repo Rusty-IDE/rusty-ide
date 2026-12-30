@@ -4,6 +4,7 @@
 //! - [`projects`]: opening a folder.
 //! - [`chats`]: the conversations of a project, and the agent at work.
 //! - [`analysis`]: how good its code is.
+//! - [`runs`]: what the agent did, step by step, and what it used.
 //! - [`changes`]: what the agent changed, to keep or undo it.
 //! - [`library`]: its skills and workflows.
 //! - [`files`]: the files of a project, to look at them.
@@ -29,6 +30,7 @@ pub mod platform;
 pub mod processes;
 pub mod programs;
 pub mod projects;
+pub mod runs;
 pub mod saved;
 pub mod settings;
 pub mod startup;

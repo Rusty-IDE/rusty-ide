@@ -11,7 +11,8 @@ staged, committed, pulled and pushed. You can switch, create, merge, rebase and 
 side. The history shows what each commit changed, and lets you revert it or go back to it. Files can be edited, and there are terminals.
 The code of all repositories is analysed in the background, and the Code Health tab shows how good it is, where it is worst, and what helps. It has a map of all files, and shows how the code changed over time. The agent can improve a file for you.
 It also knows what a change can break, and is sent back once when it leaves code worse than it was or breaks a rule that you wrote in
-`.rusty/guidelines`. It runs only on macOS so far.
+`.rusty/guidelines`. The Runs tab shows step by step what the agent did, also while it works: what the model received and answered,
+every tool with its result and the time it took, who allowed it, and the tokens per day and model. It runs only on macOS so far.
 
 ## Run it
 
@@ -93,4 +94,4 @@ To look at the window from a script, build it with `--features driver` and set `
 MIT or Apache-2.0, as you like.
 
 The icons `files.svg`, `file-plus.svg`, `folder-plus.svg`, `git-branch.svg`, `square-terminal.svg`, `wand-sparkles.svg`,
-`list-checks.svg`, `target.svg`, `cloud-download.svg`, `git-merge.svg`, `git-merge-conflict.svg`, `git-commit-horizontal.svg`, `layers.svg`, `minus.svg`, `undo-2.svg`, `trash.svg` and `cpu.svg` are from [Lucide](https://lucide.dev), under its [license](crates/ide/assets/LICENSE-LUCIDE).
+`list-checks.svg`, `target.svg`, `cloud-download.svg`, `git-merge.svg`, `git-merge-conflict.svg`, `git-commit-horizontal.svg`, `layers.svg`, `minus.svg`, `undo-2.svg`, `trash.svg`, `chart-no-axes-gantt.svg` and `cpu.svg` are from [Lucide](https://lucide.dev), under its [license](crates/ide/assets/LICENSE-LUCIDE).

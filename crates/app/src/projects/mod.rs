@@ -33,6 +33,7 @@ use crate::{
     models::ConnectedModels,
     platform::Platform,
     processes::Processes,
+    runs::Runs,
     saved::Saved,
     settings::Settings,
     state::SharedState,
@@ -76,6 +77,8 @@ pub struct Project {
 #[derive(Clone)]
 pub struct Parts {
     pub chats: Arc<dyn Chats>,
+    /// What the agent did in them.
+    pub runs: Arc<dyn Runs>,
     pub files: Arc<dyn Files>,
     /// What the agent changed in the chats.
     pub changes: Arc<dyn Changes>,
@@ -104,6 +107,11 @@ impl Project {
     /// Its chats.
     pub fn chats(&self) -> &Arc<dyn Chats> {
         &self.parts.chats
+    }
+
+    /// What the agent did in its chats.
+    pub fn runs(&self) -> &Arc<dyn Runs> {
+        &self.parts.runs
     }
 
     /// Its files.

@@ -1,22 +1,28 @@
 //! The parts of a project that need the core.
 
-use std::{path::PathBuf, sync::Mutex};
+use std::{
+    path::PathBuf,
+    sync::{Arc, Mutex},
+    time::{Duration, SystemTime},
+};
 
 use async_trait::async_trait;
 use rusty_app::{
     changes::Changes,
     chats::{ChatId, Chats, Heard, Loaded, Message, SavedChat, Steer, Wish},
     library::{Item, Listed, Origin, Shelf},
+    runs::{self, Ending, How, Kind, Run, RunId, Runs, Step, Timeline, Used},
     state::SharedState,
 };
 use tokio::sync::mpsc::Sender;
 
-/// Remembers what was said, in which chat, and what the user wished for. It never answers.
+/// Remembers what was said, in which chat, and what the user wished for. It never answers. The runs are made by the tests.
 #[derive(Default)]
 pub struct Notebook(
     pub Mutex<Vec<String>>,
     pub Mutex<Option<ChatId>>,
     pub Mutex<Vec<Wish>>,
+    pub Arc<MadeUpRuns>,
 );
 
 #[async_trait]
@@ -93,5 +99,54 @@ impl Shelf for MadeUpShelf {
 
     async fn customize(&self, name: String) -> Result<PathBuf, String> {
         Err(format!("{name} cannot be changed."))
+    }
+}
+
+/// The runs that a test puts here. Each has a reply and a tool, which still works when the run does.
+#[derive(Default)]
+pub struct MadeUpRuns(pub Mutex<Vec<Run>>);
+
+pub fn run(chat: ChatId, title: &str, ending: Ending) -> Run {
+    let is_over = ending != Ending::Working;
+    Run {
+        // The tests need no other number for it.
+        id: RunId(ChatId::new().0),
+        chat,
+        title: title.into(),
+        model: "made-up/large".into(),
+        ending,
+        how: "As it is",
+        began: SystemTime::now(),
+        when: "12:00".into(),
+        took: is_over.then_some(Duration::from_secs(3)),
+        tool_calls: 1,
+        helpers: 0,
+        used: Used::default(),
+    }
+}
+
+#[async_trait]
+impl Runs for MadeUpRuns {
+    async fn list(&self) -> Result<runs::Listed, String> {
+        Ok(runs::Listed {
+            runs: self.0.lock().unwrap().clone(),
+            uses: vec![],
+        })
+    }
+
+    async fn look(&self, run: &Run) -> Result<Timeline, String> {
+        let mut reply = Step::new((run.id, 1), Kind::Model, "Model", Duration::ZERO);
+        reply.about = run.title.clone();
+        reply.took = Some(Duration::from_secs(1));
+        reply.how = How::Done;
+        let mut tool = Step::new((run.id, 2), Kind::Tool, "read_file", Duration::from_secs(1));
+        if run.took.is_some() {
+            tool.took = Some(Duration::from_secs(2));
+            tool.how = How::Done;
+        }
+        Ok(Timeline {
+            steps: vec![reply, tool],
+            length: Duration::from_secs(3),
+        })
     }
 }
