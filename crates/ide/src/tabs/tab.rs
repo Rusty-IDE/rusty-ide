@@ -18,6 +18,8 @@ pub enum What {
     Integrations,
     /// How good the code is.
     CodeHealth,
+    /// What is about to change, and what the project can do.
+    Specs,
     /// What the agent did, step by step.
     Runs,
     /// The servers that give the agent more tools.

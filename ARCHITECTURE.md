@@ -46,7 +46,7 @@ The window only sees interfaces, so it can be tested with made-up ones, and a be
 | `Terminals` | Starting a shell, typing in it, and what to show of it. It has one behaviour, and a real shell is quick enough for tests, so it is no trait | `Terminals`, with `alacritty_terminal` |
 | `Process` | Work in the background | The processes in `startup.rs`, `FindRepositories`, `FollowRepositories`, `WatchFiles`, `ReadLibrary`, `FollowCode`, `AnalyseCode`, `FollowUsage`, `LookForUpdates`, `GetUpdate`, and `SignInOnPage` |
 | `Mountable` | What a tab and a panel have in common, in the crate `ide` | See the next two |
-| `Tab` | Something that is shown in a tab, in the crate `ide` | Chat, changes, difference, file, terminal, Code Health, runs, integrations, MCP servers, skills, workflows, settings and projects |
+| `Tab` | Something that is shown in a tab, in the crate `ide` | Chat, changes, difference, file, terminal, Code Health, runs, integrations, MCP servers, specs, skills, workflows, settings and projects |
 | `Panel` | Something that is shown in the sidebar, in the crate `ide` | Files, chats, Git and search |
 | `Notifier` | Showing a notification, and hearing the click on it | `NotificationCenter`, in the crate `platform` |
 | `Installer` | Putting a new version in the place of the app | `ReplaceApp`, in the crate `platform` |
@@ -129,7 +129,7 @@ crates/ide/src
   window/            the frame: rail, title, bar at the bottom. `make.rs` makes the tabs, `open.rs` opens them
                      `bottom.rs` = the place of the terminals, below the others
   tabs/              tab.rs = what a tab is     space/ = where they are open     sides/ = two of these
-    changes/  chat/  difference/  file/  health/  integrations/  library/  mcp/  projects/  runs/  settings/  terminal/
+    changes/  chat/  difference/  file/  health/  integrations/  library/  mcp/  projects/  runs/  settings/  specs/  terminal/
   mountable.rs       what a tab and a panel have in common
   lines.rs           shows changed lines, for the tabs that have some
   model_picker/      the list of models, for a chat and for the settings
@@ -483,6 +483,20 @@ read, the tab and `repo_health` say so, and the usual limits count.
 
 What a `.gitignore` names is left out, and so is a repository inside of another one, which is analysed for itself.
 
+## Specs
+
+A change can be written down before it is built: a folder with a spec, a design and tasks. The Specs tab (`ide/src/tabs/specs`)
+shows these files, and `app/src/specs` finds and reads them. They have the form of the first Rusty, so old changes go on.
+
+- Everything in the list is an `Entry` with documents: the project, a change, a capability, or a change that is over. So the tab draws
+  all of them the same way.
+- A `Step` is what the agent does next with a change. It is only a message for the skill `spec` of the core, which the user sends.
+  *Build* begins with `/goal`, so a reviewer compares the result with the spec.
+- The app writes little itself: the first files of a new change, after its Git branch was made, and the box of a task. It changes
+  only this box, and only when the task is still as the user saw it.
+- `place.rs` knows where the specs are: in `specs`, or in `.rusty/specs` for a folder that only holds repositories.
+- No chat hears of specs by itself.
+
 ## Runs
 
 A run is the work of the agent for one message. The Runs tab (`ide/src/tabs/runs`) shows all of them, what happened in one of
@@ -596,4 +610,7 @@ What has to be done, as far as we know today:
 - A file that was renamed is a new one for "Over time".
 - A program that writes into a folder that Git ignores can start an analysis that finds nothing new.
 - The analysis of a repository that is gone stays on the disk, a few megabytes for a large one.
+- A change belongs to one repository, or to the folder around several. Changes that are linked across repositories, which the first
+  Rusty knew, are shown one by one.
+- Whether the tasks cover the whole spec is judged by the agent and the reviewer, and not checked by the app.
 - The editor does not complete code, and cannot go to a definition yet.

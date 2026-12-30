@@ -12,7 +12,9 @@ side. The history shows what each commit changed, and lets you revert it or go b
 The code of all repositories is analysed in the background, and the Code Health tab shows how good it is, where it is worst, and what helps. It has a map of all files, and shows how the code changed over time. The agent can improve a file for you. Files that say how the project is built and where it runs are part of it: Terraform and Terragrunt, GitHub Actions and other pipelines, Docker, Compose, Kubernetes, Ansible, shell and Make. *Only infrastructure* shows them alone. For work on them, the agent has the skill `infrastructure`: it knows who uses which module, and reads what a Terraform plan would destroy.
 It also knows what a change can break, and is sent back once when it leaves code worse than it was or breaks a rule that you wrote in
 `.rusty/guidelines`. The Runs tab shows step by step what the agent did, also while it works: what the model received and answered,
-every tool with its result and the time it took, who allowed it, and the tokens per day and model. It runs only on macOS so far.
+every tool with its result and the time it took, who allowed it, and the tokens per day and model. For a change that should be
+written down first, the Specs tab holds its spec, design and tasks as Markdown files. The agent writes them with you and builds the
+tasks, and nothing of it is in the way of ordinary work. It runs only on macOS so far.
 
 ## Run it
 
@@ -157,4 +159,4 @@ To look at the window from a script, build it with `--features driver` and set `
 MIT or Apache-2.0, as you like.
 
 The icons `files.svg`, `file-plus.svg`, `folder-plus.svg`, `git-branch.svg`, `square-terminal.svg`, `wand-sparkles.svg`,
-`list-checks.svg`, `target.svg`, `cloud-download.svg`, `git-merge.svg`, `git-merge-conflict.svg`, `git-commit-horizontal.svg`, `layers.svg`, `minus.svg`, `undo-2.svg`, `trash.svg`, `chart-no-axes-gantt.svg`, `brain.svg`, `plug.svg`, `case-sensitive.svg`, `whole-word.svg`, `regex.svg` and `cpu.svg` are from [Lucide](https://lucide.dev), under its [license](crates/ide/assets/LICENSE-LUCIDE).
+`list-checks.svg`, `target.svg`, `cloud-download.svg`, `git-merge.svg`, `git-merge-conflict.svg`, `git-commit-horizontal.svg`, `layers.svg`, `minus.svg`, `undo-2.svg`, `trash.svg`, `chart-no-axes-gantt.svg`, `brain.svg`, `plug.svg`, `case-sensitive.svg`, `whole-word.svg`, `regex.svg`, `scroll-text.svg` and `cpu.svg` are from [Lucide](https://lucide.dev), under its [license](crates/ide/assets/LICENSE-LUCIDE).

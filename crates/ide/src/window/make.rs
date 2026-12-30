@@ -21,6 +21,7 @@ use crate::{
         projects::{OpenFolder, ProjectsPage},
         runs::RunsTab,
         settings::SettingsPage,
+        specs::{self, SpecsTab},
         terminal::{Ended, OpenLink, TerminalTab},
         AnyTab, What,
     },
@@ -42,6 +43,7 @@ impl MainWindow {
             What::Settings => Rc::new(cx.new(|cx| SettingsPage::new(shared, window, cx))),
             What::Integrations => Rc::new(cx.new(|cx| IntegrationsPage::new(shared, window, cx))),
             What::CodeHealth => Rc::new(self.make_health(window, cx)?),
+            What::Specs => Rc::new(self.make_specs(window, cx)?),
             What::Runs => Rc::new(self.make_runs(window, cx)?),
             What::McpServers => {
                 let project = &self.open.as_ref()?.project;
@@ -138,6 +140,18 @@ impl MainWindow {
             health::Wanted::Improve { skill, message } => {
                 main.chat_with(skill, message, window, cx);
             }
+        });
+        // It lives as long as the tab.
+        wanted.detach();
+        Some(tab)
+    }
+
+    fn make_specs(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Entity<SpecsTab>> {
+        let (project, shared) = (&self.open.as_ref()?.project, self.shared.clone());
+        let tab = cx.new(|cx| SpecsTab::new(project, shared, cx));
+        let wanted = cx.subscribe_in(&tab, window, |main, _, wanted, window, cx| match wanted {
+            specs::Wanted::Edit(file) => main.open(What::File(file.clone()), window, cx),
+            specs::Wanted::Chat { skill, message } => main.chat_with(skill, message, window, cx),
         });
         // It lives as long as the tab.
         wanted.detach();

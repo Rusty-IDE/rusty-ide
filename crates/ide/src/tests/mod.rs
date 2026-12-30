@@ -20,6 +20,7 @@ mod runs;
 mod search;
 mod search_all;
 mod sides;
+mod specs;
 mod steering;
 mod terminals;
 mod updates;

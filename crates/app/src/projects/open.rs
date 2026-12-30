@@ -27,6 +27,7 @@ use crate::{
     saved::Saved,
     search::Search,
     settings::Settings,
+    specs::Specs,
     state::SharedState,
     web_search, Threads,
 };
@@ -73,6 +74,7 @@ pub fn project(
             library: library(&core, &folder, &threads),
             runs: Arc::new(CoreRuns::new(core, threads.clone())),
             search: Search::new(&folder, threads.clone())?,
+            specs: Specs::new(answers.git.clone(), threads.clone()),
             files: Arc::new(FilesOnDisk { threads, platform }),
             mcp: Arc::new(mcp),
             git: answers.git,

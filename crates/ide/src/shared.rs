@@ -94,6 +94,15 @@ pub fn name_of(path: &Path) -> String {
     name.to_string_lossy().into_owned()
 }
 
+/// Where something is, as seen from the project. The project itself has its name, and what is outside its whole path.
+pub fn path_in(project: &Path, path: &Path) -> String {
+    match path.strip_prefix(project) {
+        Ok(inside) if inside.as_os_str().is_empty() => name_of(path),
+        Ok(inside) => inside.display().to_string(),
+        Err(_) => path.display().to_string(),
+    }
+}
+
 /// A label above a field in a dialog, with a hint when it is not empty.
 pub fn field(label: &'static str, hint: &str) -> Div {
     let hint = (!hint.is_empty()).then(|| div().text_xs().opacity(0.7).child(hint.to_owned()));

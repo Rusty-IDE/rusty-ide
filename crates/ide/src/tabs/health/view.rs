@@ -12,7 +12,10 @@ use gpui_kit::{
 };
 use rusty_app::{analysis::Health, processes::State};
 
-use crate::{shared::name_of, theme};
+use crate::{
+    shared::{name_of, path_in},
+    theme,
+};
 
 use super::{parts::quiet, HealthTab, List};
 
@@ -78,12 +81,9 @@ impl HealthTab {
         let all = self.project.repositories().now().into_iter();
         let lines = all.map(|one| {
             let folder = one.folder;
-            // Two of them can have the same name.
-            let inside = folder.strip_prefix(project).ok();
-            let inside = inside.filter(|inside| !inside.as_os_str().is_empty());
-            let label = inside.map_or(name_of(&folder), |inside| inside.display().to_string());
             let tab = tab.clone();
-            PopupMenuItem::new(label)
+            // Two of them can have the same name.
+            PopupMenuItem::new(path_in(project, &folder))
                 .checked(self.repository.as_ref() == Some(&folder))
                 .on_click(move |_, _, cx| tab.read(cx).pick_repository(folder.clone()))
         });

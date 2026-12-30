@@ -21,6 +21,7 @@ use rusty_app::{
     saved::JsonFile,
     search::Search,
     settings::Settings,
+    specs::Specs,
     startup::ReachProviders,
     state::SharedState,
     updates::Updates,
@@ -114,6 +115,7 @@ fn project(
             search: Search::new(folder, threads.clone()).unwrap(),
             mcp: servers.clone(),
             git: git.clone(),
+            specs: Specs::new(git.clone(), threads.clone()),
             code: Arc::new(CodeAnalysis::new(folder, None)),
         },
     );

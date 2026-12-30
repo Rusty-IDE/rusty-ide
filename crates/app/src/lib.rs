@@ -44,6 +44,7 @@ pub mod runs;
 pub mod saved;
 pub mod search;
 pub mod settings;
+pub mod specs;
 pub mod startup;
 pub mod state;
 pub mod terminals;

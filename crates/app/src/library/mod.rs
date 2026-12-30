@@ -81,7 +81,7 @@ pub enum Origin {
 }
 
 /// Writes a new file, with the folders around it. One that exists is left alone.
-fn write_new(file: &Path, text: &str) -> Result<(), String> {
+pub(crate) fn write_new(file: &Path, text: &str) -> Result<(), String> {
     let folder = file.parent().unwrap_or(file);
     let written = fs::create_dir_all(folder)
         .and_then(|()| fs::File::create_new(file))
@@ -93,7 +93,7 @@ fn write_new(file: &Path, text: &str) -> Result<(), String> {
 }
 
 /// A name for a file, such as `release-a-version` for "Release a version".
-fn file_name(title: &str) -> Result<String, String> {
+pub(crate) fn file_name(title: &str) -> Result<String, String> {
     let words = title.split(|letter: char| !letter.is_alphanumeric());
     let words: Vec<_> = words.filter(|word| !word.is_empty()).collect();
     if words.is_empty() {

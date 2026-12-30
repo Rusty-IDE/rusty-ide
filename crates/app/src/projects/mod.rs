@@ -38,6 +38,7 @@ use crate::{
     saved::Saved,
     search::Search,
     settings::Settings,
+    specs::Specs,
     state::SharedState,
     threads::blocking,
 };
@@ -89,6 +90,8 @@ pub struct Parts {
     /// The skills and workflows.
     pub library: Library,
     pub git: Arc<dyn Git>,
+    /// What changes are for, before they are built.
+    pub specs: Specs,
     /// They give the agent more tools.
     pub mcp: Arc<dyn McpServers>,
     /// Knows the repositories and what is in them.
@@ -168,6 +171,11 @@ impl Project {
     /// The servers that give the agent more tools here.
     pub fn mcp(&self) -> &Arc<dyn McpServers> {
         &self.parts.mcp
+    }
+
+    /// What changes are for, before they are built.
+    pub fn specs(&self) -> &Specs {
+        &self.parts.specs
     }
 
     /// Works with its repositories.
